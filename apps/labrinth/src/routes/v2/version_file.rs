@@ -9,6 +9,7 @@ use crate::routes::v3::version_file::{DownloadRedirect, HashQuery};
 use crate::routes::{FileHash, v2_reroute, v3};
 use crate::util::error::ApiContext as _;
 use crate::util::error::Context as _;
+use crate::util::temporal::TemporalClient;
 use actix_web::{HttpRequest, HttpResponse, delete, get, post, web};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -57,7 +58,7 @@ pub fn config(cfg: &mut actix_web::web::ServiceConfig) {
 pub async fn get_version_from_hash(
     req: HttpRequest,
     info: web::Path<(String,)>,
-    pool: web::Data<PgPool>,
+    pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     hash_query: web::Query<HashQuery>,
     session_queue: web::Data<AuthQueue>,
@@ -72,7 +73,7 @@ pub async fn get_version_from_hash(
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
-    .wrap_api_err("flattening v2 not-found response")?;
+    .api_context("flattening v2 not-found response")?;
 
     // Convert response to V2 format
     match v2_reroute::extract_ok_json::<Version>(response).await {
@@ -108,7 +109,7 @@ pub async fn get_version_from_hash(
 pub async fn download_version(
     req: HttpRequest,
     info: web::Path<(String,)>,
-    pool: web::Data<PgPool>,
+    pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     hash_query: web::Query<HashQuery>,
     session_queue: web::Data<AuthQueue>,
@@ -159,6 +160,7 @@ pub async fn delete_file(
     redis: web::Data<RedisPool>,
     hash_query: web::Query<HashQuery>,
     session_queue: web::Data<AuthQueue>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
     // Returns NoContent, so no need to convert to V2
     v3::version_file::delete_file(
@@ -168,6 +170,7 @@ pub async fn delete_file(
         redis,
         hash_query,
         session_queue,
+        &temporal,
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
@@ -237,7 +240,7 @@ pub async fn get_update_from_hash(
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
-    .wrap_api_err("flattening v2 not-found response")?;
+    .api_context("flattening v2 not-found response")?;
 
     // Convert response to V2 format
     match v2_reroute::extract_ok_json::<Version>(response).await {
@@ -294,7 +297,7 @@ pub async fn get_versions_from_hashes(
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
-    .wrap_api_err("flattening v2 not-found response")?;
+    .api_context("flattening v2 not-found response")?;
 
     // Convert to V2
     match v2_reroute::extract_ok_json::<HashMap<String, Version>>(response)
@@ -348,7 +351,7 @@ pub async fn get_projects_from_hashes(
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
-    .wrap_api_err("flattening v2 not-found response")?;
+    .api_context("flattening v2 not-found response")?;
 
     // Convert to V2
     match v2_reroute::extract_ok_json::<HashMap<String, Project>>(response)
@@ -368,7 +371,7 @@ pub async fn get_projects_from_hashes(
                 &redis,
             )
             .await
-            .wrap_internal_err("converting projects to legacy responses")?;
+            .internal_context("converting projects to legacy responses")?;
             let legacy_projects_hashes = hash_to_project_id
                 .into_iter()
                 .filter_map(|(hash, project_id)| {
@@ -412,9 +415,11 @@ pub struct ManyUpdateData {
 )]
 #[post("/update")]
 pub async fn update_files(
+    req: HttpRequest,
     pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     update_data: web::Json<ManyUpdateData>,
+    session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
     let update_data = update_data.into_inner();
     let update_data = v3::version_file::ManyUpdateData {
@@ -426,9 +431,11 @@ pub async fn update_files(
     };
 
     let returned_versions = match v3::version_file::update_files(
+        req,
         pool,
         redis,
         web::Json(update_data),
+        session_queue,
     )
     .await
     {
@@ -465,9 +472,11 @@ pub async fn update_files(
 )]
 #[post("/update_many")]
 pub async fn update_files_many(
+    req: HttpRequest,
     pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     update_data: web::Json<ManyUpdateData>,
+    session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
     let update_data = update_data.into_inner();
     let update_data = v3::version_file::ManyUpdateData {
@@ -479,9 +488,11 @@ pub async fn update_files_many(
     };
 
     let returned_versions = match v3::version_file::update_files_many(
+        req,
         pool,
         redis,
         web::Json(update_data),
+        session_queue,
     )
     .await
     {
@@ -537,7 +548,7 @@ pub struct ManyFileUpdateData {
 #[post("/update_individual")]
 pub async fn update_individual_files(
     req: HttpRequest,
-    pool: web::Data<PgPool>,
+    pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     update_data: web::Json<ManyFileUpdateData>,
     session_queue: web::Data<AuthQueue>,
@@ -577,7 +588,7 @@ pub async fn update_individual_files(
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
-    .wrap_api_err("flattening v2 not-found response")?;
+    .api_context("flattening v2 not-found response")?;
 
     // Convert response to V2 format
     match v2_reroute::extract_ok_json::<HashMap<String, Version>>(response)

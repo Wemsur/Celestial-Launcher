@@ -1,6 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
-import * as Pages from '@/pages'
 import * as Library from '@/pages/library'
 import * as Project from '@/pages/project'
 
@@ -73,48 +72,57 @@ export default new createRouter({
 			path: '/',
 			name: 'Home',
 			component: () => import('@/pages/Index.vue'),
+			meta: {
+				manualScroll: true,
+			},
 		},
 		{
 			path: '/hosting/manage/',
 			name: 'Servers',
-			component: () => import('@/pages/Servers.vue'),
+			component: () => import('@/platform/adapters/hosting/servers-page.vue'),
 		},
 		{
 			path: '/hosting/manage/:id',
 			name: 'ServerManage',
-			component: () => import('@/pages/hosting/manage/Index.vue'),
+			component: () => import('@/platform/adapters/hosting/manage/layout.vue'),
 			children: [
+				{
+					path: 'play',
+					name: 'ServerManagePlay',
+					component: () => import('@/platform/adapters/hosting/manage/play-page.vue'),
+				},
 				{
 					path: '',
 					name: 'ServerManageOverview',
-					component: () => import('@/pages/hosting/manage/Overview.vue'),
+					component: () => import('@/platform/adapters/hosting/manage/overview-page.vue'),
 				},
 				{
 					path: 'content',
 					name: 'ServerManageContent',
-					component: () => import('@/pages/hosting/manage/Content.vue'),
+					component: () => import('@/platform/adapters/hosting/manage/content-page.vue'),
 				},
 				{
 					path: 'files',
 					name: 'ServerManageFiles',
-					component: () => import('@/pages/hosting/manage/Files.vue'),
+					component: () => import('@/platform/adapters/hosting/manage/files-page.vue'),
 				},
 				{
 					path: 'backups',
 					name: 'ServerManageBackups',
-					component: () => import('@/pages/hosting/manage/Backups.vue'),
+					component: () => import('@/platform/adapters/hosting/manage/backups-page.vue'),
 				},
 				{
 					path: 'access',
 					name: 'ServerManageAccess',
-					component: () => import('@/pages/hosting/manage/Access.vue'),
+					component: () => import('@/platform/adapters/hosting/manage/access-page.vue'),
 				},
 			],
 		},
 		{
 			path: '/browse/:projectType',
 			name: 'Discover content',
-			component: Pages.Browse,
+			component: () => import('@/platform/adapters/browse/browse-page.vue'),
+			meta: { saveScroll: true },
 			// Split view: the project page renders inside Browse's right pane, so the
 			// discover list keeps its state while a project is open.
 			children: [
@@ -213,7 +221,7 @@ export default new createRouter({
 			path: '/:projectType(mod|plugin|datapack|resourcepack|shader|modpack)/:id/:rest(.*)*',
 			redirect: (to) => {
 				const rest = to.params.rest ? `/${[].concat(to.params.rest).join('/')}` : ''
-				return `/project/${to.params.id}${rest}${to.hash}`
+				return { path: `/project/${to.params.id}${rest}`, query: to.query, hash: to.hash }
 			},
 		},
 		{
@@ -271,11 +279,13 @@ export default new createRouter({
 					path: '',
 					name: 'InstanceContent',
 					component: () => import('@/pages/instance/content/index.vue'),
+					meta: { saveScroll: true },
 				},
 				{
 					path: 'projects/:type',
 					name: 'InstanceContentFilter',
 					component: () => import('@/pages/instance/content/index.vue'),
+					meta: { saveScroll: true },
 				},
 				{
 					path: 'files',

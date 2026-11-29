@@ -84,13 +84,13 @@
     "message": "Показати всі"
   },
   "analytics.chart.action.show-limited": {
-    "message": "Обмежений показ"
+    "message": "Показати менше"
   },
   "analytics.chart.action.show-top-eight": {
-    "message": "Показати топ-8"
+    "message": "Показати топ 8"
   },
   "analytics.chart.axis.playtime-hours": {
-    "message": "{hours} год"
+    "message": "{hours} год"
   },
   "analytics.chart.controls.active-count": {
     "message": "{count} активно"
@@ -99,13 +99,13 @@
     "message": "Примітки"
   },
   "analytics.chart.controls.aria": {
-    "message": "Настройки відображення графіку, {activeCount}"
+    "message": "Налаштування графіку аналітики, {activeCount}"
   },
   "analytics.chart.controls.button": {
-    "message": "Настройки"
+    "message": "Налаштування"
   },
   "analytics.chart.controls.dialog-aria": {
-    "message": "Настройки відображення графіку"
+    "message": "Налаштування графіку аналітики"
   },
   "analytics.chart.controls.display": {
     "message": "Перегляд"
@@ -114,10 +114,10 @@
     "message": "Події Modrinth"
   },
   "analytics.chart.controls.no-modrinth-events": {
-    "message": "Нема жодних подій Modrinth в графіку."
+    "message": "На графіку немає подій Modrinth."
   },
   "analytics.chart.controls.no-project-events": {
-    "message": "Нема жодних подій проєкту в графіку."
+    "message": "На графіку немає подій проєкту."
   },
   "analytics.chart.controls.previous-period": {
     "message": "Попередній період"
@@ -129,7 +129,7 @@
     "message": "Співвідношення"
   },
   "analytics.chart.empty.select-table-items": {
-    "message": "Виберіть елементи з таблиці знизу щоб відобразити ваші дані."
+    "message": "Виберіть елементи з таблиці знизу, щоб зобразити ваші дані."
   },
   "analytics.chart.events.count-aria": {
     "message": "{count, plural, one {# подія аналітики} few {# події аналітики} other {# подій аналітики}}"
@@ -144,7 +144,7 @@
     "message": "Переглянути аналітичні деталі про монетизацію"
   },
   "analytics.chart.legend.monetization-details.description": {
-    "message": "Тільки перегляди й завантаження через Modrinth враховуються в монетизації, а зарахування завантажень вимагають від користувачів щоб вони були авторизовані."
+    "message": "Монетизація враховує лише перегляди й завантаження, здійснені через Modrinth. Для зарахування завантаження користувач повинний авторизуватися."
   },
   "analytics.chart.legend.monetization-details.title": {
     "message": "Деталі монетизованої аналітики"
@@ -153,7 +153,7 @@
     "message": "{name} (Поп.)"
   },
   "analytics.chart.render-limit.description": {
-    "message": "Показування всіх вибраних ліній з таблиці може знизити продуктивність."
+    "message": "Зображення всіх вибраних рядів таблиці може знизити продуктивність."
   },
   "analytics.chart.table-selection.all": {
     "message": "Показано всі {itemType, select, project {{count, plural, one {проєкт} few {проєкти} many {проєктів} other {проєкту}}} country {{count, plural, one {країна} few {країни} many {країн} other {країни}}} monetization {{count, plural, one {значення монетизації} few {значення монетизації} many {значень монетизації} other {значення монетизації}}} downloadSource {{count, plural, one {джерело завантаження} few {джерела завантаження} many {джерел завантаження} other {джерела завантаження}}} downloadReason {{count, plural, one {причина завантаження} few {причини завантаження} many {причин завантаження} other {причини завантаження}}} member {{count, plural, one {член} few {члени} many {членів} other {члена}}} projectVersion {{count, plural, one {версія проєкту} few {версії проєкту} many {версій проєкту} other {версій проєкту}}} loader {{count, plural, one {завантажувач} few {завантажувачі} many {завантажувачів} other {завантажувача}}} gameVersion {{count, plural, one {версія гри} few {версії гри} many {версій гри} other {версії гри}}} other {{count, plural, one {предмет} few {предмети} many {предметів} other {предмета}}}} з таблиці"
@@ -234,16 +234,16 @@
     "message": "завантажень"
   },
   "analytics.empty.no-data": {
-    "message": "Дані відсутні"
+    "message": "Немає даних"
   },
   "analytics.empty.no-data-for-analytics": {
-    "message": "Немає доступних даних для аналітики"
+    "message": "Немає даних для аналітики"
   },
   "analytics.empty.no-projects": {
-    "message": "Немає доступних проєктів"
+    "message": "Немає проєктів"
   },
   "analytics.empty.no-projects-for-analytics": {
-    "message": "Немає доступних проєктів для аналітики"
+    "message": "Немає проєктів для аналітики"
   },
   "analytics.empty.select-project": {
     "message": "Виберіть принаймні один проєкт, щоб переглянути дані"
@@ -387,7 +387,7 @@
     "message": "Значок {name}"
   },
   "analytics.project.select": {
-    "message": "Обрати проєкти"
+    "message": "Вибрати проєкти"
   },
   "analytics.project.user": {
     "message": "Проєкти {username}"
@@ -423,7 +423,7 @@
     "message": "Як працює монетизація?"
   },
   "analytics.stat.playtime": {
-    "message": "Ігровий час"
+    "message": "Час гри"
   },
   "analytics.stat.playtime-hours": {
     "message": "{hours} год"
@@ -459,7 +459,7 @@
     "message": "Ігровий час (сек.)"
   },
   "analytics.table.csv.selected-range": {
-    "message": "Обраний проміжок"
+    "message": "Вибраний проміжок"
   },
   "analytics.table.duration.days": {
     "message": "{count, plural, one {# день} few {# дні} many {# днів} other {# дня}}"
@@ -516,7 +516,7 @@
     "message": "Аналітика"
   },
   "analytics.value.monetized": {
-    "message": "Монетизація"
+    "message": "Монетизований"
   },
   "analytics.value.no-dependent": {
     "message": "Немає"
@@ -537,7 +537,7 @@
     "message": "Відсутні метадані, які вказують, який залежний проєкт використовує цей завантажений файл."
   },
   "analytics.value.unmonetized": {
-    "message": "Прибрати монетизацію"
+    "message": "Немонетизований"
   },
   "app-marketing.download.description": {
     "message": "Наш застосунок доступний на всіх платформах. Виберіть бажану версію."
@@ -545,14 +545,23 @@
   "app-marketing.download.download-appimage": {
     "message": "Завантажити AppImage"
   },
+  "app-marketing.download.download-appimage-arm64": {
+    "message": "Завантажити AppImage (ARM64)"
+  },
   "app-marketing.download.download-beta": {
     "message": "Завантажити бету"
   },
   "app-marketing.download.download-deb": {
     "message": "Завантажити DEB"
   },
+  "app-marketing.download.download-deb-arm64": {
+    "message": "Завантажити DEB (ARM64)"
+  },
   "app-marketing.download.download-rpm": {
     "message": "Завантажити RPM"
+  },
+  "app-marketing.download.download-rpm-arm64": {
+    "message": "Завантажити RPM (ARM64)"
   },
   "app-marketing.download.flathub": {
     "message": "Отримати на Flathub"
@@ -570,7 +579,7 @@
     "message": "Варіанти завантаження"
   },
   "app-marketing.download.terms": {
-    "message": "Завантажуючи Modrinth App, ви погоджуєтеся з <terms-link>Умовами використання</terms-link> та <privacy-link>Політикою конфіденційності</privacy-link>."
+    "message": "Завантажуючи Modrinth App, ви погоджуєтеся з <terms-link>Умовами використання</terms-link> та <privacy-link>Політикою конфіденційности</privacy-link>."
   },
   "app-marketing.download.title": {
     "message": "Завантажити Modrinth App (бета)"
@@ -579,7 +588,7 @@
     "message": "Windows"
   },
   "app-marketing.features.importing.description": {
-    "message": "Імпортуйте ваші улюблені профілі з минулого запускача та почніть користуватися Modrinth App за лічені секунди!"
+    "message": "Імпортуйте ваші улюблені примірники з минулого запускача та почніть користуватися Modrinth App за лічені секунди!"
   },
   "app-marketing.features.importing.gdlauncher-alt": {
     "message": "GDLauncher"
@@ -588,7 +597,13 @@
     "message": "MultiMC"
   },
   "app-marketing.features.importing.title": {
-    "message": "Імпортування профілів"
+    "message": "Імпорт примірника"
+  },
+  "app-marketing.features.manage-skins.description": {
+    "message": "Перемикайтеся між усіма вашими скінами Minecraft прямо в застосунку."
+  },
+  "app-marketing.features.manage-skins.title": {
+    "message": "Вибір скіну"
   },
   "app-marketing.features.mod-management.actions": {
     "message": "Дії"
@@ -615,7 +630,7 @@
     "message": "Версія"
   },
   "app-marketing.features.open-source.description": {
-    "message": "Modrinth є повністю відкритим. Ви можете переглянути відкритий код на нашому <github-link>GitHub</github-link>!"
+    "message": "Modrinth App є повністю відкритим. Ви можете переглянути вихідний код на нашому <github-link>GitHub</github-link>!"
   },
   "app-marketing.features.open-source.title": {
     "message": "Відкритий код"
@@ -627,7 +642,7 @@
     "message": "% ЦП"
   },
   "app-marketing.features.performance.description": {
-    "message": "Modrinth App працює краще, ніж інші менеджери модів, використовуючи лише 150 МБ оперативної пам’яті!"
+    "message": "Modrinth App — один із найбільш оптимізованих менеджерів модів!"
   },
   "app-marketing.features.performance.discord": {
     "message": "Discord"
@@ -654,13 +669,19 @@
     "message": "Малий"
   },
   "app-marketing.features.performance.title": {
-    "message": "Швидкодія"
+    "message": "Швидкий"
   },
   "app-marketing.features.play.description": {
     "message": "Використовуйте Modrinth App, щоб завантажувати та грати з вашими улюбленими модами та збірками."
   },
   "app-marketing.features.play.title": {
     "message": "Грайте з вашими улюбленими модами"
+  },
+  "app-marketing.features.settings-sync.description": {
+    "message": "Застосовуйте однакові налаштування, пакети ресурсів та інше до всіх ваших примірників."
+  },
+  "app-marketing.features.settings-sync.title": {
+    "message": "Синхронізуйте ваші налаштування"
   },
   "app-marketing.features.sharing.description": {
     "message": "Створюйте, діліться й грайте в які завгодно збірки, використовуючи тисячі модів та збірок, які є на Modrinth."
@@ -678,7 +699,7 @@
     "message": "Неподібний жодним запускачам,"
   },
   "app-marketing.features.website.description": {
-    "message": "Modrinth App повністю інтегрований із вебсайтом, тож ви матимете доступ до улюблених проєктів прямо зі застосунку!"
+    "message": "Modrinth App повністю інтегрований із вебсайтом, тож ви матимете доступ до улюблених проєктів прямо із застосунку!"
   },
   "app-marketing.features.website.title": {
     "message": "Інтеграція з сайтом"
@@ -690,7 +711,7 @@
     "message": "Знімок екрана з Modrinth App зі збіркою Cobblemon, відкритою на сторінці «Уміст»."
   },
   "app-marketing.hero.description": {
-    "message": "Modrinth App — це особливий запускач із відкритим кодом, що дає змогу грати з вашими улюбленими модами та швидко оновлювати їх в одному застосункові."
+    "message": "Modrinth App — це особливий запускач із відкритим кодом, що дає змогу грати з вашими улюбленими модами та швидко оновлювати їх в одному застосунку."
   },
   "app-marketing.hero.download-button": {
     "message": "Завантажити Modrinth App"
@@ -729,7 +750,7 @@
     "message": "Авторизувати «{appName}»"
   },
   "auth.authorize.error.missing-parameters": {
-    "message": "Відсутні обов'язкові параметри запиту OAuth."
+    "message": "Відсутні обовʼязкові параметри запиту OAuth."
   },
   "auth.authorize.error.no-redirect-url": {
     "message": "У відповіді не знайдено посилання для перенаправлення"
@@ -797,6 +818,12 @@
   "auth.create-account.username.placeholder": {
     "message": "Уведіть ім’я користувача"
   },
+  "auth.oauth.opening.description": {
+    "message": "Завершіть вхід на {provider}"
+  },
+  "auth.oauth.opening.title": {
+    "message": "Відкриваємо {provider}…"
+  },
   "auth.reauthenticate.2fa.description": {
     "message": "Уведіть 6-цифровий код з вашого автентифікатора або використайте один із резервних кодів."
   },
@@ -819,7 +846,7 @@
     "message": "Увійти через {provider}"
   },
   "auth.reauthenticate.title": {
-    "message": "{name} потрібно повторно увійти."
+    "message": "{name} має знову ввійти."
   },
   "auth.reset-password.method-choice.action": {
     "message": "Надіслати лист для відновлення"
@@ -866,6 +893,12 @@
   "auth.sign-in.choose-account": {
     "message": "Виберіть обліковий запис для Modrinth App"
   },
+  "auth.sign-in.choose-existing-account": {
+    "message": "Використати наявний обліковий запис"
+  },
+  "auth.sign-in.code-failed": {
+    "message": "Посилання для входу недійсне або застаріле. Спробуйте знову."
+  },
   "auth.sign-in.continue-with-email": {
     "message": "Продовжити з електронною поштою"
   },
@@ -876,13 +909,13 @@
     "message": "Зареєструватися"
   },
   "auth.sign-in.forgot-password": {
-    "message": "Не пам'ятаю пароль"
+    "message": "Не памʼятаю пароль"
   },
   "auth.sign-in.last-sign-in": {
     "message": "Востаннє використано"
   },
-  "auth.sign-in.launcher.complete.description": {
-    "message": "Ми повертаємо вас до Modrinth App. Якщо нічого не відбудеться, натисніть на кнопку нижче."
+  "auth.sign-in.launcher.callback.title": {
+    "message": "Виклик Modrinth App"
   },
   "auth.sign-in.launcher.complete.go-to-website": {
     "message": "Перейти на Modrinth.com"
@@ -890,14 +923,26 @@
   "auth.sign-in.launcher.complete.return-button": {
     "message": "Відкрити Modrinth App"
   },
-  "auth.sign-in.launcher.complete.title": {
-    "message": "Вхід виконано"
+  "auth.sign-in.launcher.handoff-failed": {
+    "message": "Не вдалося завершити вхід у Modrinth App. Спробуйте ще раз."
+  },
+  "auth.sign-in.launcher.opening.description": {
+    "message": "Якщо застосунок не відкривається, натисніть на кнопку нижче."
+  },
+  "auth.sign-in.launcher.opening.title": {
+    "message": "Відкриваємо Modrinth App…"
+  },
+  "auth.sign-in.launcher.reauthenticate.title": {
+    "message": "Увійти в Modrinth App"
   },
   "auth.sign-in.no-account": {
     "message": "Не маєте облікового запису?"
   },
+  "auth.sign-in.reauthenticate.use-different-account": {
+    "message": "Використати інший обліковий запис"
+  },
   "auth.sign-in.sign-in-with": {
-    "message": "Увійти в Modrinth"
+    "message": "Увійти до Modrinth"
   },
   "auth.sign-in.title": {
     "message": "Вхід"
@@ -925,6 +970,9 @@
   },
   "auth.sign-up.title.sign-up-with": {
     "message": "Створити обліковий запис"
+  },
+  "auth.two-factor.incorrect-code": {
+    "message": "Код неправильний. Спробуйте ще раз або використайте резервний код."
   },
   "auth.verify-email.action.account-settings": {
     "message": "Налаштування облікового запису"
@@ -974,20 +1022,11 @@
   "collection.button.discover-mods": {
     "message": "Знайти моди"
   },
-  "collection.button.edit-icon": {
-    "message": "Редагувати значок"
-  },
   "collection.button.remove-icon": {
     "message": "Прибрати значок"
   },
   "collection.button.remove-project": {
     "message": "Видалити проєкт"
-  },
-  "collection.button.replace-icon": {
-    "message": "Замінити значок"
-  },
-  "collection.button.select-icon": {
-    "message": "Вибрати значок"
   },
   "collection.button.unfollow-project": {
     "message": "Відписатися від проєкту"
@@ -1001,14 +1040,20 @@
   "collection.description": {
     "message": "{description} — Дивіться добірку «{name}» від {username} на Modrinth"
   },
+  "collection.description-placeholder": {
+    "message": "Це добірка з…"
+  },
   "collection.description.following": {
     "message": "Автоматична добірка з усіх проєктів, які ви відстежуєте."
   },
-  "collection.editing": {
-    "message": "Редагування добірки"
+  "collection.edit": {
+    "message": "Редагувати добірку"
   },
   "collection.error.not-found": {
     "message": "Добірку не знайдено"
+  },
+  "collection.icon-label": {
+    "message": "Значок"
   },
   "collection.label.created-at": {
     "message": "Створено {ago}"
@@ -1024,6 +1069,9 @@
   },
   "collection.label.updated-at": {
     "message": "Оновлено {ago}"
+  },
+  "collection.name-placeholder": {
+    "message": "Уведіть назву добірки…"
   },
   "collection.return-link.dashboard-collections": {
     "message": "Ваші добірки"
@@ -1056,13 +1104,13 @@
     "message": "Відхилити з відповіддю"
   },
   "conversation-thread.action.reopen-thread": {
-    "message": "Знову відкрити потік"
+    "message": "Відновити гілку"
   },
   "conversation-thread.action.reply": {
     "message": "Відповісти"
   },
   "conversation-thread.action.reply-to-thread": {
-    "message": "Відповісти до теми"
+    "message": "Відповісти в гілці"
   },
   "conversation-thread.action.resubmit-for-review": {
     "message": "Подати на розгляд знову"
@@ -1092,7 +1140,7 @@
     "message": "Утримуватися з відповіддю"
   },
   "conversation-thread.closed-thread.description": {
-    "message": "Цю тему зачинено, і в нього не можна надсилати нові повідомлення."
+    "message": "Ця гілка закрита, тому в ній не можна відправляти нові повідомлення."
   },
   "conversation-thread.error.closing-report": {
     "message": "Помилка закриття звіту"
@@ -1103,8 +1151,11 @@
   "conversation-thread.error.sending-message": {
     "message": "Помилка надсилання повідомлення"
   },
+  "conversation-thread.image.open-externally": {
+    "message": "Відкрити в зовнішній програмі"
+  },
   "conversation-thread.reply-editor.placeholder.reply": {
-    "message": "Відповісти до потоку…"
+    "message": "Напишіть відповідь у гілку…"
   },
   "conversation-thread.reply-editor.placeholder.send": {
     "message": "Надіслати повідомлення…"
@@ -1113,25 +1164,37 @@
     "message": "Підтверджую, що модератори активно не відстежують це"
   },
   "conversation-thread.reply-modal.confirmation.label": {
-    "message": "Я визнаю, що модератори не стежать активно за темою."
+    "message": "Я розумію, що модератори можуть не стежити за гілкою."
   },
   "conversation-thread.reply-modal.description": {
-    "message": "Ваш проєкт уже затверджено. Таким чином, команда модераторів активно не стежить за цією темою. Однак вони можуть побачити ваше повідомлення, якщо з вашим проєктом виникне проблема."
+    "message": "Ваш проєкт уже затверджено. Команда модераторів може не стежити за цією гілкою, проте може побачити ваше повідомлення, якщо проєкт має проблеми."
   },
   "conversation-thread.reply-modal.header": {
-    "message": "Відповісти до теми"
+    "message": "Відповідь у гілці"
   },
   "conversation-thread.reply-modal.help-center-note": {
-    "message": "Якщо вам потрібно зв’язатися з командою модераторів, скористайтеся <help-center-link>довідковим центром Modrinth</help-center-link> і натисніть синю підказку в нижньому правому куті, щоб зв’язатися зі службою підтримки."
+    "message": "Якщо потрібно звернутися до команди модераторів, скористайтеся <help-center-link>довідковим центром Modrinth</help-center-link> і натисніть на синю підказку знизу праворуч."
+  },
+  "conversation-thread.reply.addresses": {
+    "message": "Ця відповідь надає наступні запитувані пояснення:"
+  },
+  "conversation-thread.reply.changed-thread": {
+    "message": "Обрана гілка змінилася. Відкрийте її знову, перш ніж відповісти."
+  },
+  "conversation-thread.reply.facet": {
+    "message": "Пояснення щодо: {issue}"
+  },
+  "conversation-thread.reply.unknown-issue": {
+    "message": "Проблема модерації"
   },
   "conversation-thread.resubmit-modal.confirmation.description": {
-    "message": "Підтверджую, що я розглянув повідомлення від модераторів"
+    "message": "Підтверджую, що я виправив усі зауваження модераторів"
   },
   "conversation-thread.resubmit-modal.confirmation.label": {
-    "message": "Я підтверджую, що я правильно розглянув коментарі модераторів."
+    "message": "Підтверджую, що я належно виправив зауваження модераторів."
   },
-  "conversation-thread.resubmit-modal.description": {
-    "message": "Ви надсилаєте <project-title>{projectTitle}</project-title> на повторний розгляд модераторам."
+  "conversation-thread.resubmit-modal.description.auto-approval": {
+    "message": "Ви заново відправляєте <project-title>{projectTitle}</project-title>. Якщо всі зауваження модерації усунено, проєкт може бути затверджено автоматично. В іншому випадку він відправиться модераторам на розгляд."
   },
   "conversation-thread.resubmit-modal.header.resubmitting": {
     "message": "Повторне подання на розгляд"
@@ -1140,13 +1203,19 @@
     "message": "Подання на розгляд"
   },
   "conversation-thread.resubmit-modal.reminder": {
-    "message": "Переконайтеся, що ви врахували всі коментарі команди модераторів."
+    "message": "Переконайтеся, що ви виправили всі зауваження команди модерації."
   },
   "conversation-thread.resubmit-modal.warning": {
-    "message": "Повторне надсилання без розгляду коментарів модераторів може призвести до призупинення дії облікового запису."
+    "message": "Повторні відправлення без виправлення зауважень модераторів можуть призвести до блокування облікового запису."
+  },
+  "conversation-thread.resubmit-required-actions-tooltip": {
+    "message": "Ви повинні виконати всі необхідні дії, щоб заново відправити"
+  },
+  "conversation-thread.submit-modal.description": {
+    "message": "Ви відправляєте <project-title>{projectTitle}</project-title> модераторам на розгляд."
   },
   "create-project-version.create-modal.stage.add-files.admonition": {
-    "message": "Додаткові файли призначені для допоміжних ресурсів, таких як початковий код, а не для альтернативних версій чи варіантів."
+    "message": "Додаткові файли призначені для допоміжних ресурсів, як-от вихідний код, а не інших версій чи варіантів."
   },
   "create-project-version.create-modal.stage.add-files.details-tab": {
     "message": "Деталі"
@@ -1179,7 +1248,7 @@
     "message": "Завантажити основний та додаткові файли"
   },
   "create-project-version.create-modal.stage.add-files.upload-secondary-prompt": {
-    "message": "Перетягніть або натисніть, щоб обрати"
+    "message": "Перетягніть або натисніть, щоб вибрати"
   },
   "create-project-version.create-modal.stage.details.details-tab": {
     "message": "Деталі"
@@ -1254,13 +1323,13 @@
     "message": "Немає встановленого середовища."
   },
   "create-project-version.create-modal.stage.metadata.no-loaders-selected": {
-    "message": "Немає обраного завантажувача."
+    "message": "Немає вибраного завантажувача."
   },
   "create-project-version.create-modal.stage.metadata.no-mod-loader": {
     "message": "Немає завантажувача"
   },
   "create-project-version.create-modal.stage.metadata.no-versions-selected": {
-    "message": "Немає обраної версії."
+    "message": "Немає вибраної версії."
   },
   "create-project-version.create-modal.stage.metadata.prefilled-environment-tooltip": {
     "message": "Заповнено від попередньої схожої версії"
@@ -1305,7 +1374,7 @@
     "message": "Майже вичерпано ліміт {type} ({current}/{max})"
   },
   "create.limit-alert.approaching-limit-description": {
-    "message": "Ви майже досягли ліміту {type}, зв’яжіться з підтримкою якщо вам треба більше ніж {max} {typePlural}."
+    "message": "Ви майже досягли ліміту {type}. Зверніться до підтримки, якщо потрібно більш ніж {max} {typePlural}."
   },
   "create.limit-alert.contact-support": {
     "message": "Звернутися до підтримки"
@@ -1314,7 +1383,7 @@
     "message": "Вичерпано ліміт {type}"
   },
   "create.limit-alert.limit-reached-description": {
-    "message": "Ви досягли вашого ліміту {type} ({max}). Зв’яжіться з підтримкою щоб його підвищити."
+    "message": "Ви досягли ліміту {type} ({max}). Зверніться до підтримки, щоб його підвищити."
   },
   "create.limit-alert.type-collection": {
     "message": "добірки"
@@ -1427,35 +1496,26 @@
   "create.project.visibility-unlisted": {
     "message": "Поза списком"
   },
-  "dashboard.affiliate-links.create.button": {
-    "message": "Створити партнерське посилання"
+  "create.restricted-alert.description": {
+    "message": "Модератор прибрав цей дозвіл для вашого облікового запису."
   },
-  "dashboard.affiliate-links.empty.no-codes": {
-    "message": "Партнерські коди не знайдено."
+  "create.restricted-alert.header": {
+    "message": "Дію обмежено"
   },
-  "dashboard.affiliate-links.error.title": {
-    "message": "Помилка під час завантаження партнерських посилань"
+  "create.restricted-alert.view-standing": {
+    "message": "Переглянути стан облікового запису"
   },
-  "dashboard.affiliate-links.header": {
-    "message": "Ваші партнерські посилання"
+  "create.version.restricted-text": {
+    "message": "Модератор прибрав цей дозвіл для вашого облікового запису. Перегляньте стан облікового запису в налаштуваннях, щоб дізнатися більше."
   },
-  "dashboard.affiliate-links.revoke-confirm.body": {
-    "message": "Це незворотно відкличе код партнера «{id}» та будь-які наявні посилання з цим кодом, які було оприлюднено, більше не будуть доступні."
-  },
-  "dashboard.affiliate-links.revoke-confirm.button": {
-    "message": "Відкликати"
-  },
-  "dashboard.affiliate-links.revoke-confirm.title": {
-    "message": "Справді бажаєте відкликати своє партнерське посилання «{title}»?"
-  },
-  "dashboard.affiliate-links.search": {
-    "message": "Пошук партнерських посилань…"
+  "create.version.restricted-title": {
+    "message": "Дію обмежено"
   },
   "dashboard.analytics.from-projects": {
     "message": "з {count} {count, plural, one {проєкту} few {проєктів} many {проєктів} other {проєктів}}"
   },
   "dashboard.analytics.total-downloads": {
-    "message": "Всього завантажень"
+    "message": "Усього завантажень"
   },
   "dashboard.analytics.total-followers": {
     "message": "Усього стежить"
@@ -1473,7 +1533,7 @@
     "message": "Жодна добірка не відповідає вашому пошуку"
   },
   "dashboard.collections.empty.no-match-hint": {
-    "message": "Спробуйте налаштувати фільтри або пошукові терміни."
+    "message": "Спробуйте змінити фільтри або запит."
   },
   "dashboard.collections.label.projects-count": {
     "message": "{count} {countPlural, plural, one {проєкт} few {проєкти} many {проєктів} other {проєктів}}"
@@ -1503,7 +1563,7 @@
     "message": "Ваша податкова форма {formType} була успішно надіслана!"
   },
   "dashboard.creator-tax-form-modal.confirmation.support-text": {
-    "message": "Ви можете вивести кошти вже зараз. Якщо у вас залишилися питання або вам треба оновити свої дані, <support-link>зв’яжіться з підтримкою</support-link>."
+    "message": "Ви вже можете виводити кошти. Якщо маєте запитання або потрібно оновити свої дані, <support-link>зверніться до підтримки</support-link>."
   },
   "dashboard.creator-tax-form-modal.confirmation.title": {
     "message": "Усе готово! 🎉"
@@ -1524,7 +1584,7 @@
     "message": "Податкова форма"
   },
   "dashboard.creator-tax-form-modal.incomplete.text": {
-    "message": "Ви не заповнили податкову форму. Спробуйте знову."
+    "message": "Ви не заповнили податкову форму. Спробуйте ще раз."
   },
   "dashboard.creator-tax-form-modal.incomplete.title": {
     "message": "Незавершена податкова форма"
@@ -1565,6 +1625,12 @@
   "dashboard.creator-withdraw-modal.fee-breakdown-usd-equivalent": {
     "message": "Еквівалент у доларах США"
   },
+  "dashboard.creator-withdraw-modal.kyc.blocked-region-body": {
+    "message": "Ми не можемо відправити гроші до {region} через регуляторні обмеження."
+  },
+  "dashboard.creator-withdraw-modal.kyc.blocked-region-header": {
+    "message": "Виведення не підтримується для цього регіону"
+  },
   "dashboard.creator-withdraw-modal.kyc.business-entity": {
     "message": "Юридична особа"
   },
@@ -1593,7 +1659,7 @@
     "message": "Пошук країн…"
   },
   "dashboard.creator-withdraw-modal.method-selection.error-text": {
-    "message": "Неможливо отримати доступні способи оплати. Спробуйте знову пізніше."
+    "message": "Не вдалося отримати доступні способи оплати. Спробуйте пізніше."
   },
   "dashboard.creator-withdraw-modal.method-selection.error-title": {
     "message": "Не вдалося завантажити способи оплати"
@@ -1659,7 +1725,7 @@
     "message": "Мережа"
   },
   "dashboard.creator-withdraw-modal.nearing-threshold": {
-    "message": "Ви наближаєтесь до виведення коштів. Ви можете зняти <b>{amountRemaining}</b> зараз, але для отримання більшої суми потрібна податкова форма."
+    "message": "Ви майже вичерпали ліміт на виведення. Ви ще можете вивести <b>{amountRemaining}</b>, але для більшої суми потрібна податкова форма."
   },
   "dashboard.creator-withdraw-modal.paypal-details.account": {
     "message": "Рахунок"
@@ -1683,7 +1749,7 @@
     "message": "Увійдіть за допомогою PayPal"
   },
   "dashboard.creator-withdraw-modal.paypal-details.venmo-description": {
-    "message": "Введіть своє ім’я користувача Venmo, щоб отримувати платежі."
+    "message": "Уведіть своє ім’я користувача Venmo, щоб отримувати платежі."
   },
   "dashboard.creator-withdraw-modal.paypal-details.venmo-handle": {
     "message": "Ім’я користувача Venmo"
@@ -1701,7 +1767,7 @@
     "message": "Податкова форма"
   },
   "dashboard.creator-withdraw-modal.tax-form-required.body": {
-    "message": "Щоб зняти весь <b>{available}</b> доступний баланс, заповніть форму нижче. Це необхідно зробити лише один раз для податкової звітности."
+    "message": "Щоб вивести весь <b>{available}</b> доступний баланс, заповніть форму нижче. Це необхідно зробити лише один раз для податкової звітности."
   },
   "dashboard.creator-withdraw-modal.tax-form-required.body-with-limit": {
     "message": "Ви повинні заповнити форму W-9 або W-8 для податкової звітности Modrinth, щоб ми дотримувалися податкових норм."
@@ -1713,7 +1779,7 @@
     "message": "Доступні номінали"
   },
   "dashboard.creator-withdraw-modal.tremendous-details.balance-worth-hint": {
-    "message": "Ваш баланс {usdBalance} наразі становить {localBalance}."
+    "message": "Ваш баланс {usdBalance} становить {localBalance}."
   },
   "dashboard.creator-withdraw-modal.tremendous-details.enter-amount-hint": {
     "message": "Знайдіть подарункові картки поблизу цієї вартости."
@@ -1755,7 +1821,7 @@
     "message": "Пошук {category}…"
   },
   "dashboard.creator-withdraw-modal.tremendous-details.select-category-placeholder": {
-    "message": "Обрати {category}"
+    "message": "Вибрати {category}"
   },
   "dashboard.creator-withdraw-modal.tremendous-details.select-denomination-hint": {
     "message": "Виберіть номінал:"
@@ -1773,7 +1839,7 @@
     "message": "Доступні нижчі комісії"
   },
   "dashboard.creator-withdraw-modal.tremendous-details.usd-paypal-warning-message": {
-    "message": "Ви обрали долари США для PayPal International. <direct-paypal-link>Перейдіть на прямий PayPal</direct-paypal-link> для отримання кращих комісій (≈2% замість ≈6%)."
+    "message": "Ви вибрали долари США для PayPal International. <direct-paypal-link>Перейдіть на прямий PayPal</direct-paypal-link> для отримання кращих комісій (≈2% замість ≈6%)."
   },
   "dashboard.creator-withdraw-modal.tremendous-details.withdrawal-amount-min-max": {
     "message": "Можна вивести від {min} до {max}."
@@ -1791,10 +1857,10 @@
     "message": "Ви використали свій ліміт зняття коштів <b>{withdrawLimit}</b>. Щоб зняти більше, вам потрібно заповнити податкову форму."
   },
   "dashboard.discord-roles.banner.body": {
-    "message": "Ви маєте право на ролі {roles}. Прив'яжіть свій обліковий запис Discord, а ми синхронізуємо їх автоматично."
+    "message": "Ви маєте право на ролі {roles}. Привʼяжіть свій обліковий запис Discord, а ми синхронізуємо їх автоматично."
   },
   "dashboard.discord-roles.banner.cta": {
-    "message": "Прив'язати Discord"
+    "message": "Привʼязати Discord"
   },
   "dashboard.discord-roles.banner.title": {
     "message": "Отримайте ролі в Discord"
@@ -1815,19 +1881,19 @@
     "message": "Ви не маєте непрочитаних сповіщень."
   },
   "dashboard.notifications.link.see-all": {
-    "message": "Побачити всі"
+    "message": "Переглянути всі"
   },
   "dashboard.notifications.link.view-history": {
-    "message": "Побачити історію сповіщень"
+    "message": "Переглянути історію сповіщень"
   },
   "dashboard.notifications.link.view-more": {
-    "message": "Побачити {extraNotifs} ще {extraNotifs, plural, one {повідомлення} few {повідомлень} many {повідомлень} other {повідомлень}}"
+    "message": "Переглянути ще {extraNotifs, plural, one {# сповіщення} few {# сповіщення} many {# сповіщень} other {# сповіщення}}"
   },
   "dashboard.organizations.button.create": {
     "message": "Створити організацію"
   },
   "dashboard.organizations.empty.cta": {
-    "message": "Зробіть організацію!"
+    "message": "Створіть організацію!"
   },
   "dashboard.organizations.error.fetch": {
     "message": "Не вдалося отримати організації"
@@ -1842,10 +1908,10 @@
     "message": "Позначити все як прочитано"
   },
   "dashboard.overview.notifications.button.view-history": {
-    "message": "Побачити історію"
+    "message": "Переглянути історію"
   },
   "dashboard.overview.notifications.empty.no-unread": {
-    "message": "Ви не маєте будь-яких непрочитаних сповіщень."
+    "message": "Ви не маєте непрочитаних сповіщень."
   },
   "dashboard.overview.notifications.error.loading": {
     "message": "Помилка завантаження сповіщень:"
@@ -1896,7 +1962,7 @@
     "message": "Місце, де користувачі можуть повідомляти про помилки, проблеми та сумніви щодо вашого проєкту."
   },
   "dashboard.projects.links.issue-tracker.label": {
-    "message": "Система відстеження помилок"
+    "message": "Система відстеження проблем"
   },
   "dashboard.projects.links.placeholder.cleared": {
     "message": "Наявне посилання буде видалено"
@@ -1929,16 +1995,16 @@
     "message": "Значок для {title}"
   },
   "dashboard.projects.project.moderator-message-aria": {
-    "message": "Проєкт має повідомлення від модераторів. Перегляньте проєкт, щоб побачити більше."
+    "message": "Проєкт має повідомлення від модераторів. Перегляньте проєкт, щоб дізнатися більше."
   },
   "dashboard.projects.project.review-environment-metadata": {
     "message": "Перегляньте метадані середовища"
   },
   "dashboard.projects.selection-bar.aria-label": {
-    "message": "Обрані дії проєкту"
+    "message": "Вибрані дії проєкту"
   },
   "dashboard.projects.selection-bar.selected-count": {
-    "message": "Обрано {count, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}"
+    "message": "Вибрано {count, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}"
   },
   "dashboard.projects.table.id": {
     "message": "ID"
@@ -1965,7 +2031,7 @@
     "message": "Звіти"
   },
   "dashboard.revenue.available-now": {
-    "message": "Наразі доступно"
+    "message": "Доступно"
   },
   "dashboard.revenue.balance": {
     "message": "Баланс"
@@ -2025,7 +2091,7 @@
     "message": "Усі роки"
   },
   "dashboard.revenue.withdraw.blocked-tin-mismatch": {
-    "message": "Ваші зняття тимчасово заблоковано, оскільки ваш TIN або SSN не збігаються із записами IRS. Зв’яжіться зі службою підтримки, щоб скинути та повторно надіслати податкову форму."
+    "message": "Виведення коштів тимчасово заблоковано, оскільки ваш TIN або SSN не збігається із записами IRS. Зверніться до підтримки, щоб скинути та повторно відправити податкову форму."
   },
   "dashboard.revenue.withdraw.card.description": {
     "message": "Зніміть кошти з вашого доступного балансу будь-яким способом виплати."
@@ -2112,7 +2178,7 @@
     "message": "Необхідне підтвердження електронної пошти"
   },
   "dashboard.withdraw.error.generic.text": {
-    "message": "Нам не вдалося надіслати ваш запит на виведення коштів. Перевірте свої дані або зверніться до служби підтримки.\n{error}"
+    "message": "Ми не змогли відправити ваш запит на виведення коштів. Перевірте свої дані або зверніться до підтримки.\n{error}"
   },
   "dashboard.withdraw.error.generic.title": {
     "message": "Неможливо зняти"
@@ -2136,7 +2202,7 @@
     "message": "Хибні банківські реквізити"
   },
   "dashboard.withdraw.error.invalid-wallet.text": {
-    "message": "Указана вами адреса криптогаманця недійсна. Перевірте і спробуйте ще раз."
+    "message": "Ви вказали недійсну адресу криптогаманця. Перевірте її, тоді спробуйте ще раз."
   },
   "dashboard.withdraw.error.invalid-wallet.title": {
     "message": "Хибна адреса гаманця"
@@ -2148,7 +2214,7 @@
     "message": "Замала сума"
   },
   "dashboard.withdraw.error.payout-method-disabled.text": {
-    "message": "Цей спосіб оплати вимкнув платіжний провайдер. Використайте інший спосіб оплати або зверніться до підтримки."
+    "message": "Платіжний провайдер вимкнув цей спосіб оплати. Використайте інший спосіб оплати або зверніться до підтримки."
   },
   "dashboard.withdraw.error.payout-method-disabled.title": {
     "message": "Метод оплати недоступний"
@@ -2181,7 +2247,7 @@
     "message": "Цей тип умісту не можна встановити на сервер через «Дослідити»."
   },
   "discover.install.heading.reset-modpack": {
-    "message": "Вибір збірки для встановлення після скидання"
+    "message": "Вибір умісту для встановлення після скидання"
   },
   "discover.seo.description": {
     "message": "Шукайте та досліджуйте {projectType} для Minecraft, отримуючи миттєві й точні результати пошуку. Наші фільтри допоможуть вам знайти найкращі {projectType} для Minecraft."
@@ -2208,7 +2274,7 @@
     "message": "Добірку не знайдено"
   },
   "error.generic.401.signed-in-as": {
-    "message": "Наразі вхід виконано як:"
+    "message": "Ви ввійшли як:"
   },
   "error.generic.401.switch-account": {
     "message": "Або ж змініть обліковий запис:"
@@ -2234,11 +2300,11 @@
   "error.generic.default.list_item.1": {
     "message": "Перевірте, чи працює Modrinth на нашій <status-link>сторінці статусу</status-link>."
   },
-  "error.generic.default.list_item.2": {
-    "message": "Якщо таке продовжує відбуватись, дайте знати команді Modrinth, приєднавшись до нашого <discord-link>сервера в Discord</discord-link>."
+  "error.generic.default.list_item.support": {
+    "message": "Якщо проблема не зникне, повідомте команду Modrinth через наш <support-link>портал підтримки</support-link>."
   },
   "error.generic.default.list_title": {
-    "message": "Спробуйте знову за кілька хвилин."
+    "message": "Спробуйте ще раз за кілька хвилин."
   },
   "error.generic.default.subtitle": {
     "message": "Щось пішло не так."
@@ -2322,10 +2388,13 @@
     "message": "Як працює короткочасне посилення потоків ЦП?"
   },
   "hosting-marketing.faq.burst-threads.answer": {
-    "message": "Коли ваш сервер перебуває під великим навантаженням, ми тимчасово надаємо йому доступ до додаткових потоків ЦП, щоб допомогти зменшити затримки й нестабільність. Це допомагає запобігти зниженню TPS нижче 20, утримуючи найплавніший досвід. Оскільки ці додаткові потоки ЦП доступні лише протягом короткого часу в періоди високого навантаження, вони можуть не відображатися у звітах Spark або інших інструментах профілювання."
+    "message": "Коли ваш сервер перебуває під великим навантаженням, ми тимчасово надаємо йому доступ до додаткових потоків ЦП, щоб допомогти зменшити затримки й нестабільність. Це допомагає запобігти зниженню TPS нижче 20, утримуючи найплавніший досвід. Оскільки ці додаткові потоки ЦП доступні лише протягом короткого часу в періоди високого навантаження, вони можуть не показуватися у звітах Spark або інших інструментах профілювання."
   },
   "hosting-marketing.faq.cpu-kind": {
     "message": "На яких ЦП працюють сервери Modrinth Hosting?"
+  },
+  "hosting-marketing.faq.cpu-kind.answer": {
+    "message": "Сервери Modrinth Hosting обладнані процесорами AMD Ryzen 7950X або 9950X та оперативною памʼяттю DDR5."
   },
   "hosting-marketing.faq.currency": {
     "message": "У якій валюті вказані ціни?"
@@ -2346,7 +2415,7 @@
     "message": "Наскільки швидкими є сервери Modrinth Hosting?"
   },
   "hosting-marketing.faq.how-fast.answer.one": {
-    "message": "Сервери Modrinth Hosting працюють на дуже сучасному високопродуктивному обладнанні, але важко сказати, як саме це вплине на швидкість роботи вашого сервера, оскільки на неї впливає безліч факторів, таких як моди, пакети даних або плагіни, які ви використовуєте на своєму сервері, і навіть поводження гравців."
+    "message": "Сервери Modrinth Hosting працюють на надсучасному високопродуктивному обладнанні, проте важко сказати, як саме це вплине на швидкість роботи вашого сервера. На неї впливає безліч чинників, такі як моди, пакети даних або плагіни, які ви використовуєте на своєму сервері, і навіть поведінка гравців."
   },
   "hosting-marketing.faq.how-fast.answer.two": {
     "message": "Більшість проблем з продуктивністю, як правило, є наслідком неоптимізованої збірки, мода, пакета даних або плагіна, що спричиняє затримку роботи сервера. Оскільки наші сервери є дуже потужними, ви не повинні мати особливих проблем, якщо виберете відповідний тарифний план для вмісту, який ви запускаєте на сервері."
@@ -2355,7 +2424,7 @@
     "message": "Чи можна збільшити обсяг пам’яті на сервері?"
   },
   "hosting-marketing.faq.increase-storage.answer": {
-    "message": "Так, обсяг пам’яті на вашому сервері можна збільшити без додаткових витрат. Якщо вам потрібно більше пам’яті — зверніться до підтримки Modrinth."
+    "message": "Так, обсяг пам’яті на вашому сервері можна збільшити без додаткових витрат. Якщо потрібно більше пам’яті, зверніться до підтримки Modrinth."
   },
   "hosting-marketing.faq.location": {
     "message": "Де розташовані сервери Modrinth Hosting? Чи зможу я вибрати регіон?"
@@ -2436,10 +2505,10 @@
     "message": "Доступ з SFTP"
   },
   "hosting-marketing.included.sftp-access.description": {
-    "message": "Отримуйте прямий доступ до файлів вашого сервера з SFTP, вбудованого в Modrinth Hosting."
+    "message": "Отримуйте прямий доступ до файлів вашого сервера з SFTP, який убудовано в Modrinth Hosting."
   },
   "hosting-marketing.included.with-your-server": {
-    "message": "Включено до вашого сервера"
+    "message": "Разом із вашим сервером"
   },
   "hosting-marketing.know-what-you-need": {
     "message": "Знаєте, що саме вам потрібно?"
@@ -2457,13 +2526,13 @@
     "message": "Виникла помилка під час отримання даних платежу"
   },
   "hosting-marketing.notification.invalid-product-text": {
-    "message": "Обраний продукт знайдено, але він не має необхідних даних. Зв'яжіться з підтримкою."
+    "message": "Вибраний продукт знайдено, але він не має необхідних даних. Зверніться до підтримки."
   },
   "hosting-marketing.notification.invalid-product-title": {
     "message": "Недійсний продукт"
   },
   "hosting-marketing.notification.server-capacity-full-text": {
-    "message": "Ми досягли максимальної місткості. Спробуйте пізніше."
+    "message": "Ми досягли максимальної місткости. Спробуйте пізніше."
   },
   "hosting-marketing.notification.server-capacity-full-title": {
     "message": "Сервер заповнений"
@@ -2669,9 +2738,6 @@
   "layout.action.file-lookup": {
     "message": "Пошук файлів"
   },
-  "layout.action.manage-affiliates": {
-    "message": "Керувати партнерськими посиланнями"
-  },
   "layout.action.manage-server-notices": {
     "message": "Керування сповіщеннями сервера"
   },
@@ -2695,9 +2761,6 @@
   },
   "layout.action.review-projects": {
     "message": "Огляд проєкту"
-  },
-  "layout.action.tech-review": {
-    "message": "Технічний огляд"
   },
   "layout.action.user-lookup": {
     "message": "Пошук користувача"
@@ -2760,7 +2823,7 @@
     "message": "Зв’язатися з підтримкою"
   },
   "layout.banner.tin-mismatch.description": {
-    "message": "Виведення коштів тимчасово заблоковано, оскільки вказаний TIN або SSN не збігається з IRS. Зверніться до служби підтримки для повторного подання форми."
+    "message": "Виведення коштів тимчасово заблоковано, оскільки ваш TIN або SSN не збігається із записами IRS. Зверніться до підтримки, щоб скинути та повторно відправити податкову форму."
   },
   "layout.banner.tin-mismatch.title": {
     "message": "Податкову форму відхилено"
@@ -2886,7 +2949,7 @@
     "message": "Завантажуйте моди, плагіни, шейдери, збірки, пакети даних і ресурсів на Modrinth. Досліджуйте інші та публікуйте свої проєкти на Modrinth за допомогою сучасного, простого у використанні інтерфейсу та API."
   },
   "layout.meta.og-description": {
-    "message": "Досліджуйте інший та публікуйте свій уміст для Minecraft!"
+    "message": "Відкривайте та діліться вмістом для Minecraft!"
   },
   "layout.mobile.close-menu": {
     "message": "Закрити меню"
@@ -2949,13 +3012,19 @@
     "message": "Не вдалося змінити обліковий запис. Спробуйте ще раз."
   },
   "layout.nav.upgrade-to-modrinth-plus": {
-    "message": "Оновитись до Modrinth+"
+    "message": "Покращитися до Modrinth+"
+  },
+  "layout.nav.use-signed-out": {
+    "message": "Без авторизації"
   },
   "layout.publish.email-verification-required.description": {
     "message": "Підтвердьте свою електронну пошту, перш ніж публікувати на Modrinth."
   },
   "layout.publish.email-verification-required.title": {
-    "message": "Необхідно підтвердити електронну пошту"
+    "message": "Потрібно підтвердити електронну пошту"
+  },
+  "messages.noResults": {
+    "message": "Не знайдено результатів за вашим запитом!"
   },
   "modal.shared-instance.open-in-app.benefit.install": {
     "message": "Автоматично встановлювати все, у що вони грають"
@@ -2981,8 +3050,161 @@
   "modal.shared-instance.open-in-app.why-use": {
     "message": "Навіщо використовувати Modrinth App"
   },
+  "moderation.appearance.apply": {
+    "message": "Застосувати тему"
+  },
+  "moderation.appearance.copied": {
+    "message": "Скопійовано!"
+  },
+  "moderation.appearance.copy": {
+    "message": "Скопіювати JSON"
+  },
+  "moderation.appearance.copy-error": {
+    "message": "Не вдалося скопіювати автоматично. Виділіть і скопіюйте JSON нижче."
+  },
+  "moderation.appearance.download": {
+    "message": "Завантажити JSON"
+  },
+  "moderation.appearance.export": {
+    "message": "Експортувати тему"
+  },
+  "moderation.appearance.export-help": {
+    "message": "Скопіюйте власний вигляд у форматі JSON або завантажте його, щоб поділитися ним або імпортувати його пізніше."
+  },
+  "moderation.appearance.file": {
+    "message": "Виберіть файл JSON"
+  },
+  "moderation.appearance.file-error": {
+    "message": "Не вдалося прочитати цей файл. Виберіть файл JSON з розміром до 64 КБ."
+  },
+  "moderation.appearance.import": {
+    "message": "Імпортувати тему"
+  },
+  "moderation.appearance.import-help": {
+    "message": "Уставте JSON теми або виберіть файл JSON, тоді застосуйте його, щоб переглянути ваш вигляд."
+  },
+  "moderation.appearance.invalid": {
+    "message": "Недійсна тема. Використовуйте експорт версії 1, який містить всі сім значень, дійсні кольори в шістнадцятковому форматі, прозорості в межах 0–100 та товщину межі в межах 0–8."
+  },
+  "moderation.appearance.json": {
+    "message": "JSON теми"
+  },
+  "moderation.c2pa-scan.failed": {
+    "message": "Не вдалося сканувати файли на наявність ШІ."
+  },
+  "moderation.c2pa-scan.no-ai-files": {
+    "message": "Не знайдено файлів, згенерованих ШІ."
+  },
   "moderation.exclude-technical-review": {
     "message": "Виключити технічні розгляди"
+  },
+  "moderation.keybinds.change": {
+    "message": "{setting}: {binding}. Активуйте, щоб змінити призначення."
+  },
+  "moderation.keybinds.composer": {
+    "message": "Відповіді в гілці та особисті нотатки"
+  },
+  "moderation.keybinds.conflict-summary": {
+    "message": "{count, plural, one {# дія має однакові призначення.} few {# дії мають однакові призначення.} many {# дій мають однакові призначення.} other {# дії мають однакові призначення.}} Ці скорочення можуть перетинатися при їхньому використанні. Змініть призначення або натисніть Escape під час змінювання, щоб видалити її."
+  },
+  "moderation.keybinds.conflicts": {
+    "message": "Перетинається з: {actions}"
+  },
+  "moderation.keybinds.decisions": {
+    "message": "Огляд результатів та черги"
+  },
+  "moderation.keybinds.global": {
+    "message": "Зміна хостів та копіювання URL-адрес"
+  },
+  "moderation.keybinds.items": {
+    "message": "Перевірки та її елементи"
+  },
+  "moderation.keybinds.listen": {
+    "message": "Натисніть клавішу…"
+  },
+  "moderation.keybinds.navigation": {
+    "message": "Навігація й панелі перевірки"
+  },
+  "moderation.keybinds.no-results": {
+    "message": "За вашим запитом не знайдено призначень клавіш."
+  },
+  "moderation.keybinds.not-bound": {
+    "message": "Не призначена"
+  },
+  "moderation.keybinds.panel-toggles": {
+    "message": "Перемикання панелі"
+  },
+  "moderation.keybinds.project": {
+    "message": "Копіювання в публічних проєктах"
+  },
+  "moderation.keybinds.recording": {
+    "message": "{setting}: очікуємо на сполучення. Натисніть Escape, щоб очистити."
+  },
+  "moderation.keybinds.reset-default": {
+    "message": "Скинути"
+  },
+  "moderation.keybinds.scope-global": {
+    "message": "Можна використовувати по всьому сайті."
+  },
+  "moderation.keybinds.scope-project-page": {
+    "message": "Можна використовувати на сторінках проєкту, де ввімкнено сполучення клавіш."
+  },
+  "moderation.keybinds.scope-tech": {
+    "message": "Можна використовувати на сторінках технічного огляду."
+  },
+  "moderation.keybinds.search": {
+    "message": "Пошук призначень клавіш…"
+  },
+  "moderation.keybinds.self-conflict": {
+    "message": "іншим призначенням для цієї дії"
+  },
+  "moderation.keybinds.technical": {
+    "message": "Сторінки технічного огляду"
+  },
+  "moderation.keybinds.title": {
+    "message": "Призначення клавіш"
+  },
+  "moderation.keybinds.transfer.apply": {
+    "message": "Застосувати призначення клавіш"
+  },
+  "moderation.keybinds.transfer.copied": {
+    "message": "Скопійовано!"
+  },
+  "moderation.keybinds.transfer.copy": {
+    "message": "Скопіювати JSON"
+  },
+  "moderation.keybinds.transfer.copy-error": {
+    "message": "Не вдалося скопіювати автоматично. Виділіть і скопіюйте JSON нижче."
+  },
+  "moderation.keybinds.transfer.download": {
+    "message": "Завантажити JSON"
+  },
+  "moderation.keybinds.transfer.export": {
+    "message": "Експортувати призначення клавіш"
+  },
+  "moderation.keybinds.transfer.export-help": {
+    "message": "Скопіюйте власні призначення клавіш у форматі JSON або завантажте їх, щоб поділитися ними або імпортувати їх пізніше."
+  },
+  "moderation.keybinds.transfer.file": {
+    "message": "Виберіть файл JSON"
+  },
+  "moderation.keybinds.transfer.file-error": {
+    "message": "Не вдалося прочитати цей файл. Виберіть файл JSON з розміром до 64 КБ."
+  },
+  "moderation.keybinds.transfer.import": {
+    "message": "Імпортувати призначення клавіш"
+  },
+  "moderation.keybinds.transfer.import-help": {
+    "message": "Уставте JSON із буфера обміну або виберіть файл JSON. Він замінить ваші призначення клавіш, а пропущені дії повернуться до усталених значень."
+  },
+  "moderation.keybinds.transfer.invalid": {
+    "message": "Недійсні призначення клавіш. Використовуйте експорт версії 1, який містить відомі ідентифікатори дій, масиви визначень ключів та булеві модифікатори."
+  },
+  "moderation.keybinds.transfer.json": {
+    "message": "JSON призначень клавіш"
+  },
+  "moderation.keybinds.transfer.too-large": {
+    "message": "Ці призначення перевищують доступний розмір ваших налаштувань модерації. Зменште кількість призначень, тоді спробуйте ще раз."
   },
   "moderation.moderate": {
     "message": "Проглядати"
@@ -3002,8 +3224,95 @@
   "moderation.page.reports": {
     "message": "Скарги"
   },
-  "moderation.page.technicalReview": {
-    "message": "Технічний огляд"
+  "moderation.project-review.approvedCount": {
+    "message": "Затверджених: {count}"
+  },
+  "moderation.project-review.archivedCount": {
+    "message": "Архівованих: {count}"
+  },
+  "moderation.project-review.draftCount": {
+    "message": "Чернеток: {count}"
+  },
+  "moderation.project-review.privateCount": {
+    "message": "Приватних: {count}"
+  },
+  "moderation.project-review.processingCount": {
+    "message": "На огляді: {count}"
+  },
+  "moderation.project-review.rejectedCount": {
+    "message": "Відхилених: {count}"
+  },
+  "moderation.project-review.scheduledCount": {
+    "message": "Запланованих: {count}"
+  },
+  "moderation.project-review.techReviewFailedCount": {
+    "message": "Не пройшли технічний огляд: {count}"
+  },
+  "moderation.project-review.unknownCount": {
+    "message": "Невідомих: {count}"
+  },
+  "moderation.project-review.unlistedCount": {
+    "message": "Прихованих: {count}"
+  },
+  "moderation.project-review.withheldCount": {
+    "message": "Затриманих: {count}"
+  },
+  "moderation.settings.control-label": {
+    "message": "{section}: {setting}"
+  },
+  "moderation.settings.default-value-styled": {
+    "message": "Усталене: <value></value>"
+  },
+  "moderation.settings.floating-panel-preview": {
+    "message": "Попередній перегляд"
+  },
+  "moderation.settings.floating-panel-section": {
+    "message": "Вільна панель перевірки"
+  },
+  "moderation.settings.highlight-preview": {
+    "message": "Попередній перегляд підсвітки"
+  },
+  "moderation.settings.highlight-preview.incorrect-formatting": {
+    "message": "Неправильне форматування"
+  },
+  "moderation.settings.highlight-preview.missing-information": {
+    "message": "Відсутня інформація"
+  },
+  "moderation.settings.highlight-preview.non-english": {
+    "message": "Не англійською"
+  },
+  "moderation.settings.highlights-section": {
+    "message": "Підсвітка"
+  },
+  "moderation.settings.issue-toggle-preview": {
+    "message": "Попередній перегляд"
+  },
+  "moderation.settings.issue-toggles-section": {
+    "message": "Перемикачі проблем"
+  },
+  "moderation.settings.no-results": {
+    "message": "За вашим запитом не знайдено налаштувань."
+  },
+  "moderation.settings.off": {
+    "message": "Вимкнено"
+  },
+  "moderation.settings.on": {
+    "message": "Увімкнено"
+  },
+  "moderation.settings.reset": {
+    "message": "Скинути"
+  },
+  "moderation.settings.review-panel-appearance": {
+    "message": "Переглянути вигляд панелі"
+  },
+  "moderation.settings.search": {
+    "message": "Пошук налаштувань…"
+  },
+  "moderation.settings.theme-border": {
+    "message": "Помаранчева тема (25% прозорости)"
+  },
+  "moderation.settings.theme-default": {
+    "message": "Помаранчева тема"
   },
   "modpack-scan-modal.batch.label": {
     "message": "{amount} на сторінку"
@@ -3042,7 +3351,7 @@
     "message": "Не сканований"
   },
   "modpack-scan-modal.override-files": {
-    "message": "Перезаписати файли ({count})"
+    "message": "Файли перевизначення ({count})"
   },
   "modpack-scan-modal.pack-file-name": {
     "message": "Назва файлу збірки"
@@ -3064,6 +3373,18 @@
   },
   "muralpay.account-type.savings": {
     "message": "Заощадження"
+  },
+  "muralpay.blocked-region.crimea": {
+    "message": "Криму"
+  },
+  "muralpay.blocked-region.donetsk": {
+    "message": "Донецька"
+  },
+  "muralpay.blocked-region.luhansk": {
+    "message": "Луганська"
+  },
+  "muralpay.blocked-region.sevastopol": {
+    "message": "Севастополя"
   },
   "muralpay.country.at": {
     "message": "Австрія"
@@ -3261,7 +3582,7 @@
     "message": "Уведіть випадковий ключ"
   },
   "muralpay.placeholder.enter-routing-number": {
-    "message": "Введіть 9-значний маршрутний номер"
+    "message": "Уведіть 9-цифровий маршрутний номер"
   },
   "muralpay.placeholder.enter-swift-bic": {
     "message": "Уведіть SWIFT/BIC-код"
@@ -3392,6 +3713,9 @@
   "project-member-header.success-join": {
     "message": "Ви доєдналися до команди проєкту"
   },
+  "project-moderation-nags.project-submitted-for-review": {
+    "message": "Проєкт відправлено на перевірку!"
+  },
   "project-moderation-nags.publishing-checklist": {
     "message": "Контрольний список для публікації"
   },
@@ -3399,22 +3723,22 @@
     "message": "Обов’язково"
   },
   "project-moderation-nags.resubmit-for-review": {
-    "message": "Надіслати на повторний розгляд"
+    "message": "Відправити на повторну перевірку"
   },
   "project-moderation-nags.resubmit-for-review-desc": {
-    "message": "Ваш проєкт {status, select, rejected {відхилено} withheld {затримано} other {{status}}} командою Modrinth. У більшості випадків ви можете повторно надіслати його на розгляд після реагування на повідомлення персоналу."
+    "message": "Ваш проєкт {status, select, rejected {відхилено} withheld {затримано} other {{status}}} командою Modrinth. Зазвичай ви можете повторно відправити його на перевірку після виправлення зауважень персоналу."
   },
   "project-moderation-nags.submit-checklist-tooltip": {
     "message": "Ви повинні завершити всі обов’язкові кроки в контрольному списку для публікації!"
   },
   "project-moderation-nags.submit-for-review": {
-    "message": "Відправити на розгляд"
+    "message": "Відправити на перевірку"
   },
   "project-moderation-nags.submit-for-review-button": {
-    "message": "Надіслати на розгляд"
+    "message": "Відправити на перевірку"
   },
   "project-moderation-nags.submit-for-review-desc": {
-    "message": "Ваш проєкт доступний для перегляду тільки для учасників проєкту. Він має бути перевіреним модераторами для подальшої публікації."
+    "message": "Ваш проєкт бачать лише його учасники. Перед публікацією його мають розглянути модератори."
   },
   "project-moderation-nags.suggestion": {
     "message": "Пропозиція"
@@ -3424,6 +3748,9 @@
   },
   "project-moderation-nags.warning": {
     "message": "Попередження"
+  },
+  "project-review.disclosures.select-ai-uses": {
+    "message": "Виберіть використання ШІ"
   },
   "project-type.collection.plural": {
     "message": "Добірки"
@@ -3503,14 +3830,14 @@
   "project.actions.edit-project": {
     "message": "Налаштування проєкту"
   },
+  "project.actions.open-in-modview": {
+    "message": "Modview"
+  },
   "project.actions.project-page": {
     "message": "Сторінка проєкту"
   },
   "project.actions.rescan-modpack": {
     "message": "Пересканувати збірку"
-  },
-  "project.actions.review-project": {
-    "message": "Переглянути проєкт"
   },
   "project.actions.servers-promo.description": {
     "message": "Modrinth Hosting — це найпростіший спосіб грати з друзями без клопоту!"
@@ -3548,6 +3875,33 @@
   "project.description.title": {
     "message": "Опис"
   },
+  "project.disclosures.load-error": {
+    "message": "Не вдалося завантажити застороги."
+  },
+  "project.disclosures.loading": {
+    "message": "Завантажуємо застороги…"
+  },
+  "project.disclosures.lock-status.cannot-disable": {
+    "message": "Не можна вимкнути"
+  },
+  "project.disclosures.lock-status.change": {
+    "message": "Змінити статус блокування"
+  },
+  "project.disclosures.lock-status.fully-locked": {
+    "message": "Повністю заблокований"
+  },
+  "project.disclosures.lock-status.label": {
+    "message": "Статус блокування"
+  },
+  "project.disclosures.lock-status.unlocked": {
+    "message": "Розблокований"
+  },
+  "project.disclosures.retry": {
+    "message": "Повторити"
+  },
+  "project.disclosures.save-error": {
+    "message": "Не вдалося зберегти всі зміни маркування. Ваші зміни залишилися. Спробуйте знову зберегти."
+  },
   "project.download.base-game-version-incompatible-tooltip": {
     "message": "Ця версія гри несумісна з базовим проєктом."
   },
@@ -3579,16 +3933,16 @@
     "message": "Цю залежність уже включено"
   },
   "project.download.dependency-missing-version": {
-    "message": "Ця версія залежності недоступна"
+    "message": "Ця версія залежности недоступна"
   },
   "project.download.dependency-no-compatible-version": {
-    "message": "Немає сумісної версії для цієї залежності"
+    "message": "Немає сумісної версії для цієї залежности"
   },
   "project.download.dependency-quilt-fabric-api": {
     "message": "Fabric API пропускається для Quilt"
   },
   "project.download.dependency-resource-pack-admonition": {
-    "message": "Цей проєкт має залежність з необхідним пакетом ресурсів. Завантажте його та розмістіть у теку {folder}."
+    "message": "Цей проєкт має залежність із необхідним пакетом ресурсів. Завантажте його та розмістіть у теку {folder}."
   },
   "project.download.dependency-unavailable": {
     "message": "Цю залежність неможливо завантажити"
@@ -3666,7 +4020,7 @@
     "message": "Невідомий завантажувач"
   },
   "project.download.zip-failed-text": {
-    "message": "Один чи кілька файлів не вдалося завантажити. Спробуйте знову."
+    "message": "Один чи кілька файлів не вдалося завантажити. Спробуйте ще раз."
   },
   "project.download.zip-failed-title": {
     "message": "Не вдалося завантажити файли"
@@ -3678,7 +4032,7 @@
     "message": "Необхідно переглянути метадані середовища"
   },
   "project.environment.migration.learn-more": {
-    "message": "Дізнатись більше про цю зміну"
+    "message": "Дізнатися більше про цю зміну"
   },
   "project.environment.migration.message": {
     "message": "Нещодавно ми оновили систему середовищ у Modrinth і вам тепер доступні нові налаштування. Відвідайте налаштування проєкту і підтвердьте чи метадані коректні."
@@ -3720,28 +4074,28 @@
     "message": "Проєкт затверджено"
   },
   "project.moderation.admonition.draft.body": {
-    "message": "Це чернетка проєкту, яку інші не можуть побачити, доки не буде передано на перевірку та схвалено командою модераторів Modrinth."
+    "message": "Це чернетка проєкту. Її ніхто не бачить, поки ви не відправите проєкт на перевірку, і його не затвердить модерація Modrinth."
   },
   "project.moderation.admonition.draft.header": {
     "message": "Чернетка проєкту"
   },
   "project.moderation.admonition.draft.submit-for-review": {
-    "message": "Після того, як ви виконали всі необхідні кроки та переконалися, що ваш проєкт відповідає <rules-link>правилам умісту</rules-link> Modrinth, ви можете подати свій проєкт на перевірку."
+    "message": "Коли ви виконаєте всі необхідні кроки та переконаєтеся, що ваш проєкт відповідає <rules-link>правилам умісту</rules-link> Modrinth, то можете подати його на перевірку."
   },
   "project.moderation.admonition.rejected.address-all-concerns": {
-    "message": "Розв'яжіть усі проблеми модерації, включно з будь-якими проблемами, переліченими в повідомленнях нижче, перш ніж повторно подавати цей проєкт."
+    "message": "Виправте всі зауваження від модерації, включно з усіма проблемами, наведеними в повідомленнях нижче, перш ніж повторно відправляти цей проєкт."
   },
   "project.moderation.admonition.rejected.header": {
     "message": "Запитані зміни"
   },
   "project.moderation.admonition.rejected.spam-notice": {
-    "message": "Повторне надсилання проєкту без попереднього розв'язання всіх питань модерації може призвести до призупинення облікового запису."
+    "message": "Повторне відправлення проєкту без виправлення всіх зауважень модерації може призвести до призупинення облікового запису."
   },
   "project.moderation.admonition.under-review.body.1": {
     "message": "Ваш проєкт у черзі — його розгляне команда модераторів Modrinth."
   },
   "project.moderation.admonition.under-review.body.2": {
-    "message": "Ваш проєкт буде просканувати, а потім переглянуто модераторами, щоб переконатися, що він відповідає <rules-link>Правилам умісту</rules-link> та <terms-link>Умовам використання</terms-link>."
+    "message": "Ваш проєкт буде проскановано, а потім перевірено модераторами, щоб переконатися, що він відповідає <rules-link>правилам умісту</rules-link> та <terms-link>умовам використання</terms-link>."
   },
   "project.moderation.admonition.under-review.body.3": {
     "message": "Ви й надалі можете змінювати свій проєкт — це не вплине на ваше місце в черзі."
@@ -3753,13 +4107,13 @@
     "message": "Ми намагаємося перевіряти заявки протягом тижня, але деякі проєкти можуть зазнати затримок. Це не свідчить про проблему з вашою заявкою."
   },
   "project.moderation.admonition.under-review.body.5": {
-    "message": "<emphasis>Ми цінуємо ваше терпіння, поки наші модератори наполегливо працюють над безпекою Modrinth, і сподіваємося допомогти вам поділитися своїм умістом! 💚</emphasis>"
+    "message": "<emphasis>Ми цінуємо ваше терпіння, поки наші модератори наполегливо працюють над безпекою Modrinth, і сподіваємося допомогти вам поділитися своєю роботою! 💚</emphasis>"
   },
   "project.moderation.admonition.under-review.header": {
-    "message": "Проєкт на розгляді"
+    "message": "Проєкт на перевірці"
   },
   "project.moderation.admonition.withheld.body": {
-    "message": "Ваш проєкт не буде відкритим для всіх, доступ до нього можна отримати лише за прямим посиланням. {requestedStatus, select, unlisted {На основі вибраних <visibility-settings-link>налаштувань видимости</visibility-settings-link>, швидше за все, ніяких дій робити не потрібно.} other {Розв'яжіть усі проблеми модерації, включно з будь-якими проблемами, переліченими в повідомленнях нижче, перш ніж повторно подавати цей проєкт.}}"
+    "message": "Ваш проєкт не буде відкритим для всіх, доступ до нього можна отримати лише за прямим посиланням. {requestedStatus, select, unlisted {На основі вибраних <visibility-settings-link>налаштувань видимости</visibility-settings-link>, швидше за все, ніяких дій робити не потрібно.} other {Виправте всі зауваження модерації, включно з усіма проблемами, наведеними в повідомленнях нижче, перш ніж повторно відправляти цей проєкт.}}"
   },
   "project.moderation.admonition.withheld.header": {
     "message": "Команда зробила поза списком"
@@ -3767,17 +4121,20 @@
   "project.moderation.error.unauthorized": {
     "message": "Не авторизовано"
   },
+  "project.moderation.project-changed": {
+    "message": "Вибраний проєкт змінено. Перевірте його ще раз."
+  },
   "project.moderation.thread.approved-warning": {
-    "message": "Ця тема активно не відстежується, але за потреби її можна переглянути для отримання інформації про ваш проєкт."
+    "message": "Ця гілка активно не відстежується, але його за потреби можуть переглянути, щоб отримати інформацію про ваш проєкт."
   },
   "project.moderation.thread.help-center-note.1": {
-    "message": "Модератори вмісту не можуть надати підтримку з більшости проблем, а повідомлення в цій темі не сповіщають персонал."
+    "message": "Модератори вмісту не можуть надавати підтримку з більшости проблем, а персонал не отримує сповіщення про нові повідомлення в цій гілці."
   },
   "project.moderation.thread.help-center-note.2": {
-    "message": "Якщо вам потрібна допомога або ви маєте додаткові питання, відвідайте <help-center-link>довідковий центр Modrinth</help-center-link> і натисніть на синю підказку, щоб зв’язатися зі службою підтримки."
+    "message": "Якщо вам потрібна допомога або маєте додаткові питання, відвідайте <help-center-link>довідковий центр Modrinth</help-center-link> і натисніть на синю підказку, щоб звернутися до служби підтримки."
   },
   "project.moderation.thread.private-description": {
-    "message": "Це тема приватної розмови з модераторами Modrinth. Вони можуть надіслати вам повідомлення про проблеми щодо цього проєкту."
+    "message": "Це особиста гілка для спілкування з модераторами Modrinth. Вони можуть повідомляти вас про проблеми з цим проєктом."
   },
   "project.moderation.thread.title": {
     "message": "Повідомлення модерації"
@@ -3801,7 +4158,7 @@
     "message": "Для цього проєкту не знайдено файлів .mrpack."
   },
   "project.notification.check-modpack-archives.success": {
-    "message": "{count, plural, one {Файл модпака можна розпакувати.} few {Усі # файли модпака можна розпакувати.} many {Усі # файлів модпака можна розпакувати.} other {Усі # файлів модпака можна розпакувати.}}"
+    "message": "{count, plural, one {Файл збірки можна розпакувати.} few {Усі # файли збірки можна розпакувати.} other {Усі # файлів збірки можна розпакувати.}}"
   },
   "project.notification.icon-updated.message": {
     "message": "Значок вашого проєкту оновлено."
@@ -3809,11 +4166,20 @@
   "project.notification.icon-updated.title": {
     "message": "Значок проєкту оновлено"
   },
+  "project.notification.review-save-failed.description": {
+    "message": "Не можна зберігати зміни проєкту, які призведуть до помилки перевірки."
+  },
+  "project.notification.review-save-failed.title": {
+    "message": "Не вдалося зберегти проєкт"
+  },
   "project.notification.updated.message": {
     "message": "Ваш проєкт оновлено."
   },
   "project.notification.updated.title": {
     "message": "Проєкт оновлено"
+  },
+  "project.review.approved": {
+    "message": "Ваш проєкт затверджено{status, select, unlisted { як прихований} private { як приватний} other {}}."
   },
   "project.settings.back-to-all-projects": {
     "message": "Повернутися до всіх проєктів"
@@ -3837,7 +4203,7 @@
     "message": "Справді бажаєте видалити цей проєкт?"
   },
   "project.settings.delete-project.description.1": {
-    "message": "Безповоротно видаляє цей проєкт з Modrinth. Видалені проєкти <emphasis>не можуть бути відновлені</emphasis> командою чи службою підтримки Modrinth."
+    "message": "Безповоротно видаляє цей проєкт з Modrinth. Команда Modrinth <emphasis>не зможе відновити</emphasis> видалені проєкти."
   },
   "project.settings.delete-project.description.2": {
     "message": "Файли, завантажені до цього проєкту, які активно використовуються в збірках на Modrinth, можуть залишатися в системі."
@@ -3845,8 +4211,23 @@
   "project.settings.delete-project.title": {
     "message": "Видалити проєкт"
   },
+  "project.settings.description.intro": {
+    "message": "Тут можна вказати розширений опис проєкту. Опис має чітко й чесно описати мету й призначення проєкту. Перегляньте розділ 2.1. <rules>правил щодо вмісту</rules>, щоб дізнатися всі вимоги."
+  },
+  "project.settings.description.title": {
+    "message": "Опис"
+  },
+  "project.settings.description.updated": {
+    "message": "Опис оновлено"
+  },
+  "project.settings.description.updated-text": {
+    "message": "Ваш опис успішно оновлено."
+  },
   "project.settings.disclosures.advertising.description.1": {
-    "message": "Ви повинні увімкнути це, якщо ваш проєкт містить рекламу, спонсорство або просування інших робіт."
+    "message": "Необхідно ввімкнути, якщо цей проєкт містить рекламу, спонсорства чи просування інших робіт."
+  },
+  "project.settings.disclosures.advertising.description.2": {
+    "message": "Це не стосується ненавʼязливого просування релевантного вмісту без грошової вигоди, як-от посилання на профіль Modrinth у власному меню конфігурації, та не стосується реклами на сторінці проєкту, як-от спонсорованих банерів в описі."
   },
   "project.settings.disclosures.advertising.note-placeholder": {
     "message": "напр. Додає сервер Modrinth-SMP до вашого списку серверів автоматично."
@@ -3854,17 +4235,32 @@
   "project.settings.disclosures.advertising.title": {
     "message": "Містить рекламу"
   },
+  "project.settings.disclosures.ai-functionality.description": {
+    "message": "Необхідно ввімкнути, якщо цей проєкт містить функціонал із використанням генеративного ШІ, як-от чатбот чи динамічно генеровані текстури."
+  },
+  "project.settings.disclosures.ai-functionality.note-placeholder": {
+    "message": "наприклад, NPC використовують генеративний ШІ для діалогів."
+  },
+  "project.settings.disclosures.ai-functionality.title": {
+    "message": "Містить функціонал із використанням генеративного ШІ"
+  },
   "project.settings.disclosures.ai.description": {
-    "message": "Ви повинні увімкнути це, якщо проєкт містить значний обсяг коду, згенерованого ШІ, будь-які\n\t\t\t\tресурси, значною мірою згенеровані ШІ, функціональність проєкту базується на\n                                використанні генеративного ШІ, або якщо будь-який елемент сторінки вашого\n                                проєкту, як от опис чи публікація, базується на генеративному ШІ."
+    "message": "Необхідно ввімкнути, якщо цей проєкт містить медіафайли чи значну частину коду, які згенеровано ШІ."
+  },
+  "project.settings.disclosures.ai.description.2": {
+    "message": "Будьте відверті щодо значного використання генеративного ШІ, створюючи чи публікуючи вміст. Якщо ШІ можна вважати за співавтора цього проєкту, вам слід вказати про це тут."
   },
   "project.settings.disclosures.ai.note-placeholder": {
     "message": "Наприклад: The Chinese and Arabic translations are AI-generated."
+  },
+  "project.settings.disclosures.ai.still-unsure": {
+    "message": "Досі не впевнені? Перегляньте наш довідник із <faq-link>засторог і використання ШІ</faq-link> та розділу 6 <rules>Правил умісту Modrinth</rules>, щоб дізнатися більше."
   },
   "project.settings.disclosures.ai.title": {
     "message": "Містить уміст, згенерований ШІ"
   },
   "project.settings.disclosures.ai.types-description": {
-    "message": "Що саме було згенеровано ШІ?"
+    "message": "Який уміст було згенеровано ШІ?"
   },
   "project.settings.disclosures.archived.banner-preview": {
     "message": "Попередній перегляд банера"
@@ -3882,7 +4278,7 @@
     "message": "Архівувати проєкт"
   },
   "project.settings.disclosures.content-disclosures": {
-    "message": "Маркування вмісту"
+    "message": "Застороги вмісту"
   },
   "project.settings.disclosures.derivative.description": {
     "message": "Ви повинні увімкнути це, якщо ваш проєкт є похідним від іншого проєкту, як у вигляді форка, так і за наявністю значної частини роботи когось іншого."
@@ -3902,11 +4298,23 @@
   "project.settings.disclosures.derivative.note-label": {
     "message": "Поясніть, як ваш проєкт базується на оригінальній праці"
   },
+  "project.settings.disclosures.derivative.note-placeholder": {
+    "message": "Це форк, який додає декілька нових біомів та портує їх на нові версії Minecraft."
+  },
+  "project.settings.disclosures.derivative.open-link": {
+    "message": "Відкрити посилання"
+  },
   "project.settings.disclosures.derivative.title": {
     "message": "Містить похідний уміст"
   },
   "project.settings.disclosures.description": {
-    "message": "Ви повинні промаркувати кожен з придатних пунктів до свого проєкту у відповідності <rules>Правилам умісту Modrinth</rules>."
+    "message": "Ви маєте додати всі потрібні застороги до вашого проєкту згідно з <rules>правилами вмісту Modrinth</rules>."
+  },
+  "project.settings.disclosures.description.2": {
+    "message": "Не знаєте, як додавати застороги для вашого проєкту? Перегляньте наші <faq-link>часті питання про застороги</faq-link>."
+  },
+  "project.settings.disclosures.info-tooltip": {
+    "message": "Натисніть, щоб дізнатися, коли використовувати цю засторогу."
   },
   "project.settings.disclosures.last-updated": {
     "message": "Востаннє оновлено {date} {user}"
@@ -3915,16 +4323,16 @@
     "message": "модератором"
   },
   "project.settings.disclosures.lock-status.cannot-disable.warning": {
-    "message": "Будь ласка, зверніться до <contact-support-link>служби підтримки</contact-support-link>, якщо це маркування повинно бути зняте."
+    "message": "Зверніться до <contact-support-link>підтримки</contact-support-link>, якщо цю засторогу потрібно зняти."
   },
   "project.settings.disclosures.lock-status.disabled.warning": {
-    "message": "Це маркування було закріплене модерацією. Будь ласка, зверніться до <contact-support-link>служби підтримки</contact-support-link>, якщо ви вважаєте це помилкою."
+    "message": "Ця засторога закріплена модерацією. Зверніться до <contact-support-link>підтримки</contact-support-link>, якщо вважаєте це помилкою."
   },
   "project.settings.disclosures.lock-status.fully-locked.warning": {
-    "message": "Будь ласка, зверніться до <contact-support-link>служби підтримки</contact-support-link>, якщо це маркування повинно бути змінене чи зняте."
+    "message": "Зверніться до <contact-support-link>підтримки</contact-support-link>, якщо цю засторогу потрібно змінити або зняти."
   },
   "project.settings.disclosures.paid-features.description": {
-    "message": "Ви повинні увімкнути це, якщо ваш проєкт містить функції, користуватися якими можна лише витративши реальні гроші."
+    "message": "Необхідно ввімкнути, якщо цей проєкт містить платний функціонал."
   },
   "project.settings.disclosures.paid-features.feature-placeholder": {
     "message": "напр. Косметичні елементи, доступні прихильникам на Patreon"
@@ -3945,7 +4353,7 @@
     "message": "Попередження про світлочутливість"
   },
   "project.settings.disclosures.save-blocked.advertising-note": {
-    "message": "Маркування реклами потребує роз’яснення."
+    "message": "Засторога щодо реклами потребує роз’яснення."
   },
   "project.settings.disclosures.save-blocked.derivative-empty": {
     "message": "Маркування похідности повинно мати принаймні одну вихідну роботу."
@@ -3954,19 +4362,19 @@
     "message": "Джерела похідної роботи повинні мати назву."
   },
   "project.settings.disclosures.save-blocked.no-permission": {
-    "message": "Ви не маєте дозволу редагувати маркування цього проєкту."
+    "message": "Ви не маєте дозволу змінювати застороги цього проєкту."
   },
   "project.settings.disclosures.save-blocked.paid-features-empty": {
-    "message": "Маркування платних функцій повинно наводити опис хоча б однієї платної функції."
+    "message": "Засторога щодо платних функцій має вказати принаймні одну платну функцію."
   },
   "project.settings.disclosures.save-blocked.photosensitivity-note": {
-    "message": "Маркування попередження про світлочутливість повинно містити опис."
+    "message": "Засторога щодо спалахів світла має містити опис."
   },
   "project.settings.disclosures.save-blocked.system-interactions-note": {
-    "message": "Маркування взаємодій із зовнішньою системою повинно містити опис."
+    "message": "Засторога щодо взаємодії із зовнішньою системою має містити опис."
   },
   "project.settings.disclosures.save-blocked.telemetry-empty": {
-    "message": "Маркування телеметрії повинно наводити опис принаймні одного типу даних, що збираються."
+    "message": "Засторога щодо телеметрії має вказати принаймні один тип даних, які збираються."
   },
   "project.settings.disclosures.system-interactions.description": {
     "message": "Увімкніть, якщо проєкт читає чи записує щось у системі користувача поза грою."
@@ -3984,7 +4392,7 @@
     "message": "Яка модель згоди вашої телеметрії?"
   },
   "project.settings.disclosures.telemetry.data-description": {
-    "message": "Ви можете додати політику конфіденційності або список типів даних, що збираються. Не забудьте зазначити, чи є вони анонімними, та чи містять особисту інформацію користувача."
+    "message": "Ви можете додати політику конфіденційности або вказати типи даних, які збираються. Не забудьте зазначити, чи телеметрія анонімна чи містить особисту інформацію користувача."
   },
   "project.settings.disclosures.telemetry.data-label": {
     "message": "Які дані збираються?"
@@ -3999,7 +4407,7 @@
     "message": "Містить телеметрію"
   },
   "project.settings.disclosures.upload-version-first.heading": {
-    "message": "Завантажте версії, перш ніж додавати маркування"
+    "message": "Завантажте версії, перш ніж додавати застороги"
   },
   "project.settings.editing-project": {
     "message": "Редагування проєкту"
@@ -4041,7 +4449,7 @@
     "message": "наприклад, «Покращує зв’язок порталів Нижнього світу між собою.»"
   },
   "project.settings.general.tagline.placeholder.5": {
-    "message": "наприклад, «Додає потужні версії босів звичайних мобів, з якими можна зіткнутися вночі.»"
+    "message": "Наприклад, «Adds powerful boss versions of the normal mobs to encounter in the night»."
   },
   "project.settings.general.tagline.title": {
     "message": "Слоган"
@@ -4049,23 +4457,185 @@
   "project.settings.general.url.title": {
     "message": "URL"
   },
+  "project.settings.license.all-rights": {
+    "message": "Усі права захищено/Без ліцензії"
+  },
+  "project.settings.license.allow-later": {
+    "message": "Дозволити пізніші версії"
+  },
+  "project.settings.license.custom": {
+    "message": "Власна"
+  },
+  "project.settings.license.custom-name-invalid": {
+    "message": "Назви власних ліцензій можуть містити лише букви, цифри, крапки та дефіси."
+  },
+  "project.settings.license.custom-name-required": {
+    "message": "Уведіть назву власної ліцензії."
+  },
+  "project.settings.license.custom-url-description": {
+    "message": "Розташування повного тексту ліцензії. Ви повинні вказати посилання, оскільки ви вибрали власну ліцензію."
+  },
+  "project.settings.license.intro": {
+    "message": "Важливо вказати правильну ліцензію для: {type}. Ви можете вибрати її з нашого списку або вказати власну ліцензію. Також можна вказати URL для вибраної ліцензії, інакше показуватиметься текст ліцензії. Перегляньте наш <guide>посібник із ліцензування</guide>, щоб дізнатися більше."
+  },
+  "project.settings.license.later": {
+    "message": "Пізніші версії"
+  },
+  "project.settings.license.later-description": {
+    "message": "Вибрана вами ліцензія містить положення «або пізнішої версії». Якщо встановити цей прапорець, користувачі зможуть використовувати ваш проєкт відповідно до умов пізніших версій ліцензії.\n"
+  },
+  "project.settings.license.missing-url": {
+    "message": "Уведіть URL або повний текст для власної ліцензії."
+  },
+  "project.settings.license.name": {
+    "message": "Назва ліцензії"
+  },
+  "project.settings.license.name-description": {
+    "message": "Повна назва власної ліцензії."
+  },
+  "project.settings.license.name-placeholder": {
+    "message": "Назва ліцензії"
+  },
+  "project.settings.license.optional-label": {
+    "message": "необов’язково"
+  },
+  "project.settings.license.optional-url": {
+    "message": "URL ліцензії (необовʼязково)"
+  },
+  "project.settings.license.select": {
+    "message": "Ліцензія"
+  },
+  "project.settings.license.select-placeholder": {
+    "message": "Шукати ліцензії…"
+  },
+  "project.settings.license.title": {
+    "message": "Ліцензія"
+  },
+  "project.settings.license.updated": {
+    "message": "Ліцензію оновлено"
+  },
+  "project.settings.license.updated-text": {
+    "message": "Вашу ліцензію оновлено."
+  },
+  "project.settings.license.url": {
+    "message": "URL ліцензії"
+  },
+  "project.settings.license.url-description": {
+    "message": "Розташування повного тексту ліцензії. Якщо ви не вкажете посилання, показуватиметься текст ліцензії."
+  },
+  "project.settings.license.url-placeholder": {
+    "message": "URL ліцензії"
+  },
+  "project.settings.links.add-link": {
+    "message": "Додати посилання"
+  },
+  "project.settings.links.discord": {
+    "message": "Запрошення Discord"
+  },
+  "project.settings.links.discord-description": {
+    "message": "Посилання запрошення до сервера Discord."
+  },
+  "project.settings.links.donation-link": {
+    "message": "Посилання"
+  },
+  "project.settings.links.donation-platform": {
+    "message": "Платформа"
+  },
+  "project.settings.links.donation-url": {
+    "message": "URL"
+  },
+  "project.settings.links.donation-username": {
+    "message": "Ім’я користувача"
+  },
+  "project.settings.links.donation-username-placeholder": {
+    "message": "Уведіть імʼя користувача {platform}"
+  },
+  "project.settings.links.donations": {
+    "message": "Посилання для підтримки"
+  },
+  "project.settings.links.donations-description": {
+    "message": "Додайте посилання для підтримки, щоб користувачі могли підтримувати вас безпосередньо."
+  },
+  "project.settings.links.issues": {
+    "message": "Система відстеження проблем"
+  },
+  "project.settings.links.issues-description": {
+    "message": "Місце, де користувачі можуть повідомити про помилки, проблеми та зауваження щодо проєкту."
+  },
+  "project.settings.links.link-type": {
+    "message": "Тип посилання"
+  },
+  "project.settings.links.remove-donation-link": {
+    "message": "Видалити посилання для підтримки"
+  },
+  "project.settings.links.server-discord": {
+    "message": "Discord"
+  },
+  "project.settings.links.server-updated": {
+    "message": "Ваші посилання сервера оновлено."
+  },
+  "project.settings.links.server-wiki-description": {
+    "message": "Сторінка з інформацією, документацією та допомогою для сервера."
+  },
+  "project.settings.links.site": {
+    "message": "Вебсайт"
+  },
+  "project.settings.links.site-description": {
+    "message": "Офіційний вебсайт сервера."
+  },
+  "project.settings.links.source": {
+    "message": "Вихідний код"
+  },
+  "project.settings.links.source-description": {
+    "message": "Сторінка чи репозиторій з вихідним кодом проєкту."
+  },
+  "project.settings.links.store": {
+    "message": "Крамниця"
+  },
+  "project.settings.links.store-description": {
+    "message": "Посилання на крамницю сервера."
+  },
+  "project.settings.links.title": {
+    "message": "Посилання"
+  },
+  "project.settings.links.updated": {
+    "message": "Ваші посилання оновлено."
+  },
+  "project.settings.links.updated-title": {
+    "message": "Посилання оновлено"
+  },
+  "project.settings.links.url-placeholder": {
+    "message": "Уведіть дійсну URL-адресу"
+  },
+  "project.settings.links.visit-link": {
+    "message": "Відвідати {url}"
+  },
+  "project.settings.links.wiki": {
+    "message": "Сторінка вікі"
+  },
+  "project.settings.links.wiki-description": {
+    "message": "Сторінка, що містить інформацію, документацію та допомогу для проєкту."
+  },
   "project.settings.monetization.description": {
     "message": "Проєкти на Modrinth автоматично реєструються в <rewards-program-link>Програмі винагород</rewards-program-link>. Якщо ви не хочете (або не можете з юридичних причин) отримувати дохід від цього проєкту, ви можете вимкнути його тут."
   },
   "project.settings.monetization.disabled-description": {
-    "message": "Цей проєкт не підлягає монетизації. Якщо ви вважаєте, що це помилка, будь ласка, зверніться до <contact-support-link>служби підтримки</contact-support-link>."
+    "message": "Цей проєкт не підлягає монетизації. Якщо вважаєте це помилкою, зверніться до <contact-support-link>підтримки</contact-support-link>."
   },
   "project.settings.monetization.title": {
     "message": "Монетизація"
   },
   "project.settings.permissions.attention-needed.description.proj-approved": {
-    "message": "Надайте підтвердження того, що ви маєте дозвіл на розповсюдження всіх наведених нижче файлів. Після завершення приховані версії буде автоматично опубліковано."
+    "message": "Підтвердьте, що маєте дозвіл поширювати всі зазначені нижче файли. Після завершення приховані версії буде автоматично опубліковано."
   },
   "project.settings.permissions.attention-needed.description.proj-draft": {
-    "message": "Надайте підтвердження того, що ви маєте дозвіл на розповсюдження всіх наведених нижче файлів, перш ніж ви зможете подати свій проєкт на розгляд."
+    "message": "Підтвердьте, що маєте дозвіл поширювати всі зазначені нижче файли, перш ніж подавати проєкт на розгляд."
   },
   "project.settings.permissions.attention-needed.title": {
     "message": "Невідомий зовнішній уміст"
+  },
+  "project.settings.permissions.awaiting-review-count": {
+    "message": "{count, plural, =0 {Жодний не очікує} one {# очікує} other {# очікують}} розгляду"
   },
   "project.settings.permissions.bad-proof.description": {
     "message": "Команда модерації Modrinth відхилила вашу інформацію про дозволи для певного зовнішнього вмісту. Перегляньте відхилені матеріали нижче, надайте переконливі докази або видаліть уміст."
@@ -4107,25 +4677,31 @@
     "message": "Розгорнути все"
   },
   "project.settings.permissions.fail.description": {
-    "message": "Ви можете не мати дозволу на розповсюдження деякого зовнішнього вмісту у своєму проєкті. Щоб опублікувати його на Modrinth, видаліть цей уміст або наведіть докази того, що ви маєте дозволи на його поширення."
+    "message": "Ви можете не мати дозволу поширювати деякий зовнішній уміст у своєму проєкті. Щоб опублікувати його на Modrinth, видаліть цей уміст або підтвердьте, що маєте дозвіл."
   },
   "project.settings.permissions.fail.title": {
     "message": "Деякий уміст не можна включити"
   },
   "project.settings.permissions.info-banner.description": {
-    "message": "Якщо ви додаєте вміст, який не розміщено на Modrinth, ви повинні повідомити нас, звідки він, і підтвердити, що ви маєте дозвіл на розповсюдження файлів. Перегляньте <link>наше оголошення цієї нової системи</link>, щоб дізнатися більше!"
+    "message": "Якщо ви додаєте вміст, якого немає на Modrinth, вкажіть, звідки він, і підтвердьте, що маєте дозвіл поширювати його. Перегляньте <link>наше оголошення цієї нової системи</link>, щоб дізнатися більше!"
   },
   "project.settings.permissions.info-banner.title": {
-    "message": "Дізнайтеся про дозволи на розповсюдження"
+    "message": "Дізнайтеся про дозволи на поширення"
   },
   "project.settings.permissions.learn-more": {
     "message": "Дізнатися більше"
+  },
+  "project.settings.permissions.no-permission-count": {
+    "message": "{count} без дозволів"
   },
   "project.settings.permissions.no-results": {
     "message": "За вашим запитом не знайдено жодного зовнішнього файлу."
   },
   "project.settings.permissions.not-allowed.description": {
     "message": "Деякий зовнішній уміст не можна поширювати на Modrinth, оскільки він порушує наші правила. Ви повинні видалити його."
+  },
+  "project.settings.permissions.open-image-in-new-tab": {
+    "message": "Відкрити зображення в новій вкладці"
   },
   "project.settings.permissions.pending-approval-count": {
     "message": "{count, plural, =0 {Жодні атрибуції не потребують затвердження} one {# атрибуція потребує затвердження} few {# атрибуції потребують затвердження} many {# атрибуцій потребують затвердження} other {# атрибуції потребують затвердження}}"
@@ -4145,11 +4721,14 @@
   "project.settings.permissions.sort.status": {
     "message": "Статус"
   },
+  "project.settings.permissions.user-action-count": {
+    "message": "{count} потребують дій користувача"
+  },
   "project.settings.server.bedrock-address-label": {
     "message": "Адреса Bedrock"
   },
   "project.settings.server.cannot-save-text": {
-    "message": "Сервер Java повинний бути доступний, перш ніж зберегти. Переконайтеся, що із сервером можна зв'язатися."
+    "message": "Сервер Java має бути доступний, перш ніж ви зможете його зберегти. Переконайтеся, що із сервером можна звʼязатися."
   },
   "project.settings.server.cannot-save-title": {
     "message": "Не вдалося зберегти"
@@ -4173,10 +4752,10 @@
     "message": "необов’язково"
   },
   "project.settings.server.ping-failed-message": {
-    "message": "Ми не змогли зв'язатися із цим сервером. Його міг заблокувати ваш гост, тому спробуйте перезавантажити його кілька разів. Якщо це не працює, <support-link>зв'яжіться з підтримкою</support-link>."
+    "message": "Ми не змогли звʼязатися із цим сервером. Його міг заблокувати ваш гост, тому спробуйте перезавантажити його кілька разів. Якщо це не працює, <support-link>зверніться до підтримки</support-link>."
   },
   "project.settings.server.refresh-ping-tooltip": {
-    "message": "Спробувати зв'язатися"
+    "message": "Спробувати звʼязатися"
   },
   "project.settings.server.region-label": {
     "message": "Регіон"
@@ -4197,7 +4776,7 @@
     "message": "Уведена адреса може містити записи DNS SRV _minecraft._tcp.(ваш домен), який указує на вашу адресу сервера Minecraft та порт."
   },
   "project.settings.tags.all-tags-selected-warning": {
-    "message": "Ви обрали всі {count} можливих позначок. Виберіть лише ті, які дійсно підходять вашому проєктові."
+    "message": "Ви вибрали всі {count} можливих позначок. Виберіть лише ті, які дійсно підходять вашому проєктові."
   },
   "project.settings.tags.categories-description": {
     "message": "Оберіть усі категорії, які описують тему чи функціонал {type}."
@@ -4209,7 +4788,7 @@
     "message": "Ви повинні виділити хоча б одну позначку."
   },
   "project.settings.tags.featured-tags-select-description": {
-    "message": "Оберіть найдоречніші позначки. Вони показуватимуться першими."
+    "message": "Виберіть підхожі позначки. Їх буде показано першими."
   },
   "project.settings.tags.features-description": {
     "message": "Оберіть увесь функціонал, який присутній у {type}."
@@ -4252,6 +4831,9 @@
   },
   "project.settings.tags.upload-version-first.heading": {
     "message": "Завантажте версії, перш ніж додавати позначки"
+  },
+  "project.slug-suggestions.label": {
+    "message": "Пропозиції:"
   },
   "project.versions.copy-id-option": {
     "message": "Копіювати ID"
@@ -4299,7 +4881,7 @@
     "message": "Версію видалено"
   },
   "project.versions.withheld-versions-warning.description": {
-    "message": "{count, plural, one {Ця версія} few {Ці версії} many {Ці версії} other {Ці версії}} наразі наразі утримано та поза списком. Надайте підтвердження того, що ви маєте дозвіл на розповсюдження певних файлів, які входять до {count, plural, one {версії} few {версій} many {версій} other {версій}} збірки."
+    "message": "{count, plural, one {Ця версія} few {Ці версії} many {Ці версії} other {Ці версії}} поки що приховано. Підтвердьте, що вам дозволено поширювати файли, які входять до {count, plural, one {версії} few {версій} many {версій} other {версій}} збірки."
   },
   "project.versions.withheld-versions-warning.title": {
     "message": "{count, plural, one {Версія{version_name}} other {Версії}} утримано через невідомий убудований уміст"
@@ -4335,7 +4917,7 @@
     "message": "Звіти про помилки"
   },
   "report.not-for.bug-reports.description": {
-    "message": "Ви можете звітувати помилки в <issues-link>трекері помилок</issues-link>."
+    "message": "Повідомляйте про помилки в їхній <issues-link>системі відстеження проблем</issues-link>."
   },
   "report.not-for.dmca": {
     "message": "Видалення через порушення DMCA"
@@ -4343,11 +4925,11 @@
   "report.not-for.dmca.description": {
     "message": "Перегляньте нашу <policy-link>Політику авторських прав</policy-link>."
   },
-  "report.note.ai-images.1": {
-    "message": "Ми нещодавно оновили наші правила, які тепер забороняють використання ШІ-зображень для значків, галереї та опису. Ми впровадили перехідний період, протягом якого автори можуть прибрати ШІ-зображення зі своїх проєктів, перш ніж почнемо приймати скарги щодо них."
+  "report.note.ai-images.1b": {
+    "message": "Ми поки що не приймаємо скарг на зображення, які створив ШІ, адже оновлюємо засоби модерації, щоб краще розглядати такі звернення."
   },
-  "report.note.check-back-later": {
-    "message": "Поверніться, коли перехідний період завершиться. Наразі ми не приймаємо скарги цього типу."
+  "report.note.check-back-later.b": {
+    "message": "Ми сподіваємося почати приймати їх незабаром! Дякуємо, що допомагаєте робити Modrinth кращим і безпечнішим!"
   },
   "report.note.copyright.1": {
     "message": "Зверніть увагу, що ви не відправляєте запит на видалення згідно з DMCA, радше скаргу за повторно завантажений уміст."
@@ -4355,8 +4937,8 @@
   "report.note.copyright.2": {
     "message": "Якщо ви хотіли подати запит на видалення вмісту через порушення DMCA (що є юридичною дією), ознайомтеся з нашою <copyright-policy-link>Політикою авторських прав</copyright-policy-link>."
   },
-  "report.note.fully-ai-generated.1": {
-    "message": "Ми нещодавно оновили наші правила, які тепер забороняють проєкти, повністю згенеровані ШІ. Ми впровадили перехідний період, протягом якого автори можуть оновити або прибрати такі проєкти, перш ніж почнемо приймати скарги щодо них."
+  "report.note.fully-ai-generated.1b": {
+    "message": "Ми поки не беремо скарг на проєкти, що повністю створив ШІ. Працюємо над оновленням засобів модерації, щоб краще розглядати такі звернення."
   },
   "report.note.malicious.1": {
     "message": "Скарги на зловмисний або оманливий уміст мають містити вагомі докази такої поведінки, як наприклад, зразки коду."
@@ -4364,11 +4946,11 @@
   "report.note.malicious.2": {
     "message": "Звіти від Microsoft Defender, VirusTotal, або ШІ-детекторів зловмисного ПЗ не вважаються вагомими доказами та не приймаються."
   },
-  "report.note.missing-disclosure.1": {
-    "message": "Маркування вмісту – це нова функція, яку ми додали нещодавно. Ми надаємо авторам пільговий період для оновлення своїх маркувань, перш ніж ми почнемо приймати скарги на відсутні або неправильні маркування."
+  "report.note.missing-disclosure.1b": {
+    "message": "Ми поки не приймаємо скарг на відсутні застороги. Ми оновлюємо наші засоби модерації, щоб краще розглядати такі звернення."
   },
   "report.please-report": {
-    "message": "Можна скаржитись на:"
+    "message": "На що скаржитися:"
   },
   "report.question.content-id": {
     "message": "Який ідентифікатор має {item}?"
@@ -4647,7 +5229,7 @@
     "message": "Створювати нові версії"
   },
   "scopes.versionCreate.label": {
-    "message": "Створити версії"
+    "message": "Створювати версії"
   },
   "scopes.versionDelete.description": {
     "message": "Видаляти версію"
@@ -4727,6 +5309,24 @@
   "servers.purchase.step.plan.per-month-billing": {
     "message": "/ місяць{interval, select, monthly {} other {, на {interval, select, quarterly {квартал} yearly {рік} other {{interval}}}}}"
   },
+  "servers.sharing-update.notification.description": {
+    "message": "Запросіть друзів зіграти в примірнику вашого сервера."
+  },
+  "servers.sharing-update.notification.dismiss": {
+    "message": "Відхилити"
+  },
+  "servers.sharing-update.notification.purchase-description": {
+    "message": "Отримайте сервер і запросіть друзів до його примірника."
+  },
+  "servers.sharing-update.notification.title": {
+    "message": "Поділитися серверами з друзями"
+  },
+  "servers.sharing-update.notification.view-update": {
+    "message": "Переглянути оновлення"
+  },
+  "servers.sharing-update.web-description": {
+    "message": "Тепер ви можете безпосередньо ділитися своїм сервером із друзями. Коли вони отримають його в Modrinth App, ми створимо для них примірник, який керується вашим сервером."
+  },
   "settings.account.button.complete-setup": {
     "message": "Завершити налаштування"
   },
@@ -4746,7 +5346,7 @@
     "message": "Експорт даних"
   },
   "settings.account.delete.confirm.description": {
-    "message": "Це **негайно видалить усі ваші дані й відстежування**, але не видалить ваші проєкти. Видалення облікового запису не можна скасувати.<br><br>Якщо вам потрібна допомога з обліковим записом, зверніться до підтримки на [сервері Modrinth у Discord](https://discord.modrinth.com)."
+    "message": "Це **відразу видалить усі ваші дані й відстежування**, але не видалить ваші проєкти. Видалення облікового запису неможливо скасувати.<br><br>Якщо потрібна допомога з обліковим записом, зверніться до підтримки на [сервері Modrinth у Discord](https://discord.modrinth.com)."
   },
   "settings.account.delete.confirm.proceed": {
     "message": "Видалити обліковий запис"
@@ -4779,7 +5379,7 @@
     "message": "Змінити електронну пошту"
   },
   "settings.account.email.modal.notice": {
-    "message": "Інформація про ваш обліковий запис не є публічною."
+    "message": "Відомості про ваш обліковий запис приховані від загалу."
   },
   "settings.account.password.action.remove": {
     "message": "Прибрати пароль"
@@ -4809,7 +5409,7 @@
     "message": "Новий пароль"
   },
   "settings.account.password.field.new.placeholder": {
-    "message": "Новий пароль"
+    "message": "Уведіть новий пароль"
   },
   "settings.account.password.field.old.label": {
     "message": "Старий пароль"
@@ -4818,7 +5418,7 @@
     "message": "Старий пароль"
   },
   "settings.account.password.modal.header.add": {
-    "message": "Додати пароль"
+    "message": "Додавання пароля"
   },
   "settings.account.password.modal.header.change": {
     "message": "Змінити пароль"
@@ -4851,7 +5451,7 @@
     "message": "Електронна пошта"
   },
   "settings.account.security.passkey.add-modal.name.description": {
-    "message": "Використайте щось пам'ятне, щоб ви змогли згадати цей ключ доступу пізніше."
+    "message": "Використайте щось памʼятне, щоб ви змогли згадати цей ключ доступу пізніше."
   },
   "settings.account.security.passkey.add-modal.name.label": {
     "message": "Назва"
@@ -4866,10 +5466,10 @@
     "message": "Додати ключ доступу"
   },
   "settings.account.security.passkey.button": {
-    "message": "Керуати ключами доступу"
+    "message": "Керувати ключами доступу"
   },
   "settings.account.security.passkey.description": {
-    "message": "Керувати зареєстрованими ключами доступу або створити новий."
+    "message": "Керуйте зареєстрованими ключами доступу або створіть новий."
   },
   "settings.account.security.passkey.modal.added": {
     "message": "Додано {ago}"
@@ -4899,7 +5499,7 @@
     "message": "Перейменувати ключ доступу"
   },
   "settings.account.security.passkey.title": {
-    "message": "Керуати ключами доступу"
+    "message": "Керувати ключами доступу"
   },
   "settings.account.security.password.action.add": {
     "message": "Додати пароль"
@@ -4949,6 +5549,21 @@
   "settings.account.security.two-factor.title": {
     "message": "Двофакторна автентифікація"
   },
+  "settings.account.standing.good": {
+    "message": "Ваш обліковий запис у гарному стані."
+  },
+  "settings.account.standing.reason-label": {
+    "message": "Причина:"
+  },
+  "settings.account.standing.restricted.description": {
+    "message": "Модератор прибрав наступні дозволи для вашого облікового запису:"
+  },
+  "settings.account.standing.restricted.header": {
+    "message": "Ваш обліковий запис обмежено"
+  },
+  "settings.account.standing.title": {
+    "message": "Стан облікового запису"
+  },
   "settings.account.two-factor.backup.intro": {
     "message": "Завантажте ці резервні коди й збережіть їх у безпечному місці. Ви зможете використовувати їх замість коду двофакторної автентифікації, якщо раптом втратите доступ до свого пристрою! Ці коди слід зберігати так само ретельно, як і свій пароль."
   },
@@ -4959,7 +5574,7 @@
     "message": "Указаний код неправильний!"
   },
   "settings.account.two-factor.field.code.description": {
-    "message": "Укажіть код двофакторної автентифікації, щоб продовжити."
+    "message": "Уведіть код зі свого автентифікатора або використайте один із резервних кодів."
   },
   "settings.account.two-factor.field.code.label": {
     "message": "Укажіть код двофакторної автентифікації"
@@ -5004,7 +5619,7 @@
     "message": "Клієнтський ідентифікатор"
   },
   "settings.applications.client-secret": {
-    "message": "Клієнтський секрет"
+    "message": "Таємний ключ"
   },
   "settings.applications.created-on": {
     "message": "Створено {date}"
@@ -5021,11 +5636,17 @@
   "settings.applications.description.intro": {
     "message": "Застосунки можна використовувати для автентифікації користувачів Modrinth у ваших продуктах. Для додаткової інформації перегляньте <docs-link>документацію API Modrinth</docs-link>."
   },
+  "settings.applications.empty-state.description": {
+    "message": "Ваші застосунки будуть тут."
+  },
+  "settings.applications.empty-state.heading": {
+    "message": "Немає застосунків"
+  },
   "settings.applications.field.description": {
     "message": "Опис"
   },
   "settings.applications.field.description.placeholder": {
-    "message": "Уведіть опис застосунку…"
+    "message": "Уведіть опис застосунку..."
   },
   "settings.applications.field.icon": {
     "message": "Значок"
@@ -5034,7 +5655,7 @@
     "message": "Назва"
   },
   "settings.applications.field.name.placeholder": {
-    "message": "Уведіть назву застосунку…"
+    "message": "Уведіть назву застосунку..."
   },
   "settings.applications.field.redirect-uri.placeholder": {
     "message": "https://example.com/auth/callback"
@@ -5057,6 +5678,9 @@
   "settings.applications.modal.header": {
     "message": "Інформація про застосунок"
   },
+  "settings.applications.no-scopes": {
+    "message": "Немає просторів"
+  },
   "settings.applications.notification.icon-updated.description": {
     "message": "Значок вашого застосунку оновлено."
   },
@@ -5064,7 +5688,7 @@
     "message": "Значок оновлено"
   },
   "settings.applications.secret.disclaimer": {
-    "message": "Збережіть ваш секрет зараз — його буде приховано після того, як ви залишите цю сторінку!"
+    "message": "Збережіть таємний ключ уже — його буде приховано після того, як ви залишите цю сторінку!"
   },
   "settings.authorizations.about-this-app": {
     "message": "Про застосунок"
@@ -5073,10 +5697,10 @@
     "message": "Створено {user}"
   },
   "settings.authorizations.description": {
-    "message": "Коли ви авторизуєтеся у застосунку за допомогою Modrinth, ви надаєте йому доступ до вашого облікового запису. Ви завжди можете переглядати й керувати доступом до свого облікового запису тут."
+    "message": "Коли ви авторизуєтеся в застосунку через Modrinth, ви надаєте йому доступ до вашого облікового запису. Тут можна переглядати й керувати доступом до свого облікового запису."
   },
   "settings.authorizations.empty-state.description": {
-    "message": "Авторизовані вами застосунки зʼявляться тут."
+    "message": "Авторизовані вами застосунки будуть тут."
   },
   "settings.authorizations.empty-state.heading": {
     "message": "Немає авторизованих застосунків"
@@ -5085,7 +5709,7 @@
     "message": "Авторизації"
   },
   "settings.authorizations.official-tooltip": {
-    "message": "Цей застосунок створено офіційним обліковим записом Modrinth."
+    "message": "Цей застосунок створив офіційний обліковий запис Modrinth."
   },
   "settings.authorizations.revoke.action": {
     "message": "Відкликати"
@@ -5097,7 +5721,7 @@
     "message": "Справді бажаєте відкликати цей застосунок?"
   },
   "settings.authorizations.unofficial-disclosure": {
-    "message": "Цей застосунок, попри свою назву, жодним чином не пов'язаний із Modrinth."
+    "message": "Цей застосунок, попри свою назву, жодним чином не повʼязаний із Modrinth."
   },
   "settings.billing.charges.description": {
     "message": "Тут буде наведено перелік усіх попередніх оплат на вашому обліковому записі Modrinth:"
@@ -5151,7 +5775,7 @@
     "message": "Не вдалося передплатити. Оновіть ваш спосіб оплати."
   },
   "settings.billing.midas.status.open": {
-    "message": "Нині ви передплачуєте:"
+    "message": "Ви передплачуєте:"
   },
   "settings.billing.midas.status.processing": {
     "message": "Ваш платіж обробляється. Переваги будуть активовані після успішної оплати."
@@ -5207,6 +5831,9 @@
   "settings.billing.plan.title": {
     "message": "{size} план"
   },
+  "settings.billing.price.includes-tax": {
+    "message": "Податок: {amount}"
+  },
   "settings.billing.price.per-interval": {
     "message": "{price} / {interval}"
   },
@@ -5214,7 +5841,7 @@
     "message": "{shared} спільних ЦП (з можливістю посилення до {bursts} ЦП)"
   },
   "settings.billing.pyro.linked-server.not-found": {
-    "message": "Не вдалося знайти сервер, прив’язаний до цієї передплати. Причин може бути кілька. Якщо ви тільки-но придбали його — це нормально. Налаштування сервера може тривати до години. Коли ж ви придбали цей сервер раніше, імовірно, його було призупинено. Якщо жодна з причин не стосується вашого випадку, зверніться до служби підтримки Modrinth, надавши зазначені відомості:"
+    "message": "Не вдалося знайти сервер, прив’язаний до цієї передплати. Причин може бути кілька. Якщо ви тільки-но придбали його — це нормально: налаштування сервера може тривати до години. Коли ж ви придбали цей сервер раніше, імовірно, його було призупинено. Якщо жодна з причин не стосується вашого випадку, зверніться до підтримки Modrinth, надавши наступні відомості:"
   },
   "settings.billing.pyro.linked-server.server-id": {
     "message": "ID сервера: {id}"
@@ -5232,7 +5859,7 @@
     "message": "Помилка поновлення передплати"
   },
   "settings.billing.pyro.resubscribe.request-submitted.text": {
-    "message": "Якщо сервер наразі скасовано, налаштування сервера може зайняти 10-15 хвилин."
+    "message": "Якщо сервер скасовано, вам, можливо, доведеться витратити 10–15 хвилин, щоб налаштувати його."
   },
   "settings.billing.pyro.resubscribe.request-submitted.title": {
     "message": "Запит на поновлення передплати надіслано"
@@ -5241,7 +5868,7 @@
     "message": "Передплата на сервер успішно поновлена"
   },
   "settings.billing.pyro.status.failed": {
-    "message": "Не вдалося передплатити. Оновіть ваш спосіб оплати й спробуйте ще раз."
+    "message": "Не вдалося передплатити. Оновіть ваш спосіб оплати, тоді спробуйте ще раз."
   },
   "settings.billing.pyro.status.processing": {
     "message": "Ваш платіж обробляється. Сервер увімкнеться після успішної оплати."
@@ -5313,13 +5940,19 @@
     "message": "Створити токен"
   },
   "settings.pats.description": {
-    "message": "Особисті токени доступу можуть знадобитися для доступу до Modrinth API. Вони можуть бути створені та відкликані у будь-який час. Для детальної інформації перегляньте <doc-link>документацію Modrinth API</doc-link>."
+    "message": "Особисті токени доступу можуть знадобитися для доступу до Modrinth API. Їх можна створити й відкликати будь-коли. Перегляньте <doc-link>документацію Modrinth API</doc-link>, щоб дізнатися більше."
+  },
+  "settings.pats.empty-state.description": {
+    "message": "Ваші токени будуть тут."
+  },
+  "settings.pats.empty-state.heading": {
+    "message": "Немає особистих токенів доступу"
   },
   "settings.pats.modal.create.action": {
     "message": "Створити токен"
   },
   "settings.pats.modal.create.expires.label": {
-    "message": "Сплине"
+    "message": "Чинний до"
   },
   "settings.pats.modal.create.name.label": {
     "message": "Назва"
@@ -5330,23 +5963,29 @@
   "settings.pats.modal.create.title": {
     "message": "Створити особистий токен доступу"
   },
-  "settings.pats.modal.delete.action": {
-    "message": "Видалити цей токен"
-  },
-  "settings.pats.modal.delete.description": {
-    "message": "Це видалить цей токен назавжди (тобто справді навіки)."
-  },
-  "settings.pats.modal.delete.title": {
-    "message": "Справді бажаєте видалити цей токен?"
-  },
   "settings.pats.modal.edit.title": {
     "message": "Редагування особистого токену доступу"
+  },
+  "settings.pats.modal.revoke.action": {
+    "message": "Відкликати цей токен"
+  },
+  "settings.pats.modal.revoke.description": {
+    "message": "Цей токен відразу стане недійсним, а все, що його використовує, припинить працювати. Цю дію неможливо скасувати."
+  },
+  "settings.pats.modal.revoke.title": {
+    "message": "Справді бажаєте відкликати цей токен?"
+  },
+  "settings.pats.token.access-token": {
+    "message": "Токен доступу"
   },
   "settings.pats.token.action.edit": {
     "message": "Редагувати токен"
   },
   "settings.pats.token.action.revoke": {
     "message": "Відкликати токен"
+  },
+  "settings.pats.token.disclaimer": {
+    "message": "Збережіть цей ключ. Ви побачите його лише раз. Він зникне, коли ви залишите цю сторінку."
   },
   "settings.pats.token.expired-ago": {
     "message": "Сплив {ago}"
@@ -5360,20 +5999,38 @@
   "settings.pats.token.never-used": {
     "message": "Не використовувався"
   },
+  "settings.pats.token.no-permissions": {
+    "message": "Немає дозволів"
+  },
   "settings.sessions.action.revoke-session": {
     "message": "Завершити сеанс"
   },
   "settings.sessions.created-ago": {
-    "message": "Створено {ago}"
+    "message": "Виконано вхід {ago}"
   },
   "settings.sessions.current-session": {
     "message": "Поточний сеанс"
   },
-  "settings.sessions.description": {
-    "message": "Тут зазначені всі пристрої, на яких виконано вхід у ваш обліковий запис Modrinth. Ви можете вийти з кожного окремо.\n\nЯкщо бачите пристрій, котрий не впізнаєте, — негайно вийдіть з нього та змініть пароль до облікового запису."
+  "settings.sessions.description.1": {
+    "message": "Тут наведено всі пристрої, які виконали вхід у ваш обліковий запис Modrinth. Ви можете вийти з кожного, відкликавши його сеанс. Якщо ви не впізнаєте пристрій, вийдіть із нього та негайно змініть свій пароль від облікового запису Modrinth."
+  },
+  "settings.sessions.description.2": {
+    "message": "Розташування є приблизними, оскільки вони визначаються за IP-адресою. VPNʼи та певні провайдери можуть приховати справжнє розташування."
+  },
+  "settings.sessions.empty-state.description": {
+    "message": "Пристрої, які здійснили вхід у цей обліковий запис, будуть тут."
+  },
+  "settings.sessions.empty-state.heading": {
+    "message": "Немає активних сеансів"
+  },
+  "settings.sessions.ip": {
+    "message": "IP-адреса: {ip}"
   },
   "settings.sessions.last-accessed-ago": {
     "message": "Остання активність {ago}"
+  },
+  "settings.sessions.modrinth-app": {
+    "message": "Modrinth App"
   },
   "settings.sessions.unknown-os": {
     "message": "Невідома ОС"
@@ -5417,6 +6074,201 @@
   "shared-instance.invite.unavailable.title": {
     "message": "Це запрошення недоступне"
   },
+  "thread-issues.address-failed": {
+    "message": "Не вдалося позначити проблему як виправлену"
+  },
+  "thread-issues.address-requirements-unchanged": {
+    "message": "Виконайте запитувані зміни, перш ніж позначити проблему як виправлену."
+  },
+  "thread-issues.address-save-failed": {
+    "message": "Ваші зміни не вдалося зберегти. Виправте помилки перевірки, перш ніж позначити проблему як виправлену."
+  },
+  "thread-issues.addressed": {
+    "message": "Позначено як виправлену"
+  },
+  "thread-issues.addressed-progress": {
+    "message": "Виправлено {completed, number} з {total, number}"
+  },
+  "thread-issues.addressed-progress-tooltip": {
+    "message": "Для цієї проблеми виправлено {completed, number} {completed, plural, one {частину} few {частини} many {частин} other {частини}} з {total, number}"
+  },
+  "thread-issues.change-facet-first": {
+    "message": "Виконайте запитувані зміни, перш ніж позначити проблему як виправлену."
+  },
+  "thread-issues.facet.acknowledge-checkbox": {
+    "message": "Підтвердьте цей запит"
+  },
+  "thread-issues.facet.acknowledge-reply": {
+    "message": "Поясніть свої зміни у відповіді"
+  },
+  "thread-issues.facet.version.changelog": {
+    "message": "Змініть журнал змін для версії"
+  },
+  "thread-issues.facet.version.dependencies": {
+    "message": "Змініть залежності версії"
+  },
+  "thread-issues.facet.version.environment": {
+    "message": "Змініть середовище версії"
+  },
+  "thread-issues.facet.version.file-type": {
+    "message": "Змініть тип додаткового файлу"
+  },
+  "thread-issues.facet.version.game-versions": {
+    "message": "Змініть підтримувані версії гри"
+  },
+  "thread-issues.facet.version.remove": {
+    "message": "Видаліть цю версію"
+  },
+  "thread-issues.facet.version.remove-files": {
+    "message": "Видаліть запитувані додаткові файли"
+  },
+  "thread-issues.hide-addressed": {
+    "message": "Приховати виправлені"
+  },
+  "thread-issues.hide-issue": {
+    "message": "Приховати проблему"
+  },
+  "thread-issues.hide-resolved": {
+    "message": "Приховати вирішені"
+  },
+  "thread-issues.mark-addressed": {
+    "message": "Позначити як виправлену"
+  },
+  "thread-issues.mark-addressed-progress": {
+    "message": "Позначити як виправлену {completed, number}/{total, number}"
+  },
+  "thread-issues.mark-resolved": {
+    "message": "Позначити як вирішену"
+  },
+  "thread-issues.mark-unresolved": {
+    "message": "Позначити як невирішену"
+  },
+  "thread-issues.more-actions": {
+    "message": "Додаткові дії"
+  },
+  "thread-issues.options": {
+    "message": "Дії з проблемою"
+  },
+  "thread-issues.reply-to-address": {
+    "message": "Відповісти, щоб виправити"
+  },
+  "thread-issues.resolve-failed": {
+    "message": "Не вдалося позначити проблему як вирішену"
+  },
+  "thread-issues.resolved": {
+    "message": "Вирішені"
+  },
+  "thread-issues.show-addressed": {
+    "message": "Показати виправлені"
+  },
+  "thread-issues.show-issue": {
+    "message": "Показати проблему"
+  },
+  "thread-issues.show-resolved": {
+    "message": "Показати вирішені"
+  },
+  "thread-issues.target.edit-name": {
+    "message": "Редагувати назву"
+  },
+  "thread-issues.target.edit-summary": {
+    "message": "Редагувати короткий зміст"
+  },
+  "thread-issues.target.edit-url": {
+    "message": "Редагувати URL-адресу"
+  },
+  "thread-issues.unresolve-failed": {
+    "message": "Не вдалося позначити проблему як невирішену"
+  },
+  "thread.issue-history.flagged": {
+    "message": "позначив {count, plural, one {# проблему} few {# проблеми} many {# проблем} other {# проблеми}}"
+  },
+  "thread.issue-history.private-note": {
+    "message": "Бачать лише модератори"
+  },
+  "thread.message.auto-approval": {
+    "message": "вирішив усі проблеми, тому статус проєкту автоматично змінено на <status>затверджений</status>."
+  },
+  "thread.message.delete": {
+    "message": "Видалити"
+  },
+  "thread.message.deleted-message": {
+    "message": "опублікував повідомлення, яке було видалено."
+  },
+  "thread.message.legacy-project-message": {
+    "message": "Цей проєкт було опубліковано на Modrinth до того, як зʼявилися гілки модерації, тому він може не містити всієї історії."
+  },
+  "thread.message.moderator": {
+    "message": "Модератор"
+  },
+  "thread.message.modrinth-team": {
+    "message": "Команда Modrinth"
+  },
+  "thread.message.more-options": {
+    "message": "Додаткові опції"
+  },
+  "thread.message.open-image": {
+    "message": "Відкрити зображення"
+  },
+  "thread.message.preview": {
+    "message": "Попередній перегляд"
+  },
+  "thread.message.private-message": {
+    "message": "Бачать лише модератори"
+  },
+  "thread.message.project-owner": {
+    "message": "Власник проєкту"
+  },
+  "thread.message.reporter": {
+    "message": "Доповідач"
+  },
+  "thread.message.reverted-to-draft": {
+    "message": "повернув проєкт до статусу <status>.</status>"
+  },
+  "thread.message.review": {
+    "message": "переглянув проєкт і встановив його статус на <status>статус</status>."
+  },
+  "thread.message.review-with-issues": {
+    "message": "переглянув проєкт і встановив його статус на <status>статус</status> з {count, plural, one {# проблемою} few {# проблемами} many {# проблемами} other {# проблемами}}."
+  },
+  "thread.message.sent-image": {
+    "message": "відправив зображення."
+  },
+  "thread.message.sent-message": {
+    "message": "відправив повідомлення."
+  },
+  "thread.message.status-changed": {
+    "message": "змінив статус проєкту з <old-status>статус</old-status> на <status>.</status>"
+  },
+  "thread.message.submitted-for-review": {
+    "message": "відправив проєкт на перевірку."
+  },
+  "thread.message.system": {
+    "message": "Modrinth"
+  },
+  "thread.message.tech-review-completed": {
+    "message": "завершив технічний огляд і позначив проєкт як <status>.</status>"
+  },
+  "thread.message.tech-review-entered": {
+    "message": "Проєкт потрапив до черги до технічного огляду."
+  },
+  "thread.message.tech-review-exit-file-deleted": {
+    "message": "Проєкт вийшов із черги до технічного огляду, тому що всі файли, які його очікували, видалено користувачем."
+  },
+  "thread.message.tech-review-exited": {
+    "message": "Проєкт вийшов із черги до технічного огляду, оскільки всі сліди в очікуванні вирішено."
+  },
+  "thread.message.tech-review-failed": {
+    "message": "завершив технічний розгляд, за результатами якого проєкт не пройшов його: розглянуто {safe} безпечних проблем і {unsafe, plural, one {# небезпечну} few {# небезпечні} many {# небезпечних} other {# небезпечної}}."
+  },
+  "thread.message.tech-review-passed": {
+    "message": "завершив технічний розгляд, за результатами якого проєкт пройшов його: розглянуто {safe, plural, one {# безпечну проблему} few {# безпечні проблеми} many {# безпечних проблем} other {# безпечної проблеми}}."
+  },
+  "thread.message.thread-closed": {
+    "message": "закрив гілку."
+  },
+  "thread.message.thread-reopened": {
+    "message": "відновив гілку."
+  },
   "ui.latest-news-row.latest-news": {
     "message": "Останні новини від Modrinth"
   },
@@ -5427,10 +6279,25 @@
     "message": "Підписатися"
   },
   "ui.newsletter-button.subscribed": {
-    "message": "Підписано!"
+    "message": "Ви підписалися!"
   },
   "ui.newsletter-button.tooltip": {
     "message": "Підписатися на розсилку новин Modrinth"
+  },
+  "ui.two-factor-code.authentication-code": {
+    "message": "Шестизначний код автентифікації"
+  },
+  "ui.two-factor-code.backup-code": {
+    "message": "Резервний код"
+  },
+  "ui.two-factor-code.backup-code.placeholder": {
+    "message": "Уведіть резервний код"
+  },
+  "ui.two-factor-code.use-authentication-code": {
+    "message": "Використати код автентифікатора"
+  },
+  "ui.two-factor-code.use-backup-code": {
+    "message": "Використати резервний код"
   },
   "version.all-versions": {
     "message": "Усі версії"
@@ -5451,16 +6318,19 @@
     "message": "Переглянути версію"
   },
   "version.download.download-dependency": {
-    "message": "Обрати версію для завантаження"
+    "message": "Вибрати версію для завантаження"
+  },
+  "version.download.more-options": {
+    "message": "Більше варіантів завантаження"
   },
   "version.download.no-primary-file": {
     "message": "Помилка: Не знайдено основного файлу"
   },
   "version.download.optional-resource-pack": {
-    "message": "Необов'язковий пакет ресурсів"
+    "message": "Необовʼязковий пакет ресурсів"
   },
   "version.download.required-resource-pack": {
-    "message": "Обов'язковий пакет ресурсів"
+    "message": "Обовʼязковий пакет ресурсів"
   },
   "version.download.version": {
     "message": "Завантажити {version} ({size})"
@@ -5505,7 +6375,7 @@
     "message": "Зібрати в мод"
   },
   "version.package-as-mod.description": {
-    "message": "Це створить нову версію з підтримкою обраних завантажувачів. Вас буде перенаправлено на нову версію, яку зможете редагувати на свій смак."
+    "message": "Це створить нову версію з підтримкою вибраних завантажувачів. Вас буде перенаправлено на нову версію, яку зможете редагувати на свій смак."
   },
   "version.package-as-mod.header": {
     "message": "Спакувати пакет даних як мод"
@@ -5535,7 +6405,7 @@
     "message": "Проєкти на Modrinth автоматично публікуються в Maven для використання з інструментами збірки JVM, як-от <gradle-link>Gradle</gradle-link>. Щоб дізнатися більше про Modrinth Maven API, <article-link>натисніть тут</article-link>."
   },
   "version.section.content.dev-info.maven-note": {
-    "message": "Примітка: За можливості використовуйте Maven-репозиторій автора, оскільки він матиме інформацію про транзитивні залежності, які Modrinth Maven API може не мати. Крім того, ви можете отримати дубльовані залежності, якщо разом використовуватимете Maven-репозиторії, пов'язані з Modrinth, та сторонні. Це тому, що груповий ідентифікатор відрізнятиметься при отриманні через Modrinth Maven API."
+    "message": "Примітка: За можливости використовуйте Maven-репозиторій автора, оскільки він матиме інформацію про транзитивні залежності, які Modrinth Maven API може не мати. Крім того, ви можете отримати дубльовані залежності, якщо разом використовуватимете Maven-репозиторії, повʼязані з Modrinth, та сторонні. Це тому, що груповий ідентифікатор відрізнятиметься при отриманні через Modrinth Maven API."
   },
   "version.section.content.dev-info.version-id": {
     "message": "Ідентифікатор версії:"
@@ -5547,7 +6417,7 @@
     "message": "Скопіювати SHA-512"
   },
   "version.unknown-embedded-content.description": {
-    "message": "Ця версія наразі є прихована. Надайте докази, що ви маєте дозволи на розповсюдження певних файлів."
+    "message": "Цю версію поки що приховано. Підтвердьте, що вам дозволено поширювати певні файли з неї."
   },
   "version.unknown-embedded-content.title": {
     "message": "Приховано через невідомий укладений уміст"

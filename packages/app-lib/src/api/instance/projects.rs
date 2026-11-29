@@ -2,14 +2,15 @@ use crate::event::emit::{emit_instance, emit_loading, init_loading};
 use crate::event::{InstancePayloadType, LoadingBarType};
 use crate::state::instances::adapters::sqlite::instance_rows;
 use crate::state::libraries;
+use crate::ErrorKind;
 use crate::state::{
     CacheBehaviour, CachedEntry, ContentSourceKind, ProjectType, State,
 };
 use crate::util::fetch;
+use anyhow::bail;
 use modrinth_content_management::{
     ContentType, ResolutionPreferences, ResolveContentPlan,
 };
-use std::collections::HashMap;
 use std::path::Path;
 
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
@@ -19,40 +20,6 @@ pub struct InstallProjectWithDependenciesRequest {
     pub content_type: ContentType,
     #[serde(default)]
     pub selected: ResolutionPreferences,
-}
-
-#[tracing::instrument]
-pub async fn update_all_projects(
-    instance_id: &str,
-) -> crate::Result<HashMap<String, String>> {
-    let state = State::get().await?;
-    ensure_instance_content_unlocked(instance_id, &state).await?;
-    let instance = get_instance_display_info(instance_id, &state).await?;
-    let loading_bar = init_loading(
-        LoadingBarType::InstanceUpdate {
-            instance_id: instance.id.clone(),
-            instance_name: instance.name.clone(),
-        },
-        100.0,
-        "Updating instance",
-    )
-    .await?;
-    let map = crate::state::instances::commands::update_all_projects(
-        instance_id,
-        &state,
-    )
-    .await?;
-    if map
-        .keys()
-        .chain(map.values())
-        .any(|path| super::synced_packs::is_pack_path(path))
-    {
-        super::synced_packs::reconcile_after_content_change(instance_id).await;
-    }
-    emit_loading(&loading_bar, 100.0, Some("Updated instance"))?;
-    emit_instance(&instance.id, InstancePayloadType::Edited).await?;
-
-    Ok(map)
 }
 
 #[tracing::instrument]
@@ -376,11 +343,10 @@ async fn ensure_shared_instance_can_modify_project(
         )
         .await?;
     if source_kind.is_some_and(ContentSourceKind::is_shared_instance_managed) {
-        return Err(crate::ErrorKind::InputError(
-            "Shared instance managed content cannot be changed directly."
+        bail!(ErrorKind::InputError(
+            "shared instance managed content cannot be changed directly"
                 .to_string(),
-        )
-        .into());
+        ));
     }
 
     Ok(())
@@ -398,11 +364,10 @@ async fn ensure_project_not_frozen(
     )
     .await?
     {
-        return Err(crate::ErrorKind::InputError(
-            "Frozen content cannot change versions. Unfreeze it first."
+        bail!(ErrorKind::InputError(
+            "frozen content cannot change versions; unfreeze it first"
                 .to_string(),
-        )
-        .into());
+        ));
     }
 
     Ok(())
@@ -456,9 +421,7 @@ pub async fn update_managed_modrinth_version(
             content_project_id,
             ..
         } => content_project_id.clone(),
-        _ => {
-            return Err(unmanaged_pack_error(&metadata.instance.id).into());
-        }
+        _ => bail!(unmanaged_pack_error(&metadata.instance.id)),
     };
 
     crate::install::install_pack_to_existing_instance(
@@ -516,9 +479,7 @@ pub async fn repair_managed_modrinth(
             content_version_id,
             ..
         } => (content_project_id.clone(), content_version_id.clone()),
-        _ => {
-            return Err(unmanaged_pack_error(&metadata.instance.id).into());
-        }
+        _ => bail!(unmanaged_pack_error(&metadata.instance.id)),
     };
 
     crate::install::install_pack_to_existing_instance(
@@ -554,16 +515,35 @@ async fn ensure_instance_content_unlocked(
 pub(super) fn ensure_metadata_content_unlocked(
     metadata: &crate::state::InstanceMetadata,
 ) -> crate::Result<()> {
-    if metadata.quarantined {
-        return Err(quarantined_content_error().into());
+    if metadata.content_locked {
+        bail!(quarantined_content_error());
     }
 
+    ensure_installation_content_unlocked(metadata.instance.install_stage)
+}
+
+pub(super) fn ensure_installation_content_unlocked(
+    stage: crate::state::InstanceInstallStage,
+) -> crate::Result<()> {
+    if matches!(
+        stage,
+        crate::state::InstanceInstallStage::MinecraftInstalling
+            | crate::state::InstanceInstallStage::PackInstalling
+    ) && crate::install::control::CURRENT_INSTALL
+        .try_with(|_| ())
+        .is_err()
+    {
+        bail!(ErrorKind::InputError(
+            "content cannot be changed while this instance is installing or updating"
+                .to_string(),
+        ));
+    }
     Ok(())
 }
 
-fn quarantined_content_error() -> crate::ErrorKind {
-    crate::ErrorKind::InputError(
-        "Content in quarantined instances cannot be changed.".to_string(),
+fn quarantined_content_error() -> ErrorKind {
+    ErrorKind::InputError(
+        "content in quarantined instances cannot be changed".to_string(),
     )
 }
 

@@ -2,39 +2,6 @@
   "action.no-permission": {
     "defaultMessage": "Nemaš dozvolu."
   },
-  "affiliate.create.button": {
-    "defaultMessage": "Kreiraj partnersku/sponzorisanu vezu"
-  },
-  "affiliate.create.header": {
-    "defaultMessage": "Kreacija novog partnerskog koda"
-  },
-  "affiliate.create.title.description": {
-    "defaultMessage": "Daj svom partnerskom linku ime kako bi znao odakle ljudi dolaze!"
-  },
-  "affiliate.create.title.label": {
-    "defaultMessage": "Naslov partnerske/sponzorisane veze"
-  },
-  "affiliate.create.title.placeholder": {
-    "defaultMessage": "na primer Youtube"
-  },
-  "affiliate.create.user.description": {
-    "defaultMessage": "Ime korstnika za kojeg kreiraš partnerski link"
-  },
-  "affiliate.create.user.placeholder": {
-    "defaultMessage": "Unesi korisničko ime..."
-  },
-  "affiliate.createdBy": {
-    "defaultMessage": "Kreirano od {user}"
-  },
-  "affiliate.creating.button": {
-    "defaultMessage": "Kreacija partnerskog/sponzorisanog linka..."
-  },
-  "affiliate.revoke": {
-    "defaultMessage": "Opozovi partnerski/sponzorisani link"
-  },
-  "affiliate.viewAnalytics": {
-    "defaultMessage": "Pregled analitike"
-  },
   "app.appearance-settings.native-decorations.description": {
     "defaultMessage": "Koristi naslovnu traku i kontrole prozora tvog operativnog sistema. Restart aplikacije obavezan."
   },
@@ -62,9 +29,6 @@
   "billing.resubscribe-modal.cancel": {
     "defaultMessage": "Otkaži"
   },
-  "billing.resubscribe-modal.cpus": {
-    "defaultMessage": "{sharedCpus} zajedničkih procesora"
-  },
   "billing.resubscribe-modal.description": {
     "defaultMessage": "Upravo ćes se ponovo pretplatiti na <server-name>{serverName}</server-name>. Tvoja pretplata će biti ponovo aktivirana i tvoj server će nastaviti da radi bez prekida."
   },
@@ -77,26 +41,17 @@
   "billing.resubscribe-modal.failed-load": {
     "defaultMessage": "Greška sa učitavanjem detalja pretplate."
   },
-  "billing.resubscribe-modal.interval": {
-    "defaultMessage": "{intervalOption, select, fiveDays {/5 dana} monthly {/mesec} quarterly {/tromesečno} yearly {/godinu} other {{interval}}}"
-  },
-  "billing.resubscribe-modal.next-charge": {
-    "defaultMessage": "Tvoja sledeća naplata će biti u <charge-date>{date}</charge-date>."
-  },
-  "billing.resubscribe-modal.plan-label": {
-    "defaultMessage": "Plan"
-  },
-  "billing.resubscribe-modal.ram": {
-    "defaultMessage": "{ramGb} GB radne memorije"
-  },
   "billing.resubscribe-modal.resubscribe": {
     "defaultMessage": "Ponovno se pretplati"
   },
-  "billing.resubscribe-modal.storage": {
-    "defaultMessage": "{storageGb} GB memorije"
+  "browse.advanced-filters.apply-saved-preferences": {
+    "defaultMessage": "Primeni sačuvana podešavanja"
   },
-  "billing.resubscribe-modal.title": {
-    "defaultMessage": "Ponovna pretplata"
+  "browse.advanced-filters.link-overriding-preferences": {
+    "defaultMessage": "Filteri ovog linka se razlikuju od vaših sačuvanih naprednih izuzeća"
+  },
+  "browse.advanced-filters.persistence-note": {
+    "defaultMessage": "Napredna izuzeća se čuvaju u svim sesijama. Otvaranjem deljenog linka sa filterima će se poništiti."
   },
   "browse.filter-results": {
     "defaultMessage": "Filtriranje resultata..."
@@ -137,11 +92,11 @@
   "button.accept": {
     "defaultMessage": "Prihvati"
   },
+  "button.add-another": {
+    "defaultMessage": "Dodaj još jedan"
+  },
   "button.add-server-to-instance": {
     "defaultMessage": "Dodaj server instanci"
-  },
-  "button.affiliate-links": {
-    "defaultMessage": "Partnerski/sponzorisani linkovi"
   },
   "button.analytics": {
     "defaultMessage": "Analitike"
@@ -163,6 +118,9 @@
   },
   "button.continue": {
     "defaultMessage": "Nastavi"
+  },
+  "button.copied-to-clipboard": {
+    "defaultMessage": "Kopirano u privremenu memoriju"
   },
   "button.copy-filename": {
     "defaultMessage": "Kopiraj ime datoteke"
@@ -191,6 +149,9 @@
   "button.download": {
     "defaultMessage": "Instaliraj"
   },
+  "button.download-files": {
+    "defaultMessage": "Preutmi fajlove"
+  },
   "button.downloading": {
     "defaultMessage": "Instaliranje"
   },
@@ -208,6 +169,9 @@
   },
   "button.hide-snapshots": {
     "defaultMessage": "Sakrij snapshote"
+  },
+  "button.i-understand": {
+    "defaultMessage": "Razumem"
   },
   "button.install": {
     "defaultMessage": "Instaliraj"
@@ -241,9 +205,6 @@
   },
   "button.refresh": {
     "defaultMessage": "Osveži"
-  },
-  "button.reinstall-modpack": {
-    "defaultMessage": "Ponovo instaliraj modpack"
   },
   "button.remove": {
     "defaultMessage": "Smakni"
@@ -347,14 +308,32 @@
   "collections.label.private": {
     "defaultMessage": "Privatno"
   },
+  "console.actions.collapse": {
+    "defaultMessage": "Zatvori"
+  },
+  "console.actions.expand": {
+    "defaultMessage": "Proširi"
+  },
+  "console.actions.share": {
+    "defaultMessage": "Podeli"
+  },
   "content-type.content.lowercase": {
     "defaultMessage": "sadržaji"
   },
   "content-type.item.lowercase": {
     "defaultMessage": "{count, plural, one {sadržaj} other {sadržaji}}"
   },
+  "content.card.frozen": {
+    "defaultMessage": "Ovaj projekat je zaključan na svoju trenutnu verziju dok se ne odmrzne."
+  },
   "content.card.select-project": {
     "defaultMessage": "Izaberi {project}"
+  },
+  "content.card.sync-update-pending": {
+    "defaultMessage": "Neke sinhronizovane kopije čekaju promene. Instanca je možda pokrenuta, ima zamrznutu ili nekompatibilnu verziju ili već sadrži svoju kopiju."
+  },
+  "content.card.synced": {
+    "defaultMessage": "Sinhronizovano među instancama"
   },
   "content.confirm-bulk-update.admonition-body": {
     "defaultMessage": "Jesi li siguran da želiš ažuirati {count, plural, one {# projekat} few {# projekta} other {# projekata}} na najnoviju verziju? Preporučeno je ažuirati sadržaje jedan po jedan."
@@ -382,6 +361,9 @@
   },
   "content.confirm-deletion.header": {
     "defaultMessage": "Izbriši {itemType}"
+  },
+  "content.confirm-disable.header": {
+    "defaultMessage": "Deaktiviraj {itemType}"
   },
   "content.confirm-modpack-update.admonition-body": {
     "defaultMessage": "{action, select, downgrade {Vraćanje na stariju verziju} other {Ažuriranje}} može dovesti do problema sa kompatibilnošću. Modovi ili sadržaj koje ste dodali na ovaj mod-pak biće sačuvani, ali možda neće biti kompatibilni sa novom verzijom."
@@ -458,6 +440,9 @@
   "content.diff-modal.diff-type.removed": {
     "defaultMessage": "Onemogućeno"
   },
+  "content.diff-modal.diff-type.removed-disabled": {
+    "defaultMessage": "Sklonjeno (ugašeno)"
+  },
   "content.diff-modal.diff-type.updated": {
     "defaultMessage": "Ažuiralo"
   },
@@ -473,14 +458,38 @@
   "content.diff-modal.external-diff-type.updated": {
     "defaultMessage": "Ažuirano"
   },
+  "content.diff-modal.file-count": {
+    "defaultMessage": "{count, plural,one {# datoteka} other {# datoteka}}"
+  },
   "content.diff-modal.game-version-updated": {
     "defaultMessage": "Verzija igre"
   },
   "content.diff-modal.install-anyway": {
     "defaultMessage": "Svejedno instaliraj"
   },
+  "content.diff-modal.loader-updated": {
+    "defaultMessage": "Učitavač"
+  },
+  "content.diff-modal.modpack-linked": {
+    "defaultMessage": "Povezani modpack"
+  },
+  "content.diff-modal.modpack-unlinked": {
+    "defaultMessage": "Odpovezani modpack"
+  },
+  "content.diff-modal.modpack-updated": {
+    "defaultMessage": "Ažuriran modpack"
+  },
+  "content.diff-modal.no-content-changes": {
+    "defaultMessage": "Bez promena sadržaja"
+  },
   "content.diff-modal.removed-count": {
     "defaultMessage": "{count} izbrisalo"
+  },
+  "content.diff-modal.removed-disabled-count": {
+    "defaultMessage": "{count} sklonjen (ugašen)"
+  },
+  "content.diff-modal.reviewed-files": {
+    "defaultMessage": "Fajlovi koji nisu objavljeni na Modrinth nisu pregledani."
   },
   "content.diff-modal.unknown-content-body": {
     "defaultMessage": "Deo sadržaja na tvome serveru nije mogao biti analiziran i na njega može uticati ova promena."
@@ -539,6 +548,78 @@
   "content.inline-backup.world-label": {
     "defaultMessage": "svet"
   },
+  "content.managed-card.modpack-content": {
+    "defaultMessage": "Sadržaj modpacka"
+  },
+  "content.managed-card.provided-by": {
+    "defaultMessage": "Obezbedio/la"
+  },
+  "content.managed-card.server-suffix": {
+    "defaultMessage": "server"
+  },
+  "content.managed-card.settings": {
+    "defaultMessage": "Podešavanja instaliacije"
+  },
+  "content.managed-card.shared-content": {
+    "defaultMessage": "Deljen sadržaj"
+  },
+  "content.managed-card.summary.installing": {
+    "defaultMessage": "Instaliranje sadržaja..."
+  },
+  "content.managed-card.summary.loading": {
+    "defaultMessage": "Učitavanje rezimea upravljanog sadržaja"
+  },
+  "content.managed-card.summary.no-provided-content": {
+    "defaultMessage": "Nije naveden sadržaj"
+  },
+  "content.managed-card.switch-version": {
+    "defaultMessage": "Promeni verziju"
+  },
+  "content.managed-card.synced": {
+    "defaultMessage": "Sinhronizovano {time}"
+  },
+  "content.managed-card.update-available": {
+    "defaultMessage": "Dostupno jе ažuriranjе"
+  },
+  "content.managed-card.updated": {
+    "defaultMessage": "Ažurirano pre {time}"
+  },
+  "content.managed-card.updating": {
+    "defaultMessage": "Aktualizacija je u toku..."
+  },
+  "content.managed-card.view-content": {
+    "defaultMessage": "Pogledaj sadržaj"
+  },
+  "content.metadata-filter.environment": {
+    "defaultMessage": "Okruženje"
+  },
+  "content.metadata-filter.open-source": {
+    "defaultMessage": "Open source"
+  },
+  "content.metadata-filter.shared-content": {
+    "defaultMessage": "Deljen sadržaj"
+  },
+  "content.metadata-filter.source.external": {
+    "defaultMessage": "Eksterni"
+  },
+  "content.metadata-filter.state": {
+    "defaultMessage": "Status"
+  },
+  "content.metadata-filter.state.disabled": {
+    "defaultMessage": "Onemogućeno"
+  },
+  "content.metadata-filter.state.enabled": {
+    "defaultMessage": "Omogućeno"
+  },
+  "content.metadata-filter.update.available": {
+    "defaultMessage": "Dostupno jе ažuriranjе"
+  },
+  "content.metadata-filter.warning.client-only": {
+    "defaultMessage": "Samo-client sadržaj"
+  },
+  "content.metadata-filter.warnings": {
+    "defaultMessage": "Upozorenja"
+  },
   "content.page-layout.additional-content": {
     "defaultMessage": "Dodatni sadržaj"
   },
@@ -562,6 +643,9 @@
   },
   "content.page-layout.failed-to-load": {
     "defaultMessage": "Greška sa pokazivanjem sadržaja"
+  },
+  "content.page-layout.failed-to-load-changelog": {
+    "defaultMessage": "Učitavanje evidencije promena nije uspelo."
   },
   "content.page-layout.filter.add": {
     "defaultMessage": "Filter"
@@ -592,6 +676,12 @@
   },
   "content.page-layout.share.project-names": {
     "defaultMessage": "Imena projekata"
+  },
+  "content.page-layout.sort.alphabetical-ascending": {
+    "defaultMessage": "Ime (A-Z)"
+  },
+  "content.page-layout.sort.alphabetical-descending": {
+    "defaultMessage": "Ime (Z-A)"
   },
   "content.page-layout.sort.date-added-newest": {
     "defaultMessage": "Najnovije prvo"
@@ -691,6 +781,15 @@
   },
   "creation-flow.modal.custom-setup.game-version.search-placeholder": {
     "defaultMessage": "Traži verziju igre..."
+  },
+  "creation-flow.modal.custom-setup.icon.customize": {
+    "defaultMessage": "Prilagodite"
+  },
+  "creation-flow.modal.custom-setup.icon.randomize": {
+    "defaultMessage": "Nasumično"
+  },
+  "creation-flow.modal.custom-setup.icon.select": {
+    "defaultMessage": "Otpremi"
   },
   "creation-flow.modal.custom-setup.loader-version-type.latest": {
     "defaultMessage": "Najnovija"
@@ -866,6 +965,21 @@
   "creation-flow.modal.modpack.search.placeholder": {
     "defaultMessage": "Potraži modpack"
   },
+  "creation-flow.modal.project.known-project.prompt": {
+    "defaultMessage": "Već znaš šta želiš da igraš?"
+  },
+  "creation-flow.modal.project.search.create-instance": {
+    "defaultMessage": "Kreiraj instancu"
+  },
+  "creation-flow.modal.project.search.install-modpack": {
+    "defaultMessage": "Instaliraj modpack"
+  },
+  "creation-flow.modal.project.search.no-results": {
+    "defaultMessage": "Nema pronađenih rezultata"
+  },
+  "creation-flow.modal.project.search.placeholder": {
+    "defaultMessage": "Pretražite modove. modpack-ove i još mnoštvo toga..."
+  },
   "creation-flow.modal.setup-type.option.custom-setup.description": {
     "defaultMessage": "Počni od nule tako što izabereš pokretač i verziju igre."
   },
@@ -877,6 +991,18 @@
   },
   "creation-flow.modal.setup-type.option.import-instance.title": {
     "defaultMessage": "Uvozi instancu"
+  },
+  "creation-flow.modal.setup-type.option.modpack-base.description": {
+    "defaultMessage": "Izaberi projekat i mi ćemo koristiti njegovu poslednju verziju."
+  },
+  "creation-flow.modal.setup-type.option.modpack-base.title": {
+    "defaultMessage": "Započni od moda ili modpacka"
+  },
+  "creation-flow.modal.setup-type.option.upload-modpack.description": {
+    "defaultMessage": "Preuzmi modpack iz .mrpack fajla koji se nalazi na tvom uređaju."
+  },
+  "creation-flow.modal.setup-type.option.upload-modpack.title": {
+    "defaultMessage": "Otpremi modpack"
   },
   "creation-flow.modal.setup-type.option.vanilla-minecraft.description": {
     "defaultMessage": "Klasični Minecraft bez modova ili plugina."
@@ -907,6 +1033,9 @@
   },
   "creation-flow.title.set-up-server": {
     "defaultMessage": "Podesi server"
+  },
+  "empty-state.upload-versions.description": {
+    "defaultMessage": "Vrati se nazad nakon što si otpremio tvoju verziju."
   },
   "external-files.permissions-card.add-files-modal.confirm": {
     "defaultMessage": "{count, plural, one {Dodaj datoteku} other {Dodaj datoteke}}"
@@ -1031,9 +1160,6 @@
   "external-files.permissions-card.editor.save": {
     "defaultMessage": "Sačuvaj pripisivanje"
   },
-  "external-files.permissions-card.editor.select-license-label": {
-    "defaultMessage": "Izaberi licencu..."
-  },
   "external-files.permissions-card.editor.type-label": {
     "defaultMessage": "Razlog dozvole"
   },
@@ -1148,6 +1274,21 @@
   "external-files.permissions-card.reason.special-permission.description": {
     "defaultMessage": "Dobio si posebnu dozvolu za redistribuciju ovog rada u svom modpacku."
   },
+  "external-files.permissions-card.remove-group": {
+    "defaultMessage": "Izbriši grupu"
+  },
+  "external-files.permissions-card.remove-group-confirmation.description": {
+    "defaultMessage": "Ovim ćete trajno izbrisati ovu grupu atribucije i sve datoteke u njoj. Ova radnja se ne može poništiti."
+  },
+  "external-files.permissions-card.remove-group-confirmation.title": {
+    "defaultMessage": "Izbriši {title}?"
+  },
+  "external-files.permissions-card.remove-group-error.title": {
+    "defaultMessage": "Nije bilo moguće ukloniti grupu"
+  },
+  "external-files.permissions-card.remove-group-shift-hint": {
+    "defaultMessage": "Drži Shift dok klikneš da preskočis potvrdu."
+  },
   "external-files.permissions-card.split-file": {
     "defaultMessage": "Ukloni iz grupe"
   },
@@ -1177,6 +1318,12 @@
   },
   "external-project-license-status.yes": {
     "defaultMessage": "Da"
+  },
+  "file-button.file-too-large.description": {
+    "defaultMessage": "Fajl {filename} je prevelik. Maksimalna velicina fajla je {maxSize}."
+  },
+  "file-button.file-too-large.title": {
+    "defaultMessage": "Fajl je prevelik."
   },
   "files.conflict-modal.header": {
     "defaultMessage": "Raspakuj rezime"
@@ -1210,6 +1357,27 @@
   },
   "files.create-modal.placeholder-file": {
     "defaultMessage": "za primer config.yml"
+  },
+  "files.create-zip-modal.already-exists": {
+    "defaultMessage": "Datoteka s tim nazivom već postoji."
+  },
+  "files.create-zip-modal.check-failed": {
+    "defaultMessage": "Nismo mogli da proverimo dali ova dadoteka već postoji."
+  },
+  "files.create-zip-modal.create-button": {
+    "defaultMessage": "Kreiraj ZIP"
+  },
+  "files.create-zip-modal.header": {
+    "defaultMessage": "Kreiraj ZIP"
+  },
+  "files.create-zip-modal.invalid": {
+    "defaultMessage": "Ime arhive mora biti jedno ime datoteke."
+  },
+  "files.create-zip-modal.name-label": {
+    "defaultMessage": "Ime arhive"
+  },
+  "files.create-zip-modal.required": {
+    "defaultMessage": "Unesi ime arhive."
   },
   "files.delete-modal.deleting-name": {
     "defaultMessage": "Brisanje \"{name}\""
@@ -1322,6 +1490,9 @@
   "files.layout.busy-warning": {
     "defaultMessage": "Operacije sa datotekama su onemogućene dok je operacija u toku."
   },
+  "files.layout.create-zip": {
+    "defaultMessage": "Kreiraj ZIP"
+  },
   "files.layout.dry-run-failed-text": {
     "defaultMessage": "Greška u probnom radu"
   },
@@ -1379,9 +1550,6 @@
   "files.navbar.home": {
     "defaultMessage": "Početna stranica"
   },
-  "files.navbar.install-curseforge-pack": {
-    "defaultMessage": "Instaliraj modpack od CurseForge"
-  },
   "files.navbar.new-file": {
     "defaultMessage": "Nova datoteka"
   },
@@ -1402,6 +1570,18 @@
   },
   "files.navbar.upload-from-zip-url": {
     "defaultMessage": "Postavi od .zip URL"
+  },
+  "files.operations.compressed": {
+    "defaultMessage": "{progress}% kompresovano"
+  },
+  "files.operations.compressing": {
+    "defaultMessage": "Pravljenje {source}"
+  },
+  "files.operations.compressing-completed": {
+    "defaultMessage": "Pravljenje {source} završeno"
+  },
+  "files.operations.compressing-failed": {
+    "defaultMessage": "Pravljenje {source} nije uspelo"
   },
   "files.operations.current-file": {
     "defaultMessage": "Trenutna datoteka: {file}"
@@ -1426,6 +1606,9 @@
   },
   "files.rename-modal.new-name-label": {
     "defaultMessage": "Novo ime"
+  },
+  "files.row.create-zip": {
+    "defaultMessage": "Kreiraj ZIP"
   },
   "files.row.item-count": {
     "defaultMessage": "{count, plural, one {# datoteka} few {# datoteke} other {# datoteka}}"
@@ -1499,24 +1682,6 @@
   "files.validation.name-required": {
     "defaultMessage": "Potrebno je ime."
   },
-  "files.zip-url-modal.backup-name": {
-    "defaultMessage": "Instalacija modpacka od CurseForge"
-  },
-  "files.zip-url-modal.cf-header": {
-    "defaultMessage": "Instaliraj modpack od CurseForge"
-  },
-  "files.zip-url-modal.cf-not-found-text": {
-    "defaultMessage": "Nismo mogli da pronađemo CurseForge modpack na toj URL adresi."
-  },
-  "files.zip-url-modal.cf-not-found-title": {
-    "defaultMessage": "Modpack od CurseForge nije pronađen"
-  },
-  "files.zip-url-modal.enter-link": {
-    "defaultMessage": "Ubaci link"
-  },
-  "files.zip-url-modal.error-cf-url": {
-    "defaultMessage": "URL mora biti URL verzije CurseForge modpacka."
-  },
   "files.zip-url-modal.error-url-invalid": {
     "defaultMessage": "URL mora biti važeći."
   },
@@ -1529,24 +1694,6 @@
   "files.zip-url-modal.install-failed-title": {
     "defaultMessage": "Neuspešna instalacija"
   },
-  "files.zip-url-modal.step-copy-description": {
-    "defaultMessage": "Kopiraj URL adresu stranice verzije i nalepi je ispod."
-  },
-  "files.zip-url-modal.step-copy-title": {
-    "defaultMessage": "Kopiraj URL"
-  },
-  "files.zip-url-modal.step-find-description": {
-    "defaultMessage": "Pregledaj CurseForge i pronađi željeni modpak."
-  },
-  "files.zip-url-modal.step-find-title": {
-    "defaultMessage": "Pronađi modpack"
-  },
-  "files.zip-url-modal.step-select-description": {
-    "defaultMessage": "Idi na karticu „Datoteke” i izaberi verziju za instalaciju."
-  },
-  "files.zip-url-modal.step-select-title": {
-    "defaultMessage": "Izaberi verziju"
-  },
   "files.zip-url-modal.unknown-error": {
     "defaultMessage": "Došlo je do nepoznate greške"
   },
@@ -1555,6 +1702,30 @@
   },
   "files.zip-url-modal.zip-header": {
     "defaultMessage": "Postavljanje sadržaja .zip arhive sa URL-a"
+  },
+  "filter-bar.add": {
+    "defaultMessage": "Dodaj"
+  },
+  "filter-bar.clear": {
+    "defaultMessage": "Obriši"
+  },
+  "filter-bar.clear-named-filter": {
+    "defaultMessage": "Obriši {name} filtera"
+  },
+  "filter-bar.filtered-by": {
+    "defaultMessage": "Filtriraj po"
+  },
+  "filter-bar.no-options": {
+    "defaultMessage": "Nema dostupnih opcija."
+  },
+  "filter-bar.no-search-results": {
+    "defaultMessage": "Nema pronađenih opcija."
+  },
+  "filter-bar.search-placeholder": {
+    "defaultMessage": "Pretraži..."
+  },
+  "filter-bar.select-all": {
+    "defaultMessage": "Izaberi sve"
   },
   "form.label.address-line": {
     "defaultMessage": "Linija adrese"
@@ -1676,12 +1847,6 @@
   "hosting.content.failed-to-bulk-delete": {
     "defaultMessage": "Greška sa brisanjem sadržaja"
   },
-  "hosting.content.failed-to-bulk-disable": {
-    "defaultMessage": "Nije uspelo onemogućavanje sadržaja"
-  },
-  "hosting.content.failed-to-bulk-enable": {
-    "defaultMessage": "Nije uspelo omogućavanje sadržaja"
-  },
   "hosting.content.failed-to-bulk-update": {
     "defaultMessage": "Ažuriranje sadržaja nije uspelo"
   },
@@ -1697,9 +1862,6 @@
   "hosting.content.failed-to-remove": {
     "defaultMessage": "Greška sa brisanjem sadržaja"
   },
-  "hosting.content.failed-to-toggle": {
-    "defaultMessage": "Greška sa preklapanjem {name}"
-  },
   "hosting.content.failed-to-unlink": {
     "defaultMessage": "Greška sa uklanjanjem veze od modpacka"
   },
@@ -1708,6 +1870,9 @@
   },
   "hosting.content.failed-to-upload": {
     "defaultMessage": "Postavljenje datoteke nije uspelo"
+  },
+  "hosting.content.managed-content.modpack-header": {
+    "defaultMessage": "Sadržaj modpacka"
   },
   "hosting.loader.failed-to-change-version": {
     "defaultMessage": "Promena verzije modpacka nije uspela"
@@ -1742,9 +1907,6 @@
   "hosting.loader.reset-server": {
     "defaultMessage": "Resetuj server"
   },
-  "hosting.loader.reset-server-description": {
-    "defaultMessage": "Briše sve podatke sa tvoga servera, uključujući svetove, modove i konfiguracione fajlove. Backupi ostaju sačuvani i mogu se vratiti."
-  },
   "hosting.loader.reset-to-onboarding-button": {
     "defaultMessage": "Vrati na početno podešavanje"
   },
@@ -1759,9 +1921,6 @@
   },
   "hosting.loader.reset-to-onboarding-success-title": {
     "defaultMessage": "Server vraćen na početno podešavanje"
-  },
-  "hosting.loader.support-options-title": {
-    "defaultMessage": "Opcije podrške"
   },
   "hosting.specs.burst": {
     "defaultMessage": "Preopterećuje do {cpus} procesora"
@@ -1789,6 +1948,108 @@
   },
   "icon-select.select": {
     "defaultMessage": "Izaberi ikonu"
+  },
+  "image-viewer.close": {
+    "defaultMessage": "Zatvori"
+  },
+  "image-viewer.edit": {
+    "defaultMessage": "Izmeni"
+  },
+  "image-viewer.editor.colour": {
+    "defaultMessage": "Boja"
+  },
+  "image-viewer.editor.crop.dimensions": {
+    "defaultMessage": "{width} × {height} piksela"
+  },
+  "image-viewer.editor.crop.reset": {
+    "defaultMessage": "Resetuj sečenje"
+  },
+  "image-viewer.editor.delete-selection": {
+    "defaultMessage": "Obriši izabranu napomenu"
+  },
+  "image-viewer.editor.eraser.area": {
+    "defaultMessage": "Oblast"
+  },
+  "image-viewer.editor.eraser.element": {
+    "defaultMessage": "Element"
+  },
+  "image-viewer.editor.eraser.mode": {
+    "defaultMessage": "Režim gumice"
+  },
+  "image-viewer.editor.image-editing-tools": {
+    "defaultMessage": "Alatke za izmenu slike"
+  },
+  "image-viewer.editor.more-save-options": {
+    "defaultMessage": "Više opcija za čuvanje"
+  },
+  "image-viewer.editor.overwrite": {
+    "defaultMessage": "Prebriši"
+  },
+  "image-viewer.editor.redo": {
+    "defaultMessage": "Vrati poništeno"
+  },
+  "image-viewer.editor.save-as-new": {
+    "defaultMessage": "Sačuvaj kopiju"
+  },
+  "image-viewer.editor.save-image": {
+    "defaultMessage": "Sačuvaj sliku"
+  },
+  "image-viewer.editor.size": {
+    "defaultMessage": "Veličina"
+  },
+  "image-viewer.editor.tool.arrow": {
+    "defaultMessage": "Strelica"
+  },
+  "image-viewer.editor.tool.censor": {
+    "defaultMessage": "Cenzura"
+  },
+  "image-viewer.editor.tool.crop": {
+    "defaultMessage": "Iseci"
+  },
+  "image-viewer.editor.tool.ellipse": {
+    "defaultMessage": "Elipsa"
+  },
+  "image-viewer.editor.tool.eraser": {
+    "defaultMessage": "Gumica"
+  },
+  "image-viewer.editor.tool.highlight": {
+    "defaultMessage": "Isticanje"
+  },
+  "image-viewer.editor.tool.pen": {
+    "defaultMessage": "Olovka"
+  },
+  "image-viewer.editor.tool.rectangle": {
+    "defaultMessage": "Pravougaonik"
+  },
+  "image-viewer.editor.tool.select": {
+    "defaultMessage": "Izabеri"
+  },
+  "image-viewer.editor.tool.text": {
+    "defaultMessage": "Tekst"
+  },
+  "image-viewer.editor.undo": {
+    "defaultMessage": "Opozovi"
+  },
+  "image-viewer.editor.width": {
+    "defaultMessage": "Širina"
+  },
+  "image-viewer.editor.zoom-fit": {
+    "defaultMessage": "Podesiti"
+  },
+  "image-viewer.editor.zoom-fit-workspace": {
+    "defaultMessage": "Podesiti prema radnoj površini"
+  },
+  "image-viewer.editor.zoom-in": {
+    "defaultMessage": "Zumiraj"
+  },
+  "image-viewer.editor.zoom-out": {
+    "defaultMessage": "Odzumiraj"
+  },
+  "image-viewer.next": {
+    "defaultMessage": "Sledeća slika"
+  },
+  "image-viewer.previous": {
+    "defaultMessage": "Prošla slika"
   },
   "input.search-version.placeholder": {
     "defaultMessage": "Traži verziju..."
@@ -1873,12 +2134,6 @@
   },
   "installation-settings.platform-lock-tooltip": {
     "defaultMessage": "Moraćeš resetovati server kako bi promenio učitavač."
-  },
-  "installation-settings.reinstall-modpack.description": {
-    "defaultMessage": "Ponovna instalacija modpaka vraća sadržaj {type} u prvobitno stanje, uklanjajući sve modove ili sadržaj koji si dodao."
-  },
-  "installation-settings.reinstall-modpack.title": {
-    "defaultMessage": "Ponovo instaliraj modpack"
   },
   "installation-settings.reinstalling-modpack": {
     "defaultMessage": "Ponovno instaliranje modpacka"
@@ -1982,6 +2237,9 @@
   "instances.content-install.header": {
     "defaultMessage": "Instaliraj projekat"
   },
+  "instances.content-install.hide-unavailable": {
+    "defaultMessage": "Sakriji nedostupno"
+  },
   "instances.content-install.incompatible-tooltip": {
     "defaultMessage": "Ova instanca koristi drugačiji program za učitavanje ili verziju igre od one koju ovaj projekat podržava."
   },
@@ -2011,6 +2269,39 @@
   },
   "instances.content-install.search-placeholder": {
     "defaultMessage": "Pretraži instancu"
+  },
+  "instances.content-install.show-unavailable": {
+    "defaultMessage": "Prikaži nedostupno"
+  },
+  "instances.managed-content-modal.disabled": {
+    "defaultMessage": "Isključeno"
+  },
+  "instances.managed-content-modal.download-file": {
+    "defaultMessage": "Skini fajl"
+  },
+  "instances.managed-content-modal.empty-description": {
+    "defaultMessage": "Ovaj izvor ne sadrži sadržaj kojim se upravlja."
+  },
+  "instances.managed-content-modal.empty-title": {
+    "defaultMessage": "Sadržaj nije pronađen"
+  },
+  "instances.managed-content-modal.enabled": {
+    "defaultMessage": "Uključeno"
+  },
+  "instances.managed-content-modal.header": {
+    "defaultMessage": "Upravljan sadržaj"
+  },
+  "instances.managed-content-modal.loading": {
+    "defaultMessage": "Učitavanje sadržaja..."
+  },
+  "instances.managed-content-modal.no-results": {
+    "defaultMessage": "Nijedan projekat ne odgovara vašoj pretrazi."
+  },
+  "instances.managed-content-modal.open-in-slicer": {
+    "defaultMessage": "Otvori u Slicer-u"
+  },
+  "instances.managed-content-modal.search-placeholder": {
+    "defaultMessage": "Pretraga {count, number} {count, plural, one {projekta} few {projekta} other {projekata}}"
   },
   "instances.updater-modal.badge.current": {
     "defaultMessage": "Upravo"
@@ -2096,15 +2387,6 @@
   "label.changes-saved": {
     "defaultMessage": "Promene sačuvane"
   },
-  "label.client-depends-warning": {
-    "defaultMessage": "Ovaj mod zavisi od moda na strani klijenta i može izazvati probleme prilikom pokretanja tvog servera"
-  },
-  "label.client-only-warning": {
-    "defaultMessage": "Ovo je mod za klijent i može izazvati probleme prilikom pokretanja tvog servera"
-  },
-  "label.client-retained-warning": {
-    "defaultMessage": "Ovo je mod na strani klijenta koji je instaliran kao zavisnost i može izazvati probleme prilikom pokretanja tvog servera"
-  },
   "label.collections": {
     "defaultMessage": "Kolekcije"
   },
@@ -2144,6 +2426,9 @@
   "label.details": {
     "defaultMessage": "Detalji"
   },
+  "label.discover-content": {
+    "defaultMessage": "Istraži sadržaj"
+  },
   "label.done": {
     "defaultMessage": "Gotovo"
   },
@@ -2158,6 +2443,9 @@
   },
   "label.error": {
     "defaultMessage": "Greška"
+  },
+  "label.explanation": {
+    "defaultMessage": "Objašnjenje"
   },
   "label.extract-failed": {
     "defaultMessage": "Neuspešno raspakovanje"
@@ -2221,6 +2509,9 @@
   },
   "label.password": {
     "defaultMessage": "Lozinka"
+  },
+  "label.permissions": {
+    "defaultMessage": "Dozvole"
   },
   "label.plan-custom": {
     "defaultMessage": "Prilagođeno"
@@ -2335,6 +2626,9 @@
   },
   "label.yes": {
     "defaultMessage": "Da"
+  },
+  "layout.account-switcher.switching": {
+    "defaultMessage": "Menjanje naloga..."
   },
   "locale.cs-CZ": {
     "defaultMessage": "Češki"
@@ -2483,9 +2777,6 @@
   "markdown-editor.markdown-formatting-support": {
     "defaultMessage": "Ovaj uređivač podržava <markdown-link>Markdown formatiranje</markdown-link>."
   },
-  "markdown-editor.max-length.label": {
-    "defaultMessage": "Maksimalna dužina:"
-  },
   "markdown-editor.max-length.unlimited": {
     "defaultMessage": "Neograničeno"
   },
@@ -2605,6 +2896,33 @@
   },
   "notification.error.title": {
     "defaultMessage": "Došlo je do greške"
+  },
+  "notifications.actor.unknown": {
+    "defaultMessage": "Neko"
+  },
+  "notifications.close": {
+    "defaultMessage": "Zatvori"
+  },
+  "notifications.dismiss": {
+    "defaultMessage": "Skloni obaveštenje"
+  },
+  "notifications.friend-request.body": {
+    "defaultMessage": "<actor>{actor}</actor> vam je poslao/la zahtev za prijateljstvo."
+  },
+  "notifications.instance-ready.launch-game": {
+    "defaultMessage": "Pokreni igru"
+  },
+  "notifications.instance-ready.open-instance": {
+    "defaultMessage": "Instanca"
+  },
+  "notifications.instance-ready.status": {
+    "defaultMessage": "Instalirano i spremno za igru."
+  },
+  "notifications.invite.accept": {
+    "defaultMessage": "Prihvati"
+  },
+  "notifications.invite.decline": {
+    "defaultMessage": "Odbij"
   },
   "omorphia.component.badge.label.accepted": {
     "defaultMessage": "Prihvaćeno"
@@ -2753,8 +3071,149 @@
   "payment-method.visa": {
     "defaultMessage": "Viza"
   },
+  "profile.bio.fallback.creator": {
+    "defaultMessage": "Modrinth kreator."
+  },
+  "profile.bio.fallback.user": {
+    "defaultMessage": "Modrinth korisnik."
+  },
+  "profile.block-user.admonition-body": {
+    "defaultMessage": "{username} nece moci da vam šalje zahteve za prijateljstvo, poziva vas u zajedničke instance niti da vas poziva na Modrinth Hosting servere."
+  },
+  "profile.block-user.admonition-title": {
+    "defaultMessage": "Da li ste sigurni da želite blokirati ovog korisnika?"
+  },
+  "profile.block-user.error-description": {
+    "defaultMessage": "Došlo je do greške pri blokiranju korisnika. Molimo vas pokušajte ponovo."
+  },
+  "profile.block-user.error-title": {
+    "defaultMessage": "Blokiranje korisnika nije uspelo"
+  },
+  "profile.block-user.success-description": {
+    "defaultMessage": "{username} je uspešno blokiran."
+  },
+  "profile.block-user.success-title": {
+    "defaultMessage": "Korisnik blokiran"
+  },
+  "profile.block-user.title": {
+    "defaultMessage": "Blokiraj {username}"
+  },
+  "profile.button.analytics": {
+    "defaultMessage": "Pregled analitike korisnika"
+  },
+  "profile.button.billing": {
+    "defaultMessage": "Upravljaj naplatom korisnika"
+  },
+  "profile.button.block": {
+    "defaultMessage": "Blokiraj"
+  },
+  "profile.button.create-collection": {
+    "defaultMessage": "Napravi kolekciju"
+  },
+  "profile.button.create-project": {
+    "defaultMessage": "Napravi projekat"
+  },
+  "profile.button.info": {
+    "defaultMessage": "Pregled detalja korisnika"
+  },
+  "profile.button.manage-projects": {
+    "defaultMessage": "Upravljaj projektima"
+  },
+  "profile.button.unblock": {
+    "defaultMessage": "Deblokiraj"
+  },
+  "profile.collection.projects-count": {
+    "defaultMessage": "{count, plural, one {# projekat} few {# projekta} other {# projekata}}"
+  },
+  "profile.details.error.github-profile-message": {
+    "defaultMessage": "Profil sa GitHub-a nije mogao biti preuzet. Molimo pokušajte ponovo."
+  },
+  "profile.details.error.github-profile-title": {
+    "defaultMessage": "Nije moguće otvoriti GitHub profil"
+  },
+  "profile.details.label.auth-providers": {
+    "defaultMessage": "Provajderi ovlašćenja"
+  },
+  "profile.details.label.email-verified": {
+    "defaultMessage": "E-Mail verifikovan"
+  },
+  "profile.details.label.has-password": {
+    "defaultMessage": "Ima šifru"
+  },
+  "profile.details.label.has-totp": {
+    "defaultMessage": "Ima TOTP"
+  },
+  "profile.details.label.loading-github-profile": {
+    "defaultMessage": "Učitavanje..."
+  },
+  "profile.details.label.payment-methods": {
+    "defaultMessage": "Način plaćanja"
+  },
+  "profile.details.label.view-github-profile": {
+    "defaultMessage": "Pogledaj profil"
+  },
+  "profile.details.title": {
+    "defaultMessage": "Detalji korisnika"
+  },
+  "profile.details.tooltip.email-not-verified": {
+    "defaultMessage": "E-Mail nije verifikovan"
+  },
+  "profile.details.tooltip.email-verified": {
+    "defaultMessage": "E-Mail je verifikovan"
+  },
+  "profile.error.load-description": {
+    "defaultMessage": "Korisnikova slika nije bila moguća da se učita."
+  },
+  "profile.error.not-found": {
+    "defaultMessage": "Korisnik nije pronađen"
+  },
   "profile.label.badges": {
     "defaultMessage": "Bedževi"
+  },
+  "profile.label.collection": {
+    "defaultMessage": "Kolekcija"
+  },
+  "profile.label.download-count": {
+    "defaultMessage": "{count, plural, one {preuzimanje} other {preuzimanja}}"
+  },
+  "profile.label.joined": {
+    "defaultMessage": "Pridružen"
+  },
+  "profile.label.no-collections": {
+    "defaultMessage": "Ovaj korisnik nema nijednu kolekciju!"
+  },
+  "profile.label.no-collections-auth-description": {
+    "defaultMessage": "Ti nemaš trenutno nijednu kolekciju."
+  },
+  "profile.label.no-projects": {
+    "defaultMessage": "Ovaj korisnik nema nijedan projekat!"
+  },
+  "profile.label.no-projects-auth-description": {
+    "defaultMessage": "Ti trenutno nemaš nijedan projekat."
+  },
+  "profile.label.organizations": {
+    "defaultMessage": "Organizacije"
+  },
+  "profile.label.project-count": {
+    "defaultMessage": "{count, plural,one {projekat} other {projekta}}"
+  },
+  "profile.official-account": {
+    "defaultMessage": "Zvanični Modrinth nalog"
+  },
+  "profile.official-account.bio": {
+    "defaultMessage": "Zvanični nalog Modrinth-a. Dobiji pomoć putem <support-link></support-link> ili preko E-Mail-a na <email></email>"
+  },
+  "profile.unblock-user.error-description": {
+    "defaultMessage": "Desila se greška tokom odblokiranja ovog korisnika. Molimo pokušajte ponovo."
+  },
+  "profile.unblock-user.error-title": {
+    "defaultMessage": "Neuspešno odblokiranje korisnika"
+  },
+  "profile.unblock-user.success-description": {
+    "defaultMessage": "{username} je odblokiran."
+  },
+  "profile.unblock-user.success-title": {
+    "defaultMessage": "Korisnik blokiran"
   },
   "project-card.date.published.tooltip": {
     "defaultMessage": "Objavljeno {date}"
@@ -2771,11 +3230,20 @@
   "project-card.environment.client-or-server": {
     "defaultMessage": "Klijent ili server"
   },
+  "project-card.environment.dedicated-server": {
+    "defaultMessage": "Dedikovan server"
+  },
   "project-card.environment.server": {
     "defaultMessage": "Server"
   },
+  "project-card.environment.singleplayer": {
+    "defaultMessage": "Singleplayer"
+  },
   "project-type.all": {
     "defaultMessage": "Sve"
+  },
+  "project-type.collection.plural": {
+    "defaultMessage": "Kolekcije"
   },
   "project-type.datapack.capital": {
     "defaultMessage": "{count, plural, one {Data pack} other {Data packovi}}"
@@ -2975,6 +3443,45 @@
   "project.about.tags.title": {
     "defaultMessage": "Oznake"
   },
+  "project.disclosure.advertising.title": {
+    "defaultMessage": "Sadrži reklamiranje"
+  },
+  "project.disclosure.ai-generated-content.title": {
+    "defaultMessage": "Sadrži {types} koji je napravljen putem veštačke inteligencije (AI)"
+  },
+  "project.disclosure.ai-generated-content.use.assets": {
+    "defaultMessage": "sredstva"
+  },
+  "project.disclosure.ai-generated-content.use.code": {
+    "defaultMessage": "kod"
+  },
+  "project.disclosure.ai-generated-content.use.content": {
+    "defaultMessage": "sadržaj"
+  },
+  "project.disclosure.ai-generated-content.use.text": {
+    "defaultMessage": "tekst"
+  },
+  "project.disclosure.derivative-work.show-fewer": {
+    "defaultMessage": "Prikaži manje"
+  },
+  "project.disclosure.derivative-work.show-more": {
+    "defaultMessage": "Prikaži još {count}"
+  },
+  "project.disclosure.derivative-work.title": {
+    "defaultMessage": "Ovo je izvedeno delo od:"
+  },
+  "project.disclosure.paid-features.title": {
+    "defaultMessage": "Sadrži plaćene funkcije"
+  },
+  "project.disclosure.photosensitivity.title": {
+    "defaultMessage": "Upozorenje o fotosenzitivnosti"
+  },
+  "project.disclosure.system-interactions.title": {
+    "defaultMessage": "Sadrži interakcije sa spoljnim sistemima"
+  },
+  "project.disclosure.telemetry.title": {
+    "defaultMessage": "Sadrži {consent, select, opt_in {opt-in telemetriju} opt_out {opt-out telemetriju} always_active {uvek aktivnu telemetriju} other {telemetriju}}"
+  },
   "project.download-count-tooltip": {
     "defaultMessage": "{count, number} {count, plural, one {preuzimanje} other {preuzimanja}}"
   },
@@ -3046,6 +3553,15 @@
   },
   "project.follower-count-tooltip": {
     "defaultMessage": "{count, number} {count, plural, one {pratilac} other {pratioca}}"
+  },
+  "project.license.error": {
+    "defaultMessage": "Tekst licence nije mogao biti preuzet."
+  },
+  "project.license.loading": {
+    "defaultMessage": "Učitavnje teksta licence..."
+  },
+  "project.license.title": {
+    "defaultMessage": "Licenca"
   },
   "project.online-player-count": {
     "defaultMessage": "{count, number} onlajn"
@@ -3329,6 +3845,24 @@
   "project.settings.description.title": {
     "defaultMessage": "Opis"
   },
+  "project.settings.disclosures.ai.types-assets": {
+    "defaultMessage": "Sredstva"
+  },
+  "project.settings.disclosures.ai.types-code": {
+    "defaultMessage": "Kod"
+  },
+  "project.settings.disclosures.ai.types-text": {
+    "defaultMessage": "Tekst"
+  },
+  "project.settings.disclosures.telemetry.consent-always-active": {
+    "defaultMessage": "Uvek aktivno"
+  },
+  "project.settings.disclosures.telemetry.consent-opt-in": {
+    "defaultMessage": "Omogući"
+  },
+  "project.settings.disclosures.telemetry.consent-opt-out": {
+    "defaultMessage": "Odustati"
+  },
   "project.settings.environment.client_and_server.description": {
     "defaultMessage": "Ima neke funkcionalnosti i na klijentu i na serveru, čak i ako su samo delimično dostupne."
   },
@@ -3461,6 +3995,9 @@
   "project.versions.channel.release.symbol": {
     "defaultMessage": "I"
   },
+  "project.versions.filter.channel": {
+    "defaultMessage": "Kanal"
+  },
   "project.versions.filter.toggle-tooltip": {
     "defaultMessage": "Uključi/isključi filter za {filter}"
   },
@@ -3518,8 +4055,38 @@
   "report.item-type.version": {
     "defaultMessage": "verzija"
   },
+  "report.type.inappropriate": {
+    "defaultMessage": "Neprikladno"
+  },
+  "report.type.malicious": {
+    "defaultMessage": "Zlonamerno"
+  },
+  "report.type.spam": {
+    "defaultMessage": "Neželjena pošta"
+  },
   "s.bg": {
     "defaultMessage": "Pozadinski zadatak u toku"
+  },
+  "search.filter.dependency_type.embedded": {
+    "defaultMessage": "Ugrađen"
+  },
+  "search.filter.dependency_type.optional": {
+    "defaultMessage": "Opciono"
+  },
+  "search.filter.dependency_type.required": {
+    "defaultMessage": "Obavezno"
+  },
+  "search.filter.dependent_project": {
+    "defaultMessage": "Zavisni od {project}"
+  },
+  "search.filter.included_content.exclude": {
+    "defaultMessage": "Isključi"
+  },
+  "search.filter.included_content.excluded": {
+    "defaultMessage": "Isključi"
+  },
+  "search.filter.included_content.remove_project": {
+    "defaultMessage": "Ukloni projekat"
   },
   "search.filter.locked.default": {
     "defaultMessage": "Filter zaključan"
@@ -3551,6 +4118,12 @@
   "search.filter.option.show_more": {
     "defaultMessage": "Pokaži više"
   },
+  "search.filter_type.advanced.disclosure.telemetry": {
+    "defaultMessage": "Telementarija"
+  },
+  "search.filter_type.compatible_dependency_project_ids": {
+    "defaultMessage": "Zavisi od"
+  },
   "search.filter_type.environment": {
     "defaultMessage": "Okruže"
   },
@@ -3565,6 +4138,9 @@
   },
   "search.filter_type.game_version.all_versions": {
     "defaultMessage": "Pokaži sve verzije"
+  },
+  "search.filter_type.included_content": {
+    "defaultMessage": "Uključeni sadržaji"
   },
   "search.filter_type.license": {
     "defaultMessage": "Licenca"
@@ -3601,6 +4177,21 @@
   },
   "search.filter_type.shader_loader": {
     "defaultMessage": "Učitavač"
+  },
+  "search.photosensitivity-warning-modal.body.1": {
+    "defaultMessage": "Ne možemo garantovati da je sav sadržaj na Modrinth-u označen na odgovarajući način."
+  },
+  "search.photosensitivity-warning-modal.body.2": {
+    "defaultMessage": "Oznake sadržaja za okidače fotosenzitivnosti sami dodeljuju kreatori koji otpremaju svoj sadržaj na Modrinth. Ovi projekti nisu prošli nikakvo bezbednosno testiranje."
+  },
+  "search.photosensitivity-warning-modal.body.3": {
+    "defaultMessage": "Korišćenje bilo kog sadržaja na Modrinth-u je na sopstveni rizik. Molimo vas da budete bezbedni! 💚"
+  },
+  "search.photosensitivity-warning-modal.dont-show-again": {
+    "defaultMessage": "Ne prikazuj ovo ponovo"
+  },
+  "search.photosensitivity-warning-modal.title": {
+    "defaultMessage": "Rezultati nisu zagarantovani da budu sigurni"
   },
   "search.server_content_type.modpack": {
     "defaultMessage": "Modificiran"
@@ -4235,12 +4826,6 @@
   "servers.backups.admonition.restoring-backup.title": {
     "defaultMessage": "Vraćanje iz backupa"
   },
-  "servers.backups.bulk-bar.aria-label": {
-    "defaultMessage": "{count, plural, one {Grupne radnje za jedan izabran backup} other {Grupna radnja za # izabranih backupa}}"
-  },
-  "servers.backups.bulk-bar.deleting": {
-    "defaultMessage": "Brisanje {total, plural, one {# backupa} other {# backupa}}..."
-  },
   "servers.backups.bulk-bar.selected-count": {
     "defaultMessage": "{count, plural, one {# backup izabran} few {# backupa izabrana} other {# backupa izabranih}}"
   },
@@ -4265,50 +4850,11 @@
   "servers.backups.empty.heading": {
     "defaultMessage": "Nema još backupa"
   },
-  "servers.backups.filtered-empty.clear-filters": {
-    "defaultMessage": "Očisti filtere"
-  },
-  "servers.backups.filtered-empty.description": {
-    "defaultMessage": "Isprobaj drugi filter ili ukloni filtere da bi vidio sve backupe."
-  },
-  "servers.backups.filtered-empty.heading": {
-    "defaultMessage": "Nema podudaranja backupa"
-  },
   "servers.backups.item.auto": {
     "defaultMessage": "Automatski"
   },
-  "servers.backups.item.backup-schedule": {
-    "defaultMessage": "Zakazan backup"
-  },
-  "servers.backups.item.creator-avatar-alt": {
-    "defaultMessage": "Avatar od {username}"
-  },
-  "servers.backups.item.creator.support": {
-    "defaultMessage": "Podrška"
-  },
-  "servers.backups.item.manual-backup": {
-    "defaultMessage": "Manualni backup"
-  },
-  "servers.backups.item.rename": {
-    "defaultMessage": "Preimenuj"
-  },
-  "servers.backups.item.restore": {
-    "defaultMessage": "Vrati"
-  },
-  "servers.backups.select-backup-aria": {
-    "defaultMessage": "Izaberi backup {name}"
-  },
   "servers.backups.toolbar.create-backup": {
     "defaultMessage": "Napravi backup"
-  },
-  "servers.backups.toolbar.filter-auto": {
-    "defaultMessage": "Automatski"
-  },
-  "servers.backups.toolbar.filter-manual": {
-    "defaultMessage": "Manualno"
-  },
-  "servers.backups.toolbar.select-all": {
-    "defaultMessage": "Izaberi sve"
   },
   "servers.busy.backup-creating": {
     "defaultMessage": "Kreacija backupa u toku"
@@ -4318,6 +4864,24 @@
   },
   "servers.busy.installing": {
     "defaultMessage": "Server se instalira"
+  },
+  "servers.download.failed.description": {
+    "defaultMessage": "Desila se greška dok smo pokušavali da preuzmemo dadoteku sveta."
+  },
+  "servers.download.failed.title": {
+    "defaultMessage": "Preuzimanje nije uspelo"
+  },
+  "servers.download.unavailable.description": {
+    "defaultMessage": "Dadoteke ovog sveta ne mogu trenutno biti preuzete."
+  },
+  "servers.download.unavailable.title": {
+    "defaultMessage": "Preuzimanje nije dostupno"
+  },
+  "servers.files.zip-created": {
+    "defaultMessage": "ZIP napravljen"
+  },
+  "servers.files.zip-created-description": {
+    "defaultMessage": "Kreirano {destination}"
   },
   "servers.grant-access-modal.add-as-friend": {
     "defaultMessage": "Pošalji i zahtev za prijateljstvo"
@@ -4553,15 +5117,6 @@
   "servers.manage.servers-title": {
     "defaultMessage": "Modrinth hostiranje"
   },
-  "servers.manage.settings-hint.description": {
-    "defaultMessage": "Sada se mogu naći ovde!"
-  },
-  "servers.manage.settings-hint.dismiss": {
-    "defaultMessage": "Ne prikazuj ponovo"
-  },
-  "servers.manage.settings-hint.title": {
-    "defaultMessage": "Podešavanja tvojeg servera su pomerena"
-  },
   "servers.manage.shared-servers-title": {
     "defaultMessage": "Podeleni serveri"
   },
@@ -4691,38 +5246,17 @@
   "servers.purchase.step.review.title": {
     "defaultMessage": "Pregledaj"
   },
-  "servers.region.australia": {
-    "defaultMessage": "Australija"
-  },
-  "servers.region.central-europe": {
-    "defaultMessage": "Centralna Evropa"
-  },
   "servers.region.custom.prompt": {
     "defaultMessage": "Koliko radne memorije želiš dati svom serveru?"
   },
   "servers.region.custom.prompt-ram-only": {
     "defaultMessage": "RAM / radna memorija"
   },
-  "servers.region.north-america-central": {
-    "defaultMessage": "Severocentralna Amerika"
-  },
-  "servers.region.north-america-east": {
-    "defaultMessage": "Istočna Amerika"
-  },
-  "servers.region.north-america-west": {
-    "defaultMessage": "Severozapadna Amerika"
-  },
   "servers.region.prompt": {
     "defaultMessage": "Gde bi želio da se nalazi tvoj server?"
   },
   "servers.region.region-unsupported": {
     "defaultMessage": "Region nije naveden? <link>Javi nam gde bi želio da vidiš Modrinth hostiranje u budućnosti!</link>"
-  },
-  "servers.region.southeast-asia": {
-    "defaultMessage": "Jugoistočna Azija"
-  },
-  "servers.region.western-europe": {
-    "defaultMessage": "Zapadna Evropa"
   },
   "servers.remove-access-modal.added-label": {
     "defaultMessage": "Dodalo {time}"
@@ -4772,18 +5306,6 @@
   "servers.remove-access-modal.what-happens-label": {
     "defaultMessage": "Šta se desi?"
   },
-  "servers.setup.onboarding.installation-failed.text": {
-    "defaultMessage": "Došlo je do neočekivane greške tokom instalacije. Molimo pokušaj ponovo kasnije."
-  },
-  "servers.setup.onboarding.installation-failed.title": {
-    "defaultMessage": "Neuspešna instalacija"
-  },
-  "servers.setup.onboarding.modpack-upload-failed.text": {
-    "defaultMessage": "Došlo je do neočekivane greške prilikom otpremanja. Molimo pokušaj ponovo kasnije."
-  },
-  "servers.setup.onboarding.modpack-upload-failed.title": {
-    "defaultMessage": "Otpremanje Modpack-a nije uspelo"
-  },
   "servers.setup.onboarding.setup-server.button": {
     "defaultMessage": "Podesi server"
   },
@@ -4799,17 +5321,11 @@
   "servers.setup.onboarding.step.configure-world.title": {
     "defaultMessage": "Podesi svoj svet"
   },
-  "servers.setup.onboarding.step.invite-friends.description": {
-    "defaultMessage": "Podeli svoj server sa prijateljima tako što kopirate adresu i ih obavestiš koje modove trebaju da se pridruže."
-  },
   "servers.setup.onboarding.step.invite-friends.title": {
     "defaultMessage": "Pozovi prijatelje"
   },
   "servers.setup.onboarding.steps.heading": {
     "defaultMessage": "Podesi svoj server (~2 minute)"
-  },
-  "servers.setup.onboarding.uploading.progress": {
-    "defaultMessage": "Postavljanje ({percent, number}%)"
   },
   "servers.setup.onboarding.welcome.description": {
     "defaultMessage": "Tvoj server je gotov! Evo šta treba da uradiš da bi počeo da igraš!"

@@ -1,33 +1,33 @@
 import type { AbstractModrinthClient } from '@modrinth/api-client'
+import { moderationSettings } from '@modrinth/moderation'
 
-import type { ModerationQueueService } from './queue.ts'
+import type { LocksStatusResponse, ModerationQueueService } from './queue.ts'
 
-export interface QueueCandidateCheck {
+interface QueueCandidateCheck {
 	locked: boolean
 	expired?: boolean
 	isOwnLock?: boolean
-	slug?: string
-	projectType?: string
-	status?: string
 	isProcessing: boolean
 }
 
 export interface EligibleQueueProject {
 	project: string
-	result: QueueCandidateCheck
 	excluded: string[]
 }
 
 const BATCH_SIZE = 5
 
-export function isEligibleQueueCandidate(result: QueueCandidateCheck | undefined): boolean {
-	if (!result?.isProcessing) return false
+function isEligibleQueueCandidate(
+	result: QueueCandidateCheck | undefined,
+	includeNonProcessing: boolean,
+): boolean {
+	if (!result || (!result.isProcessing && !includeNonProcessing)) return false
 	return !result.locked || !!result.expired || !!result.isOwnLock
 }
 
-export async function batchCheckQueueCandidates(
+async function batchCheckQueueCandidates(
 	client: AbstractModrinthClient,
-	moderationQueue: ModerationQueueService,
+	locks: LocksStatusResponse,
 	projectIds: string[],
 ): Promise<Map<string, QueueCandidateCheck>> {
 	const results = new Map<string, QueueCandidateCheck>()
@@ -35,35 +35,22 @@ export async function batchCheckQueueCandidates(
 	const projects = await client.labrinth.projects_v3.getMultiple(projectIds)
 	const projectsById = new Map(projects.map((project) => [project.id, project]))
 
-	const checks = await Promise.allSettled(
-		projectIds.map(async (id) => {
-			const project = projectsById.get(id) ?? null
-			if (!project) {
-				return { id, locked: false, isProcessing: false }
-			}
-
-			const lockResponse = await moderationQueue.checkLock(id)
-
-			return {
-				id,
-				locked: lockResponse.locked,
-				expired: lockResponse.expired,
-				isOwnLock: lockResponse.is_own_lock,
-				slug: project.slug,
-				projectType: project.project_types[0],
-				status: project.status,
-				isProcessing: project.status === 'processing',
-			}
-		}),
-	)
-
-	checks.forEach((result, index) => {
-		if (result.status === 'fulfilled') {
-			results.set(result.value.id, result.value)
-		} else {
-			results.set(projectIds[index], { locked: false, isProcessing: false })
+	for (const id of projectIds) {
+		const project = projectsById.get(id)
+		if (!project) {
+			results.set(id, { locked: false, isProcessing: false })
+			continue
 		}
-	})
+
+		const lockResponse = locks[project.id]
+
+		results.set(id, {
+			locked: lockResponse?.locked ?? false,
+			expired: lockResponse?.expired,
+			isOwnLock: lockResponse?.is_own_lock,
+			isProcessing: project.status === 'processing',
+		})
+	}
 
 	return results
 }
@@ -72,20 +59,25 @@ export async function findNextEligibleQueueProject(
 	client: AbstractModrinthClient,
 	moderationQueue: ModerationQueueService,
 	candidateIds: string[],
+	strict = false,
+	skipProcessed = moderationQueue.currentQueue.skipProcessedIds ??
+		!useModerationSettings().value.get(moderationSettings.General.IncludeNonProcessingProjects),
 ): Promise<EligibleQueueProject | null> {
 	const excluded: string[] = []
 	let checkedCount = 0
+	if (candidateIds.length === 0) return null
+	const locks = await moderationQueue.checkLocks(strict)
 
 	while (checkedCount < candidateIds.length) {
 		const batch = candidateIds.slice(checkedCount, checkedCount + BATCH_SIZE)
 		checkedCount += batch.length
 
-		const results = await batchCheckQueueCandidates(client, moderationQueue, batch)
+		const results = await batchCheckQueueCandidates(client, locks, batch)
 
 		for (const id of batch) {
 			const result = results.get(id)
-			if (isEligibleQueueCandidate(result)) {
-				return { project: id, result: result!, excluded: [...excluded] }
+			if (isEligibleQueueCandidate(result, !skipProcessed)) {
+				return { project: id, excluded: [...excluded] }
 			}
 			excluded.push(id)
 		}

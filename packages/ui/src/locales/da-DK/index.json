@@ -2,39 +2,6 @@
   "action.no-permission": {
     "defaultMessage": "Du har ikke tilladelse."
   },
-  "affiliate.create.button": {
-    "defaultMessage": "Opret affiliate link"
-  },
-  "affiliate.create.header": {
-    "defaultMessage": "Opretter et nyt affiliate kode"
-  },
-  "affiliate.create.title.description": {
-    "defaultMessage": "Giv dit affiliate link et navn så du ved hvor folk kommer fra!"
-  },
-  "affiliate.create.title.label": {
-    "defaultMessage": "Title af affiliate link"
-  },
-  "affiliate.create.title.placeholder": {
-    "defaultMessage": "f.eks. YouTube"
-  },
-  "affiliate.create.user.description": {
-    "defaultMessage": "Brugernavnet af brugeren for at lave en affiliate kode til"
-  },
-  "affiliate.create.user.placeholder": {
-    "defaultMessage": "Indtast brugernavn..."
-  },
-  "affiliate.createdBy": {
-    "defaultMessage": "Lavet af {user}"
-  },
-  "affiliate.creating.button": {
-    "defaultMessage": "Opretter affiliate link..."
-  },
-  "affiliate.revoke": {
-    "defaultMessage": "Fjern affiliate link"
-  },
-  "affiliate.viewAnalytics": {
-    "defaultMessage": "Se analyser"
-  },
   "app.server-settings.failed-to-load-server": {
     "defaultMessage": "Kunne ikke indlæse server indstillinger"
   },
@@ -53,26 +20,11 @@
   "billing.resubscribe-modal.cancel": {
     "defaultMessage": "Annuller"
   },
-  "billing.resubscribe-modal.cpus": {
-    "defaultMessage": "{sharedCpus} Delte CPU'er"
-  },
   "billing.resubscribe-modal.error.title": {
     "defaultMessage": "Fejl"
   },
-  "billing.resubscribe-modal.next-charge": {
-    "defaultMessage": "Din næste opkrævning vil være den <charge-date>{date}</charge-date>."
-  },
-  "billing.resubscribe-modal.plan-label": {
-    "defaultMessage": "Plan"
-  },
-  "billing.resubscribe-modal.ram": {
-    "defaultMessage": "{ramGb} GB RAM"
-  },
   "billing.resubscribe-modal.resubscribe": {
     "defaultMessage": "Genabonner"
-  },
-  "billing.resubscribe-modal.storage": {
-    "defaultMessage": "{storageGb} GB Lagerplads"
   },
   "browse.filter-results": {
     "defaultMessage": "Filtrer resultater..."
@@ -100,9 +52,6 @@
   },
   "button.add-server-to-instance": {
     "defaultMessage": "Tilføj server til instans"
-  },
-  "button.affiliate-links": {
-    "defaultMessage": "Affiliate links"
   },
   "button.analytics": {
     "defaultMessage": "Analytics"
@@ -199,9 +148,6 @@
   },
   "button.refresh": {
     "defaultMessage": "Genindlæs"
-  },
-  "button.reinstall-modpack": {
-    "defaultMessage": "Geninstaller modpack"
   },
   "button.remove": {
     "defaultMessage": "Fjern"
@@ -524,9 +470,6 @@
   "external-files.permissions-card.editor.proof-image-remove": {
     "defaultMessage": "Fjern billede"
   },
-  "external-files.permissions-card.editor.select-license-label": {
-    "defaultMessage": "Vælg en licens..."
-  },
   "external-files.permissions-card.reason.my-project": {
     "defaultMessage": "Mit projekt"
   },
@@ -562,6 +505,9 @@
   },
   "files.editor.find-previous-match": {
     "defaultMessage": "Tidligere match"
+  },
+  "files.layout.unsaved-changes": {
+    "defaultMessage": "Du har ændringer, der ikke er gemt."
   },
   "files.navbar.new-file": {
     "defaultMessage": "Ny fil"
@@ -604,9 +550,6 @@
   },
   "files.zip-url-modal.install-button": {
     "defaultMessage": "Installer"
-  },
-  "files.zip-url-modal.step-select-title": {
-    "defaultMessage": "Vælg en version"
   },
   "form.label.address-line": {
     "defaultMessage": "Adresse"
@@ -1111,9 +1054,6 @@
   },
   "markdown-editor.link-modal.header": {
     "defaultMessage": "Indsæt link"
-  },
-  "markdown-editor.max-length.label": {
-    "defaultMessage": "Maks længde:"
   },
   "markdown-editor.max-length.unlimited": {
     "defaultMessage": "Uendelig"
@@ -1928,18 +1868,6 @@
   "servers.backups.item.auto": {
     "defaultMessage": "Automatisk"
   },
-  "servers.backups.item.backup-schedule": {
-    "defaultMessage": "Sikkerhedskopiering plan"
-  },
-  "servers.backups.item.manual-backup": {
-    "defaultMessage": "Manuel sikkerhedskopiering"
-  },
-  "servers.backups.item.rename": {
-    "defaultMessage": "Ændre navn"
-  },
-  "servers.backups.item.restore": {
-    "defaultMessage": "Genopret"
-  },
   "servers.grant-access-modal.header": {
     "defaultMessage": "Tilføj bruger"
   },
@@ -2045,20 +1973,11 @@
   "servers.purchase.step.review.title": {
     "defaultMessage": "Gennemse"
   },
-  "servers.region.central-europe": {
-    "defaultMessage": "Centraleuropa"
-  },
   "servers.region.custom.prompt": {
     "defaultMessage": "Hvor meget RAM vil du have din server har?"
   },
   "servers.region.prompt": {
     "defaultMessage": "Hvor vil du gerne have din server er lokaliseret?"
-  },
-  "servers.region.southeast-asia": {
-    "defaultMessage": "Sydøstasien"
-  },
-  "servers.region.western-europe": {
-    "defaultMessage": "Vesteuropa"
   },
   "settings.account.title": {
     "defaultMessage": "Konto og sikkerhed"
@@ -2212,6 +2131,12 @@
   },
   "tag.loader.vanilla": {
     "defaultMessage": "Vanilla Shader"
+  },
+  "ui.component.unsaved-changes-popup.body": {
+    "defaultMessage": "Du har ændringer, der ikke er gemt."
+  },
+  "ui.confirm-leave-modal.header": {
+    "defaultMessage": "Du har ændringer, der ikke er gemt"
   }
 }
 

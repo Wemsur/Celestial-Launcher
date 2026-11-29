@@ -4,7 +4,7 @@ use crate::models::ids::{OrganizationId, TeamId};
 use serde::{Deserialize, Serialize};
 
 /// An organization of users who control a project
-#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Organization {
     /// The id of the organization
     pub id: OrganizationId,
@@ -19,6 +19,8 @@ pub struct Organization {
 
     /// The icon url of the organization
     pub icon_url: Option<String>,
+    /// The raw icon url of the organization
+    pub raw_icon_url: Option<String>,
     /// The color of the organization (picked from the icon)
     pub color: Option<u32>,
 
@@ -41,6 +43,7 @@ impl Organization {
             description: data.description,
             members: team_members,
             icon_url: data.icon_url,
+            raw_icon_url: data.raw_icon_url,
             color: data.color,
             moderation_notes: None,
         }

@@ -7,7 +7,7 @@ use std::process::Command;
 use std::{collections::HashSet, path::Path};
 use tokio::task::JoinError;
 
-use crate::{State, get_resource_file};
+use crate::get_resource_file;
 #[cfg(target_os = "windows")]
 use winreg::{
     RegKey,
@@ -18,12 +18,14 @@ use winreg::{
 // Returns a Vec of unique JavaVersions from the PATH, Windows Registry Keys and common Java locations
 #[cfg(target_os = "windows")]
 #[tracing::instrument]
-pub async fn get_all_jre() -> Result<Vec<JavaVersion>, JREError> {
+pub async fn get_all_jre(
+    java_versions_dir: &Path,
+) -> Result<Vec<JavaVersion>, JREError> {
     let mut jre_paths = HashSet::new();
 
     // Add JRES directly on PATH
     jre_paths.extend(get_all_jre_path().await);
-    jre_paths.extend(get_all_autoinstalled_jre_path().await?);
+    jre_paths.extend(get_all_autoinstalled_jre_path(java_versions_dir));
     if let Ok(java_home) = env::var("JAVA_HOME") {
         jre_paths.insert(PathBuf::from(java_home));
     }
@@ -105,13 +107,15 @@ pub fn get_paths_from_jre_winregkey(jre_key: RegKey) -> HashSet<PathBuf> {
 // Returns a Vec of unique JavaVersions from the PATH, and common Java locations
 #[cfg(target_os = "macos")]
 #[tracing::instrument]
-pub async fn get_all_jre() -> Result<Vec<JavaVersion>, JREError> {
+pub async fn get_all_jre(
+    java_versions_dir: &Path,
+) -> Result<Vec<JavaVersion>, JREError> {
     // Use HashSet to avoid duplicates
     let mut jre_paths = HashSet::new();
 
     // Add JREs directly on PATH
     jre_paths.extend(get_all_jre_path().await);
-    jre_paths.extend(get_all_autoinstalled_jre_path().await?);
+    jre_paths.extend(get_all_autoinstalled_jre_path(java_versions_dir));
 
     // Hard paths for locations for commonly installed .exes
     let java_paths = [
@@ -143,13 +147,15 @@ pub async fn get_all_jre() -> Result<Vec<JavaVersion>, JREError> {
 // Returns a Vec of unique JavaVersions from the PATH, and common Java locations
 #[cfg(target_os = "linux")]
 #[tracing::instrument]
-pub async fn get_all_jre() -> Result<Vec<JavaVersion>, JREError> {
+pub async fn get_all_jre(
+    java_versions_dir: &Path,
+) -> Result<Vec<JavaVersion>, JREError> {
     // Use HashSet to avoid duplicates
     let mut jre_paths = HashSet::new();
 
     // Add JREs directly on PATH
     jre_paths.extend(get_all_jre_path().await);
-    jre_paths.extend(get_all_autoinstalled_jre_path().await?);
+    jre_paths.extend(get_all_autoinstalled_jre_path(java_versions_dir));
 
     // Hard paths for locations for commonly installed locations
     let java_paths = [
@@ -183,37 +189,29 @@ pub async fn get_all_jre() -> Result<Vec<JavaVersion>, JREError> {
 
 // Gets all JREs from the PATH env variable
 #[tracing::instrument]
-async fn get_all_autoinstalled_jre_path() -> Result<HashSet<PathBuf>, JREError>
-{
-    Box::pin(async move {
-        let state = State::get().await.map_err(|_| JREError::StateError)?;
+fn get_all_autoinstalled_jre_path(base_path: &Path) -> HashSet<PathBuf> {
+    let mut jre_paths = HashSet::new();
 
-        let mut jre_paths = HashSet::new();
-        let base_path = state.directories.java_versions_dir();
+    if base_path.is_dir()
+        && let Ok(dir) = std::fs::read_dir(base_path)
+    {
+        for entry in dir.flatten() {
+            let file_path = entry.path().join("bin");
 
-        if base_path.is_dir()
-            && let Ok(dir) = std::fs::read_dir(base_path)
-        {
-            for entry in dir.flatten() {
-                let file_path = entry.path().join("bin");
-
-                if let Ok(contents) = std::fs::read_to_string(file_path.clone())
+            if let Ok(contents) = std::fs::read_to_string(file_path.clone()) {
+                let entry = entry.path().join(contents);
+                jre_paths.insert(entry);
+            } else {
+                #[cfg(not(target_os = "macos"))]
                 {
-                    let entry = entry.path().join(contents);
-                    jre_paths.insert(entry);
-                } else {
-                    #[cfg(not(target_os = "macos"))]
-                    {
-                        let file_path = file_path.join(JAVA_BIN);
-                        jre_paths.insert(file_path);
-                    }
+                    let file_path = file_path.join(JAVA_BIN);
+                    jre_paths.insert(file_path);
                 }
             }
         }
+    }
 
-        Ok(jre_paths)
-    })
-    .await
+    jre_paths
 }
 
 // Gets all JREs from the PATH env variable
@@ -230,6 +228,8 @@ pub const JAVA_BIN: &str = if cfg!(target_os = "windows") {
 } else {
     "java"
 };
+
+const MAX_JAVA_CHECK_STDERR_CHARS: usize = 500;
 
 // For each example filepath in 'paths', perform check_java_at_filepath, checking each one concurrently
 // and returning a JavaVersion for every valid path that points to a java bin
@@ -315,7 +315,20 @@ pub async fn check_java_at_filepath(path: &Path) -> crate::Result<JavaVersion> {
         return Err(JREError::InvalidJREVersion(version.to_owned()).into());
     }
 
-    Err(JREError::FailedJavaCheck(java).into())
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stderr = stderr.trim();
+    let stderr = match stderr.char_indices().nth(MAX_JAVA_CHECK_STDERR_CHARS) {
+        Some((end, _)) => format!("{}…", &stderr[..end]),
+        None if stderr.is_empty() => "<no stderr output>".to_string(),
+        None => stderr.to_string(),
+    };
+
+    Err(JREError::FailedJavaCheck {
+        path: java,
+        status: output.status,
+        stderr,
+    }
+    .into())
 }
 
 pub fn extract_java_version(version: &str) -> Result<u32, JREError> {
@@ -342,8 +355,12 @@ pub enum JREError {
     #[error("No executable found at {0}")]
     NoExecutable(PathBuf),
 
-    #[error("Could not check Java version at path {0}")]
-    FailedJavaCheck(PathBuf),
+    #[error("Could not check Java version at path {path} ({status}): {stderr}")]
+    FailedJavaCheck {
+        path: PathBuf,
+        status: std::process::ExitStatus,
+        stderr: String,
+    },
 
     #[error("Invalid JRE version string: {0}")]
     InvalidJREVersion(String),
@@ -356,7 +373,4 @@ pub enum JREError {
 
     #[error("No stored tag for Minecraft version {0}")]
     NoMinecraftVersionFound(String),
-
-    #[error("Error getting launcher state")]
-    StateError,
 }

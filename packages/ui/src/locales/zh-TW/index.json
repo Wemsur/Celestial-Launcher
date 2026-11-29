@@ -2,44 +2,29 @@
   "action.no-permission": {
     "defaultMessage": "你沒有權限。"
   },
-  "affiliate.create.button": {
-    "defaultMessage": "建立聯盟連結"
-  },
-  "affiliate.create.header": {
-    "defaultMessage": "建立新的聯盟代碼"
-  },
-  "affiliate.create.title.description": {
-    "defaultMessage": "為你的聯盟連結命名，以便你知道流量的來源了！"
-  },
-  "affiliate.create.title.label": {
-    "defaultMessage": "聯盟連結的標題"
-  },
-  "affiliate.create.title.placeholder": {
-    "defaultMessage": "例如：YouTube"
-  },
-  "affiliate.create.user.description": {
-    "defaultMessage": "欲建立聯盟代碼的使用者名稱"
-  },
-  "affiliate.create.user.placeholder": {
-    "defaultMessage": "輸入使用者名稱..."
-  },
-  "affiliate.createdBy": {
-    "defaultMessage": "由 {user} 建立"
-  },
-  "affiliate.creating.button": {
-    "defaultMessage": "正在建立聯盟連結..."
-  },
-  "affiliate.revoke": {
-    "defaultMessage": "撤銷聯盟連結"
-  },
-  "affiliate.viewAnalytics": {
-    "defaultMessage": "檢視數據分析"
-  },
   "app.appearance-settings.native-decorations.description": {
     "defaultMessage": "使用作業系統的標題列和視窗控制項。需要重新啟動應用程式。"
   },
   "app.appearance-settings.native-decorations.title": {
     "defaultMessage": "系統視窗外框"
+  },
+  "app.instance.admonitions.shared-instance.changes-header": {
+    "defaultMessage": "變更尚未共用"
+  },
+  "app.instance.admonitions.shared-instance.publish-button": {
+    "defaultMessage": "推送更新"
+  },
+  "app.instance.admonitions.shared-instance.publishing-button": {
+    "defaultMessage": "正在推送..."
+  },
+  "app.instance.admonitions.shared-instance.reviewing-button": {
+    "defaultMessage": "正在檢視..."
+  },
+  "app.instance.share.members.empty": {
+    "defaultMessage": "還沒有使用者加入"
+  },
+  "app.instance.share.members.no-filter-results": {
+    "defaultMessage": "沒有找到使用者。"
   },
   "app.server-settings.failed-to-load-server": {
     "defaultMessage": "無法載入伺服器設定"
@@ -59,14 +44,26 @@
   "badge.release": {
     "defaultMessage": "正式版"
   },
+  "billing.resubscribe-modal.add-payment-method": {
+    "defaultMessage": "新增付款方式"
+  },
   "billing.resubscribe-modal.cancel": {
     "defaultMessage": "取消"
   },
-  "billing.resubscribe-modal.cpus": {
-    "defaultMessage": "{sharedCpus} 個共用 CPU"
+  "billing.resubscribe-modal.change-payment-method": {
+    "defaultMessage": "變更"
+  },
+  "billing.resubscribe-modal.charged-now": {
+    "defaultMessage": "今天將向您收取 {total}，之後每{period}收取一次，直到您取消訂閱為止。您可隨時在設定頁面取消訂閱。"
+  },
+  "billing.resubscribe-modal.charged-on-date": {
+    "defaultMessage": "將於<charge-date>{date}</charge-date>向您收取 {total}，之後每{period}收取一次，直到您取消訂閱為止。您可隨時在設定頁面取消訂閱。"
   },
   "billing.resubscribe-modal.description": {
     "defaultMessage": "你即將重新訂閱 <server-name>{serverName}</server-name>。你的訂閱將會重新啟用，且伺服器將持續執行不中斷。"
+  },
+  "billing.resubscribe-modal.error.payment-method": {
+    "defaultMessage": "無法變更付款方式。"
   },
   "billing.resubscribe-modal.error.text": {
     "defaultMessage": "由於無法載入訂閱詳細資訊，因此無法重新訂閱。"
@@ -77,26 +74,38 @@
   "billing.resubscribe-modal.failed-load": {
     "defaultMessage": "無法載入訂閱詳細資訊。"
   },
-  "billing.resubscribe-modal.interval": {
-    "defaultMessage": "{intervalOption, select, fiveDays {/ 5 天} monthly {/ 月} quarterly {/ 季} yearly {/ 年} other {{interval}}}"
+  "billing.resubscribe-modal.no-payment-method": {
+    "defaultMessage": "沒有選擇付款方式"
   },
-  "billing.resubscribe-modal.next-charge": {
-    "defaultMessage": "下一次扣款日期為 <charge-date>{date}</charge-date>。"
+  "billing.resubscribe-modal.plan-item": {
+    "defaultMessage": "Modrinth Hosting（{plan}）"
   },
-  "billing.resubscribe-modal.plan-label": {
-    "defaultMessage": "方案"
+  "billing.resubscribe-modal.plan.custom": {
+    "defaultMessage": "自訂"
   },
-  "billing.resubscribe-modal.ram": {
-    "defaultMessage": "{ramGb} GB 記憶體"
+  "billing.resubscribe-modal.plan.large": {
+    "defaultMessage": "大型"
+  },
+  "billing.resubscribe-modal.plan.medium": {
+    "defaultMessage": "中型"
+  },
+  "billing.resubscribe-modal.plan.small": {
+    "defaultMessage": "小型"
+  },
+  "billing.resubscribe-modal.preview-error": {
+    "defaultMessage": "我們無法計算重新訂閱的費用。請確認您的付款方式已設定帳單地址，然後再試一次。"
+  },
+  "billing.resubscribe-modal.recurring-notice": {
+    "defaultMessage": "點擊「重新訂閱」即表示您將恢復定期訂閱。"
   },
   "billing.resubscribe-modal.resubscribe": {
     "defaultMessage": "重新訂閱"
   },
-  "billing.resubscribe-modal.storage": {
-    "defaultMessage": "{storageGb} GB 儲存空間"
+  "billing.resubscribe-modal.tax-item": {
+    "defaultMessage": "稅"
   },
   "billing.resubscribe-modal.title": {
-    "defaultMessage": "重新訂閱伺服器"
+    "defaultMessage": "重新訂閱 Modrinth Hosting"
   },
   "browse.advanced-filters.apply-saved-preferences": {
     "defaultMessage": "套用已儲存的偏好設定"
@@ -152,9 +161,6 @@
   "button.add-server-to-instance": {
     "defaultMessage": "將伺服器新增至實例"
   },
-  "button.affiliate-links": {
-    "defaultMessage": "聯盟連結"
-  },
   "button.analytics": {
     "defaultMessage": "數據分析"
   },
@@ -172,6 +178,9 @@
   },
   "button.close": {
     "defaultMessage": "關閉"
+  },
+  "button.confirm": {
+    "defaultMessage": "確定"
   },
   "button.continue": {
     "defaultMessage": "繼續"
@@ -205,6 +214,9 @@
   },
   "button.download": {
     "defaultMessage": "下載"
+  },
+  "button.download-files": {
+    "defaultMessage": "下載檔案"
   },
   "button.downloading": {
     "defaultMessage": "下載中"
@@ -365,20 +377,50 @@
   "collections.label.private": {
     "defaultMessage": "私人"
   },
+  "color-picker.hex-value": {
+    "defaultMessage": "{label} HEX 值"
+  },
+  "color-picker.hue": {
+    "defaultMessage": "{label} 色相"
+  },
+  "color-picker.saturation-and-brightness": {
+    "defaultMessage": "{label} 飽和度和亮度"
+  },
+  "console.actions.collapse": {
+    "defaultMessage": "收合"
+  },
+  "console.actions.expand": {
+    "defaultMessage": "展開"
+  },
+  "console.actions.share": {
+    "defaultMessage": "分享"
+  },
   "content-type.content.lowercase": {
     "defaultMessage": "內容"
   },
   "content-type.item.lowercase": {
     "defaultMessage": "{count, plural, other {項目}}"
   },
+  "content.card.external-file": {
+    "defaultMessage": "外部檔案"
+  },
   "content.card.frozen": {
     "defaultMessage": "這個專案將維持在目前版本，直到解除鎖定為止。"
+  },
+  "content.card.override-file": {
+    "defaultMessage": "覆寫檔案"
   },
   "content.card.select-project": {
     "defaultMessage": "選取「{project}」"
   },
-  "content.card.uploaded": {
-    "defaultMessage": "上傳內容"
+  "content.card.sync-update-pending": {
+    "defaultMessage": "部分同步複本正在等待變更。某個實例可能正在執行、版本遭凍結或不相容，或者已包含其獨立複本。"
+  },
+  "content.card.synced": {
+    "defaultMessage": "已跨實例同步"
+  },
+  "content.card.uploaded-file": {
+    "defaultMessage": "上傳的檔案"
   },
   "content.confirm-bulk-update.admonition-body": {
     "defaultMessage": "確定要將這 {count, plural, other {# 個專案}}更新至最新的相容版本嗎？建議你逐一進行更新。"
@@ -409,6 +451,9 @@
   },
   "content.confirm-disable.header": {
     "defaultMessage": "停用{itemType}"
+  },
+  "content.confirm-environment.performance-admonition-title": {
+    "defaultMessage": "效能警告"
   },
   "content.confirm-modpack-update.admonition-body": {
     "defaultMessage": "{action, select, downgrade {降級} other {更新}}可能會導致相容性問題。你額外新增至模組包的模組或內容將保留，但可能與新版本不相容。"
@@ -479,8 +524,11 @@
   "content.diff-modal.added-count": {
     "defaultMessage": "已新增 {count} 個"
   },
+  "content.diff-modal.config-file-count": {
+    "defaultMessage": "{count, plural, other {# 個組態檔}}"
+  },
   "content.diff-modal.config-files-updated": {
-    "defaultMessage": "已變更設定檔"
+    "defaultMessage": "組態檔"
   },
   "content.diff-modal.diff-type.added": {
     "defaultMessage": "已新增（相依項）"
@@ -514,6 +562,9 @@
   },
   "content.diff-modal.install-anyway": {
     "defaultMessage": "仍要安裝"
+  },
+  "content.diff-modal.instance-folder": {
+    "defaultMessage": "實例資料夾"
   },
   "content.diff-modal.loader-updated": {
     "defaultMessage": "載入器"
@@ -553,6 +604,27 @@
   },
   "content.diff-modal.updated-count": {
     "defaultMessage": "已更新 {count} 個"
+  },
+  "content.enabled-for.label": {
+    "defaultMessage": "啟用對象"
+  },
+  "content.enabled-for.player": {
+    "defaultMessage": "玩家"
+  },
+  "content.enabled-for.player-only-filter": {
+    "defaultMessage": "僅玩家"
+  },
+  "content.enabled-for.please-wait": {
+    "defaultMessage": "請稍候"
+  },
+  "content.enabled-for.server": {
+    "defaultMessage": "伺服器"
+  },
+  "content.enabled-for.server-and-player": {
+    "defaultMessage": "伺服器和玩家"
+  },
+  "content.enabled-for.server-only-filter": {
+    "defaultMessage": "僅伺服器"
   },
   "content.filter.disabled": {
     "defaultMessage": "停用"
@@ -638,9 +710,6 @@
   "content.managed-card.view-content": {
     "defaultMessage": "查看內容"
   },
-  "content.metadata-filter.author": {
-    "defaultMessage": "作者"
-  },
   "content.metadata-filter.environment": {
     "defaultMessage": "環境"
   },
@@ -665,17 +734,8 @@
   "content.metadata-filter.update.available": {
     "defaultMessage": "有可用的更新"
   },
-  "content.metadata-filter.warning.client-depends": {
-    "defaultMessage": "用戶端相依於檔案"
-  },
   "content.metadata-filter.warning.client-only": {
     "defaultMessage": "用戶端內容"
-  },
-  "content.metadata-filter.warning.client-retained": {
-    "defaultMessage": "用戶端檔案已保留"
-  },
-  "content.metadata-filter.warning.none": {
-    "defaultMessage": "沒有警告"
   },
   "content.metadata-filter.warnings": {
     "defaultMessage": "警告"
@@ -704,11 +764,14 @@
   "content.page-layout.failed-to-load": {
     "defaultMessage": "無法載入內容"
   },
+  "content.page-layout.failed-to-load-changelog": {
+    "defaultMessage": "無法載入更新日誌"
+  },
+  "content.page-layout.failed-to-load-updates": {
+    "defaultMessage": "無法載入可用更新"
+  },
   "content.page-layout.filter.add": {
     "defaultMessage": "篩選條件"
-  },
-  "content.page-layout.filter.author-count": {
-    "defaultMessage": "{count, plural, other {# 位作者}}"
   },
   "content.page-layout.loading": {
     "defaultMessage": "正在載入內容..."
@@ -759,10 +822,10 @@
     "defaultMessage": "上傳檔案"
   },
   "content.selection-bar.all-already-disabled": {
-    "defaultMessage": "所有已選擇的內容已經停用"
+    "defaultMessage": "所有已選取的內容均已停用"
   },
   "content.selection-bar.all-already-enabled": {
-    "defaultMessage": "所有已選擇的內容已經啟用"
+    "defaultMessage": "所有已選取的內容均已啟用"
   },
   "content.selection-bar.bulk.deleting": {
     "defaultMessage": "正在刪除 {progress}/{total} {contentType}..."
@@ -823,6 +886,42 @@
   },
   "creation-flow.button.setup-server": {
     "defaultMessage": "設定伺服器"
+  },
+  "creation-flow.curseforge.change-button": {
+    "defaultMessage": "變更"
+  },
+  "creation-flow.curseforge.file-label": {
+    "defaultMessage": "CurseForge 模組包檔案"
+  },
+  "creation-flow.curseforge.invalid-link": {
+    "defaultMessage": "請輸入 CurseForge Minecraft 模組包或模組包版本連結。"
+  },
+  "creation-flow.curseforge.link-label": {
+    "defaultMessage": "CurseForge 模組包連結"
+  },
+  "creation-flow.curseforge.lookup-failed": {
+    "defaultMessage": "我們無法連線到 CurseForge，請再試一次。"
+  },
+  "creation-flow.curseforge.minecraft-version": {
+    "defaultMessage": "Minecraft {version}"
+  },
+  "creation-flow.curseforge.not-found": {
+    "defaultMessage": "我們在 CurseForge 上找不到這個模組包。"
+  },
+  "creation-flow.curseforge.processing-file": {
+    "defaultMessage": "處理中..."
+  },
+  "creation-flow.curseforge.remove-file": {
+    "defaultMessage": "移除 {filename}"
+  },
+  "creation-flow.curseforge.selected-file-label": {
+    "defaultMessage": "模組包檔案"
+  },
+  "creation-flow.curseforge.title": {
+    "defaultMessage": "上傳 CurseForge 模組包"
+  },
+  "creation-flow.curseforge.upload-prompt": {
+    "defaultMessage": "拖曳檔案或點擊瀏覽"
   },
   "creation-flow.modal.custom-setup.build-number.label": {
     "defaultMessage": "組建編號"
@@ -1079,6 +1178,9 @@
   "creation-flow.modal.setup-type.title.world": {
     "defaultMessage": "選擇世界類型"
   },
+  "creation-flow.modal.uploading.mrpack-file-label": {
+    "defaultMessage": ".mrpack 檔案"
+  },
   "creation-flow.title.create-instance": {
     "defaultMessage": "建立實例"
   },
@@ -1221,7 +1323,7 @@
     "defaultMessage": "儲存引用標註"
   },
   "external-files.permissions-card.editor.select-license-label": {
-    "defaultMessage": "選擇授權條款..."
+    "defaultMessage": "搜尋授權條款..."
   },
   "external-files.permissions-card.editor.type-label": {
     "defaultMessage": "授權類型"
@@ -1256,6 +1358,9 @@
   "external-files.permissions-card.file-count": {
     "defaultMessage": "{count, plural, other {# 個檔案}}"
   },
+  "external-files.permissions-card.file-database-id": {
+    "defaultMessage": "資料庫 ID"
+  },
   "external-files.permissions-card.included-files": {
     "defaultMessage": "包含的檔案："
   },
@@ -1264,6 +1369,9 @@
   },
   "external-files.permissions-card.last-updated": {
     "defaultMessage": "最後於{date}由 {user} 更新"
+  },
+  "external-files.permissions-card.license.all-rights": {
+    "defaultMessage": "版權所有／無授權條款"
   },
   "external-files.permissions-card.license.unknown": {
     "defaultMessage": "未知"
@@ -1341,7 +1449,7 @@
     "defaultMessage": "刪除群組"
   },
   "external-files.permissions-card.remove-group-confirmation.description": {
-    "defaultMessage": "這會永久刪除這個引用標註群組及其中的所有檔案，這項動作無法復原。"
+    "defaultMessage": "這將永久刪除這個引用標註群組及其中的所有檔案，這項動作無法復原。"
   },
   "external-files.permissions-card.remove-group-confirmation.title": {
     "defaultMessage": "刪除 {title}？"
@@ -1381,6 +1489,12 @@
   },
   "external-project-license-status.yes": {
     "defaultMessage": "是"
+  },
+  "file-button.file-too-large.description": {
+    "defaultMessage": "檔案 {filename} 過大。檔案大小上限為 {maxSize}。"
+  },
+  "file-button.file-too-large.title": {
+    "defaultMessage": "檔案過大"
   },
   "files.conflict-modal.header": {
     "defaultMessage": "解壓縮摘要"
@@ -1607,9 +1721,6 @@
   "files.navbar.home": {
     "defaultMessage": "首頁"
   },
-  "files.navbar.install-curseforge-pack": {
-    "defaultMessage": "安裝 CurseForge 整合包"
-  },
   "files.navbar.new-file": {
     "defaultMessage": "新增檔案"
   },
@@ -1734,31 +1845,13 @@
     "defaultMessage": "名稱只能包含英數字、連字號、底線或空格。"
   },
   "files.validation.name-invalid-file": {
-    "defaultMessage": "名稱只能包含英數字、破折號、底線、點或空格"
+    "defaultMessage": "名稱只能包含英數字、連字號、底線、句號或空格。"
   },
   "files.validation.name-label": {
     "defaultMessage": "名稱"
   },
   "files.validation.name-required": {
     "defaultMessage": "名稱為必填項目"
-  },
-  "files.zip-url-modal.backup-name": {
-    "defaultMessage": "安裝 CurseForge 整合包"
-  },
-  "files.zip-url-modal.cf-header": {
-    "defaultMessage": "安裝 CurseForge 整合包"
-  },
-  "files.zip-url-modal.cf-not-found-text": {
-    "defaultMessage": "在該網址找不到 CurseForge 整合包"
-  },
-  "files.zip-url-modal.cf-not-found-title": {
-    "defaultMessage": "找不到 CurseForge 整合包"
-  },
-  "files.zip-url-modal.enter-link": {
-    "defaultMessage": "輸入連結"
-  },
-  "files.zip-url-modal.error-cf-url": {
-    "defaultMessage": "網址必須是 CurseForge 整合包版本網址"
   },
   "files.zip-url-modal.error-url-invalid": {
     "defaultMessage": "網址必須有效"
@@ -1771,24 +1864,6 @@
   },
   "files.zip-url-modal.install-failed-title": {
     "defaultMessage": "安裝失敗"
-  },
-  "files.zip-url-modal.step-copy-description": {
-    "defaultMessage": "複製版本頁面網址並貼到下方"
-  },
-  "files.zip-url-modal.step-copy-title": {
-    "defaultMessage": "複製網址"
-  },
-  "files.zip-url-modal.step-find-description": {
-    "defaultMessage": "瀏覽 CurseForge 並找到您想要的整合包"
-  },
-  "files.zip-url-modal.step-find-title": {
-    "defaultMessage": "尋找整合包"
-  },
-  "files.zip-url-modal.step-select-description": {
-    "defaultMessage": "前往「檔案」分頁並選擇要安裝的版本"
-  },
-  "files.zip-url-modal.step-select-title": {
-    "defaultMessage": "選擇版本"
   },
   "files.zip-url-modal.unknown-error": {
     "defaultMessage": "發生未知錯誤"
@@ -1943,12 +2018,6 @@
   "hosting.content.failed-to-bulk-delete": {
     "defaultMessage": "無法刪除內容"
   },
-  "hosting.content.failed-to-bulk-disable": {
-    "defaultMessage": "無法停用內容"
-  },
-  "hosting.content.failed-to-bulk-enable": {
-    "defaultMessage": "無法啟用內容"
-  },
   "hosting.content.failed-to-bulk-update": {
     "defaultMessage": "無法更新內容"
   },
@@ -1965,7 +2034,7 @@
     "defaultMessage": "無法移除內容"
   },
   "hosting.content.failed-to-toggle": {
-    "defaultMessage": "無法切換「{name}」"
+    "defaultMessage": "無法啟用或停用 {name}"
   },
   "hosting.content.failed-to-unlink": {
     "defaultMessage": "無法取消連結模組包"
@@ -2012,9 +2081,6 @@
   "hosting.loader.reset-server": {
     "defaultMessage": "重設伺服器"
   },
-  "hosting.loader.reset-server-description": {
-    "defaultMessage": "將刪除你伺服器上的所有資料，包括你的世界、模組以及設定檔。備份將保留，並可供還原。"
-  },
   "hosting.loader.reset-to-onboarding-button": {
     "defaultMessage": "重設為初始設定"
   },
@@ -2030,8 +2096,41 @@
   "hosting.loader.reset-to-onboarding-success-title": {
     "defaultMessage": "伺服器已重設為初始設定狀態"
   },
-  "hosting.loader.support-options-title": {
-    "defaultMessage": "支援選項"
+  "hosting.save-banner.resolve-errors": {
+    "defaultMessage": "請先解決變更中的錯誤再儲存。"
+  },
+  "hosting.save-banner.saved": {
+    "defaultMessage": "已儲存"
+  },
+  "hosting.settings.properties.motd-profanity": {
+    "defaultMessage": "根據《Minecraft 使用方針》，你的伺服器 MOTD 不能包含粗俗用語。偵測到的文字：「{value}」。"
+  },
+  "hosting.settings.properties.motd-profanity-save-error": {
+    "defaultMessage": "根據《Minecraft 使用方針》，你的伺服器 MOTD 不能包含粗俗用語。偵測到的文字：「{value}」"
+  },
+  "hosting.settings.update-channel": {
+    "defaultMessage": "更新通道"
+  },
+  "hosting.settings.update-channel.alpha": {
+    "defaultMessage": "Alpha 版"
+  },
+  "hosting.settings.update-channel.alpha.description": {
+    "defaultMessage": "相容的正式版、Beta 版和 Alpha 版本都會顯示在可用更新中。"
+  },
+  "hosting.settings.update-channel.beta": {
+    "defaultMessage": "Beta 版"
+  },
+  "hosting.settings.update-channel.beta.description": {
+    "defaultMessage": "相容的正式版和 Beta 版本都會顯示在可用更新中。"
+  },
+  "hosting.settings.update-channel.release": {
+    "defaultMessage": "正式版"
+  },
+  "hosting.settings.update-channel.release.description": {
+    "defaultMessage": "僅有正式版會顯示在可用更新中。"
+  },
+  "hosting.settings.update-channel.select": {
+    "defaultMessage": "選擇更新通道"
   },
   "hosting.specs.burst": {
     "defaultMessage": "最高可爆發至 {cpus} 個 CPU"
@@ -2100,7 +2199,7 @@
     "defaultMessage": "重做"
   },
   "image-viewer.editor.save-as-new": {
-    "defaultMessage": "儲存副本"
+    "defaultMessage": "儲存複本"
   },
   "image-viewer.editor.save-image": {
     "defaultMessage": "儲存圖片"
@@ -2246,12 +2345,6 @@
   "installation-settings.platform-lock-tooltip": {
     "defaultMessage": "你需要重設伺服器才能切換載入器。"
   },
-  "installation-settings.reinstall-modpack.description": {
-    "defaultMessage": "重新安裝模組包會將{type}內容重設為原始狀態，你新增的所有模組或內容都將被移除。"
-  },
-  "installation-settings.reinstall-modpack.title": {
-    "defaultMessage": "重新安裝模組包"
-  },
   "installation-settings.reinstalling-modpack": {
     "defaultMessage": "正在重新安裝模組包"
   },
@@ -2327,6 +2420,261 @@
   "instance.confirm-repair.server-label": {
     "defaultMessage": "伺服器"
   },
+  "instance.icon-editor.background": {
+    "defaultMessage": "背景"
+  },
+  "instance.icon-editor.background.blue": {
+    "defaultMessage": "藍色"
+  },
+  "instance.icon-editor.background.dark-gray": {
+    "defaultMessage": "深灰色"
+  },
+  "instance.icon-editor.background.dark-green": {
+    "defaultMessage": "深綠色"
+  },
+  "instance.icon-editor.background.gray": {
+    "defaultMessage": "灰色"
+  },
+  "instance.icon-editor.background.green": {
+    "defaultMessage": "綠色"
+  },
+  "instance.icon-editor.background.indigo": {
+    "defaultMessage": "靛藍色"
+  },
+  "instance.icon-editor.background.lavender": {
+    "defaultMessage": "淡紫色"
+  },
+  "instance.icon-editor.background.light-gray": {
+    "defaultMessage": "淺灰色"
+  },
+  "instance.icon-editor.background.lime": {
+    "defaultMessage": "淺綠色"
+  },
+  "instance.icon-editor.background.orange": {
+    "defaultMessage": "橙色"
+  },
+  "instance.icon-editor.background.pink": {
+    "defaultMessage": "粉紅色"
+  },
+  "instance.icon-editor.background.purple": {
+    "defaultMessage": "紫色"
+  },
+  "instance.icon-editor.background.red": {
+    "defaultMessage": "紅色"
+  },
+  "instance.icon-editor.background.rose": {
+    "defaultMessage": "玫瑰色"
+  },
+  "instance.icon-editor.background.yellow": {
+    "defaultMessage": "黃色"
+  },
+  "instance.icon-editor.description": {
+    "defaultMessage": "自由搭配各種元素，打造專屬圖示。"
+  },
+  "instance.icon-editor.recents": {
+    "defaultMessage": "最近"
+  },
+  "instance.icon-editor.save": {
+    "defaultMessage": "儲存圖示"
+  },
+  "instance.icon-editor.surprise-me": {
+    "defaultMessage": "隨機產生"
+  },
+  "instance.icon-editor.symbol": {
+    "defaultMessage": "圖案"
+  },
+  "instance.icon-editor.symbol.backpack": {
+    "defaultMessage": "背包"
+  },
+  "instance.icon-editor.symbol.beacon": {
+    "defaultMessage": "烽火台"
+  },
+  "instance.icon-editor.symbol.blue-shark": {
+    "defaultMessage": "藍鯊"
+  },
+  "instance.icon-editor.symbol.bookshelf": {
+    "defaultMessage": "書櫃"
+  },
+  "instance.icon-editor.symbol.brown-bear": {
+    "defaultMessage": "棕熊"
+  },
+  "instance.icon-editor.symbol.cake": {
+    "defaultMessage": "蛋糕"
+  },
+  "instance.icon-editor.symbol.campfire": {
+    "defaultMessage": "營火"
+  },
+  "instance.icon-editor.symbol.chest": {
+    "defaultMessage": "儲物箱"
+  },
+  "instance.icon-editor.symbol.cogwheel": {
+    "defaultMessage": "齒輪"
+  },
+  "instance.icon-editor.symbol.command-block": {
+    "defaultMessage": "指令方塊"
+  },
+  "instance.icon-editor.symbol.cooking-pot": {
+    "defaultMessage": "烹飪鍋"
+  },
+  "instance.icon-editor.symbol.couch": {
+    "defaultMessage": "沙發"
+  },
+  "instance.icon-editor.symbol.crafting-table": {
+    "defaultMessage": "工作台"
+  },
+  "instance.icon-editor.symbol.create-wrench": {
+    "defaultMessage": "扳手"
+  },
+  "instance.icon-editor.symbol.creeper": {
+    "defaultMessage": "苦力怕"
+  },
+  "instance.icon-editor.symbol.enchanting-table": {
+    "defaultMessage": "附魔台"
+  },
+  "instance.icon-editor.symbol.ender-chest": {
+    "defaultMessage": "終界箱"
+  },
+  "instance.icon-editor.symbol.ender-dragon": {
+    "defaultMessage": "終界龍"
+  },
+  "instance.icon-editor.symbol.engine": {
+    "defaultMessage": "引擎"
+  },
+  "instance.icon-editor.symbol.fabric": {
+    "defaultMessage": "Fabric"
+  },
+  "instance.icon-editor.symbol.forge": {
+    "defaultMessage": "Forge"
+  },
+  "instance.icon-editor.symbol.furnace": {
+    "defaultMessage": "熔爐"
+  },
+  "instance.icon-editor.symbol.gizmo": {
+    "defaultMessage": "Gizmo"
+  },
+  "instance.icon-editor.symbol.globe": {
+    "defaultMessage": "地球儀"
+  },
+  "instance.icon-editor.symbol.grass-block": {
+    "defaultMessage": "草地"
+  },
+  "instance.icon-editor.symbol.lantern": {
+    "defaultMessage": "燈籠"
+  },
+  "instance.icon-editor.symbol.moobloom": {
+    "defaultMessage": "哞花"
+  },
+  "instance.icon-editor.symbol.mr-pack": {
+    "defaultMessage": "Mr Pack"
+  },
+  "instance.icon-editor.symbol.neoforge": {
+    "defaultMessage": "NeoForge"
+  },
+  "instance.icon-editor.symbol.orb": {
+    "defaultMessage": "起源之球"
+  },
+  "instance.icon-editor.symbol.oxygen-distributor": {
+    "defaultMessage": "氧氣分配器"
+  },
+  "instance.icon-editor.symbol.pancakes": {
+    "defaultMessage": "鬆餅"
+  },
+  "instance.icon-editor.symbol.pickaxe": {
+    "defaultMessage": "鎬"
+  },
+  "instance.icon-editor.symbol.poke-ball": {
+    "defaultMessage": "精靈球"
+  },
+  "instance.icon-editor.symbol.quilt": {
+    "defaultMessage": "Quilt"
+  },
+  "instance.icon-editor.symbol.redstone-block": {
+    "defaultMessage": "紅石方塊"
+  },
+  "instance.icon-editor.symbol.sculk-sensor": {
+    "defaultMessage": "伏聆振測器"
+  },
+  "instance.icon-editor.symbol.skeleton": {
+    "defaultMessage": "骷髏"
+  },
+  "instance.icon-editor.symbol.skillet": {
+    "defaultMessage": "平底鍋"
+  },
+  "instance.icon-editor.symbol.slime-block": {
+    "defaultMessage": "史萊姆方塊"
+  },
+  "instance.icon-editor.symbol.space-helmet": {
+    "defaultMessage": "太空頭盔"
+  },
+  "instance.icon-editor.symbol.sticky-piston": {
+    "defaultMessage": "黏性活塞"
+  },
+  "instance.icon-editor.symbol.sword": {
+    "defaultMessage": "劍"
+  },
+  "instance.icon-editor.symbol.terminal": {
+    "defaultMessage": "終端機"
+  },
+  "instance.icon-editor.symbol.tiny-potato": {
+    "defaultMessage": "小小馬鈴薯"
+  },
+  "instance.icon-editor.symbol.tire": {
+    "defaultMessage": "車輪"
+  },
+  "instance.icon-editor.symbol.tnt": {
+    "defaultMessage": "TNT"
+  },
+  "instance.icon-editor.symbol.wrenth-rinth": {
+    "defaultMessage": "Modrinth 扳手"
+  },
+  "instance.icon-editor.symbol.zombie": {
+    "defaultMessage": "殭屍"
+  },
+  "instance.icon-editor.title": {
+    "defaultMessage": "圖示編輯器"
+  },
+  "instance.shared-instance.publish-review.added-label": {
+    "defaultMessage": "已新增"
+  },
+  "instance.shared-instance.publish-review.changes-description": {
+    "defaultMessage": "檢視自上次更新以來我們偵測到的變更。這些變更會在你推送時自動包含在內。"
+  },
+  "instance.shared-instance.publish-review.changes-tab": {
+    "defaultMessage": "變更"
+  },
+  "instance.shared-instance.publish-review.file-type-not-allowed": {
+    "defaultMessage": "不允許推送這個檔案類型。"
+  },
+  "instance.shared-instance.publish-review.files-tab": {
+    "defaultMessage": "檔案"
+  },
+  "instance.shared-instance.publish-review.header": {
+    "defaultMessage": "推送更新"
+  },
+  "instance.shared-instance.publish-review.loading-files": {
+    "defaultMessage": "正在載入檔案…"
+  },
+  "instance.shared-instance.publish-review.more-options": {
+    "defaultMessage": "更多推送選項"
+  },
+  "instance.shared-instance.publish-review.publish-button": {
+    "defaultMessage": "推送更新"
+  },
+  "instance.shared-instance.publish-review.push-and-restart-button": {
+    "defaultMessage": "推送並重新啟動"
+  },
+  "instance.shared-instance.publish-review.removed-label": {
+    "defaultMessage": "已移除"
+  },
+  "instance.shared-instance.publish-review.storage-over-limit": {
+    "defaultMessage": "檔案大小超出限制 {size}。請取消選取部分檔案以推送更新。"
+  },
+  "instance.shared-instance.publish-review.storage-title": {
+    "defaultMessage": "儲存空間限制"
+  },
+  "instance.shared-instance.publish-review.storage-usage": {
+    "defaultMessage": "{used}/{limit}"
+  },
   "instance.worlds.game_mode.adventure": {
     "defaultMessage": "冒險模式"
   },
@@ -2346,7 +2694,7 @@
     "defaultMessage": "{count} 個相容{count, plural, other {實例}}"
   },
   "instances.content-install.existing-tab": {
-    "defaultMessage": "已有實例"
+    "defaultMessage": "現有實例"
   },
   "instances.content-install.game-version-placeholder": {
     "defaultMessage": "選擇遊戲版本"
@@ -2379,7 +2727,7 @@
     "defaultMessage": "輸入實例名稱"
   },
   "instances.content-install.new-tab": {
-    "defaultMessage": "新的實例"
+    "defaultMessage": "新實例"
   },
   "instances.content-install.no-instances": {
     "defaultMessage": "找不到相容的實例"
@@ -2390,6 +2738,9 @@
   "instances.content-install.show-unavailable": {
     "defaultMessage": "顯示不可用內容"
   },
+  "instances.managed-content-modal.disabled": {
+    "defaultMessage": "已停用"
+  },
   "instances.managed-content-modal.download-file": {
     "defaultMessage": "下載檔案"
   },
@@ -2399,11 +2750,8 @@
   "instances.managed-content-modal.empty-title": {
     "defaultMessage": "找不到內容"
   },
-  "instances.managed-content-modal.external-content": {
-    "defaultMessage": "外部"
-  },
-  "instances.managed-content-modal.external-content-description": {
-    "defaultMessage": "這個檔案未在 Modrinth 上發布。"
+  "instances.managed-content-modal.enabled": {
+    "defaultMessage": "已啟用"
   },
   "instances.managed-content-modal.header": {
     "defaultMessage": "受管理內容"
@@ -2503,15 +2851,6 @@
   },
   "label.changes-saved": {
     "defaultMessage": "變更已儲存"
-  },
-  "label.client-depends-warning": {
-    "defaultMessage": "此模組依賴客戶端模組，啟動伺服器時可能會造成問題"
-  },
-  "label.client-only-warning": {
-    "defaultMessage": "此為用戶端模組，啟動伺服器時可能會導致問題"
-  },
-  "label.client-retained-warning": {
-    "defaultMessage": "這是一個作為依賴項安裝的客戶端模組，啟動伺服器時可能會造成問題"
   },
   "label.collections": {
     "defaultMessage": "收藏"
@@ -2903,9 +3242,6 @@
   "markdown-editor.markdown-formatting-support": {
     "defaultMessage": "這個編輯器支援 <markdown-link>Markdown 格式</markdown-link>。"
   },
-  "markdown-editor.max-length.label": {
-    "defaultMessage": "長度限制："
-  },
   "markdown-editor.max-length.unlimited": {
     "defaultMessage": "無限制"
   },
@@ -3023,6 +3359,15 @@
   "modal.open-in-app.why-use": {
     "defaultMessage": "為何使用 Modrinth App"
   },
+  "modal.tabbed.collapse": {
+    "defaultMessage": "收合"
+  },
+  "modal.tabbed.collapse-sidebar": {
+    "defaultMessage": "收起側邊欄"
+  },
+  "modal.tabbed.expand-sidebar": {
+    "defaultMessage": "展開側邊欄"
+  },
   "notification.error.title": {
     "defaultMessage": "發生錯誤"
   },
@@ -3040,6 +3385,12 @@
   },
   "notifications.instance-invite.body": {
     "defaultMessage": "<actor>{actor}</actor> 邀請你加入 <entity>{entity}</entity> 實例。"
+  },
+  "notifications.instance-quarantined-member.body": {
+    "defaultMessage": "共用實例「<entity>{entity}</entity>」已被 Modrinth 管理團隊鎖定。"
+  },
+  "notifications.instance-quarantined.body": {
+    "defaultMessage": "你的共用實例「<entity>{entity}</entity>」已被 Modrinth 管理團隊鎖定。"
   },
   "notifications.instance-ready.launch-game": {
     "defaultMessage": "啟動遊戲"
@@ -3248,23 +3599,41 @@
   "profile.button.create-project": {
     "defaultMessage": "建立專案"
   },
+  "profile.button.edit-restrictions": {
+    "defaultMessage": "編輯限制"
+  },
+  "profile.button.edit-user": {
+    "defaultMessage": "編輯使用者"
+  },
+  "profile.button.force-password-reset": {
+    "defaultMessage": "強制重設密碼"
+  },
   "profile.button.info": {
     "defaultMessage": "檢視使用者詳細資訊"
+  },
+  "profile.button.lock": {
+    "defaultMessage": "鎖定帳號"
   },
   "profile.button.manage-projects": {
     "defaultMessage": "管理專案"
   },
-  "profile.button.remove-affiliate": {
-    "defaultMessage": "移除聯盟行銷夥伴資格"
+  "profile.button.reset-2fa": {
+    "defaultMessage": "重設雙重驗證"
   },
-  "profile.button.set-affiliate": {
-    "defaultMessage": "設為聯盟行銷夥伴"
+  "profile.button.restrict": {
+    "defaultMessage": "限制使用者"
+  },
+  "profile.button.revoke-sessions": {
+    "defaultMessage": "撤銷所有工作階段"
   },
   "profile.button.shared-instances": {
     "defaultMessage": "查看共用實例"
   },
   "profile.button.unblock": {
     "defaultMessage": "解除封鎖"
+  },
+  "profile.button.unlock": {
+    "defaultMessage": "解除鎖定帳號"
   },
   "profile.collection.projects-count": {
     "defaultMessage": "{count, plural, other {# 個專案}}"
@@ -3314,8 +3683,35 @@
   "profile.error.not-found": {
     "defaultMessage": "找不到使用者"
   },
-  "profile.label.affiliate": {
-    "defaultMessage": "聯盟行銷"
+  "profile.force-password-reset.admonition-body": {
+    "defaultMessage": "{username} 的密碼將立即被移除，並在其所有裝置上登出。設定新密碼的連結將會傳送到下方的電子郵件地址。若變更電子郵件地址，新地址將取代帳號中的原有地址。連結有效期限為 24 小時，即使帳號處於鎖定狀態時仍可使用。"
+  },
+  "profile.force-password-reset.admonition-title": {
+    "defaultMessage": "目前密碼將失效"
+  },
+  "profile.force-password-reset.button": {
+    "defaultMessage": "重設密碼"
+  },
+  "profile.force-password-reset.email-label": {
+    "defaultMessage": "帳號電子郵件地址"
+  },
+  "profile.force-password-reset.email-placeholder": {
+    "defaultMessage": "若不填則使用帳號的電子郵件地址"
+  },
+  "profile.force-password-reset.error-description": {
+    "defaultMessage": "重設密碼時發生錯誤，請再試一次。"
+  },
+  "profile.force-password-reset.error-title": {
+    "defaultMessage": "無法重設密碼"
+  },
+  "profile.force-password-reset.success-description": {
+    "defaultMessage": "密碼重設連結已傳送給 {username}。"
+  },
+  "profile.force-password-reset.success-title": {
+    "defaultMessage": "重設密碼"
+  },
+  "profile.force-password-reset.title": {
+    "defaultMessage": "強制重設 {username} 的密碼"
   },
   "profile.label.badges": {
     "defaultMessage": "徽章"
@@ -3328,6 +3724,9 @@
   },
   "profile.label.joined": {
     "defaultMessage": "加入時間："
+  },
+  "profile.label.locked": {
+    "defaultMessage": "已鎖定"
   },
   "profile.label.no-collections": {
     "defaultMessage": "這位使用者沒有任何收藏！"
@@ -3347,11 +3746,122 @@
   "profile.label.project-count": {
     "defaultMessage": "{count, plural, other {個專案}}"
   },
+  "profile.label.restricted": {
+    "defaultMessage": "受限制"
+  },
   "profile.official-account": {
     "defaultMessage": "Modrinth 官方帳號"
   },
   "profile.official-account.bio": {
     "defaultMessage": "Modrinth 的官方使用者帳號。請至 <support-link></support-link> 取得支援，或透過電子郵件 <email></email> 聯絡客服團隊"
+  },
+  "profile.reset-2fa.admonition-body": {
+    "defaultMessage": "{username} 的驗證器和備用碼將被移除，並會傳送通知給他。請務必在確認其身分後再執行這個動作。"
+  },
+  "profile.reset-2fa.admonition-title": {
+    "defaultMessage": "確定要重設雙重驗證嗎？"
+  },
+  "profile.reset-2fa.button": {
+    "defaultMessage": "重設 2FA"
+  },
+  "profile.reset-2fa.error-description": {
+    "defaultMessage": "重設雙重驗證時發生錯誤，請再試一次。"
+  },
+  "profile.reset-2fa.error-title": {
+    "defaultMessage": "無法重設雙重驗證"
+  },
+  "profile.reset-2fa.success-description": {
+    "defaultMessage": "{username} 的雙重驗證已移除。"
+  },
+  "profile.reset-2fa.success-title": {
+    "defaultMessage": "重設雙重驗證"
+  },
+  "profile.reset-2fa.title": {
+    "defaultMessage": "重設 {username} 的雙重驗證"
+  },
+  "profile.restrict-user.admonition-body": {
+    "defaultMessage": "{username} 將保持登入，但所有需要已移除權限的請求都會被拒絕，直到限制解除。"
+  },
+  "profile.restrict-user.admonition-title": {
+    "defaultMessage": "選定的權限將被移除"
+  },
+  "profile.restrict-user.deselect-all-button": {
+    "defaultMessage": "取消全選"
+  },
+  "profile.restrict-user.error-description": {
+    "defaultMessage": "更新使用者時發生錯誤，請再試一次。"
+  },
+  "profile.restrict-user.header": {
+    "defaultMessage": "限制 {username}"
+  },
+  "profile.restrict-user.private-reason-label": {
+    "defaultMessage": "私人附註（僅限工作人員）"
+  },
+  "profile.restrict-user.private-reason-placeholder": {
+    "defaultMessage": "可選"
+  },
+  "profile.restrict-user.reason-label": {
+    "defaultMessage": "原因（顯示給使用者）"
+  },
+  "profile.restrict-user.reason-placeholder": {
+    "defaultMessage": "可選"
+  },
+  "profile.restrict-user.remove-button": {
+    "defaultMessage": "解除限制"
+  },
+  "profile.restrict-user.remove-error-title": {
+    "defaultMessage": "無法解除限制"
+  },
+  "profile.restrict-user.remove-success-description": {
+    "defaultMessage": "{username} 的限制已解除。"
+  },
+  "profile.restrict-user.remove-success-title": {
+    "defaultMessage": "限制已解除"
+  },
+  "profile.restrict-user.reset-button": {
+    "defaultMessage": "重設"
+  },
+  "profile.restrict-user.restrictions-label": {
+    "defaultMessage": "限制"
+  },
+  "profile.restrict-user.save-button": {
+    "defaultMessage": "儲存限制"
+  },
+  "profile.restrict-user.save-error-title": {
+    "defaultMessage": "無法儲存限制"
+  },
+  "profile.restrict-user.save-success-description": {
+    "defaultMessage": "{username} 的限制已更新。"
+  },
+  "profile.restrict-user.save-success-title": {
+    "defaultMessage": "限制已儲存"
+  },
+  "profile.restrict-user.select-all-button": {
+    "defaultMessage": "全選"
+  },
+  "profile.revoke-sessions.admonition-body": {
+    "defaultMessage": "{username} 將在所有裝置上登出，需要重新登入。個人存取權杖不受影響。"
+  },
+  "profile.revoke-sessions.admonition-title": {
+    "defaultMessage": "確定要撤銷所有工作階段嗎？"
+  },
+  "profile.revoke-sessions.button": {
+    "defaultMessage": "撤銷工作階段"
+  },
+  "profile.revoke-sessions.error-description": {
+    "defaultMessage": "撤銷工作階段時發生錯誤，請再試一次。"
+  },
+  "profile.revoke-sessions.error-title": {
+    "defaultMessage": "無法撤銷工作階段"
+  },
+  "profile.revoke-sessions.success-description": {
+    "defaultMessage": "{username} 已在所有裝置上登出。"
+  },
+  "profile.revoke-sessions.success-title": {
+    "defaultMessage": "工作階段已撤銷"
+  },
+  "profile.revoke-sessions.title": {
+    "defaultMessage": "撤銷 {username} 的工作階段"
   },
   "profile.unblock-user.error-description": {
     "defaultMessage": "解除封鎖使用者時發生錯誤，請再試一次。"
@@ -3364,6 +3874,18 @@
   },
   "profile.unblock-user.success-title": {
     "defaultMessage": "使用者已解除封鎖"
+  },
+  "profile.unlock-user.error-description": {
+    "defaultMessage": "解除鎖定帳號時發生錯誤，請再試一次。"
+  },
+  "profile.unlock-user.error-title": {
+    "defaultMessage": "無法解除鎖定帳號"
+  },
+  "profile.unlock-user.success-description": {
+    "defaultMessage": "{username} 的帳號已解除鎖定。"
+  },
+  "profile.unlock-user.success-title": {
+    "defaultMessage": "帳號已解除鎖定"
   },
   "project-card.date.published.tooltip": {
     "defaultMessage": "發布時間：{date}"
@@ -3561,7 +4083,7 @@
     "defaultMessage": "相關連結"
   },
   "project.about.links.wiki": {
-    "defaultMessage": "前往 wiki"
+    "defaultMessage": "前往 Wiki"
   },
   "project.about.server.address.tooltip": {
     "defaultMessage": "複製 Java 伺服器位址"
@@ -3595,6 +4117,9 @@
   },
   "project.disclosure.advertising.title": {
     "defaultMessage": "包含廣告宣傳"
+  },
+  "project.disclosure.ai-functionality.title": {
+    "defaultMessage": "生成式 AI 功能"
   },
   "project.disclosure.ai-generated-content.title": {
     "defaultMessage": "包含 AI 生成的{types}"
@@ -4016,6 +4541,15 @@
   "project.settings.disclosures.title": {
     "defaultMessage": "揭露資訊"
   },
+  "project.settings.environment.bulk.apply-button": {
+    "defaultMessage": "套用至所有版本"
+  },
+  "project.settings.environment.bulk.description": {
+    "defaultMessage": "這將替換這個專案所有版本的執行環境。"
+  },
+  "project.settings.environment.bulk.title": {
+    "defaultMessage": "將執行環境套用至所有版本"
+  },
   "project.settings.environment.client_and_server.description": {
     "defaultMessage": "在用戶端與伺服器端皆具備部分功能。"
   },
@@ -4042,6 +4576,9 @@
   },
   "project.settings.environment.client_only.title": {
     "defaultMessage": "僅限用戶端"
+  },
+  "project.settings.environment.modal.title": {
+    "defaultMessage": "編輯專案執行環境"
   },
   "project.settings.environment.notice.missing-env.description": {
     "defaultMessage": "你的專案缺少環境詮釋資料，請從下方選擇適當的選項。"
@@ -4349,6 +4886,9 @@
   "search.filter_type.advanced.disclosure.ai_content.usage": {
     "defaultMessage": "AI {usage}"
   },
+  "search.filter_type.advanced.disclosure.ai_functionality": {
+    "defaultMessage": "生成式 AI 功能"
+  },
   "search.filter_type.advanced.disclosure.archived": {
     "defaultMessage": "已封存"
   },
@@ -4437,7 +4977,7 @@
     "defaultMessage": "不再顯示"
   },
   "search.photosensitivity-warning-modal.title": {
-    "defaultMessage": "搜尋結果不能保證安全"
+    "defaultMessage": "搜尋結果無法保證安全"
   },
   "search.server_content_type.modpack": {
     "defaultMessage": "含模組"
@@ -4574,11 +5114,26 @@
   "servers.access-page.activity-log-filter.action.server-restarted": {
     "defaultMessage": "已重新啟動伺服器"
   },
+  "servers.access-page.activity-log-filter.action.server-resuspended": {
+    "defaultMessage": "伺服器已再次停權"
+  },
   "servers.access-page.activity-log-filter.action.server-started": {
     "defaultMessage": "已啟動伺服器"
   },
   "servers.access-page.activity-log-filter.action.server-stopped": {
     "defaultMessage": "已停止伺服器"
+  },
+  "servers.access-page.activity-log-filter.action.server-suspended": {
+    "defaultMessage": "伺服器已停權"
+  },
+  "servers.access-page.activity-log-filter.action.server-suspension-lifted": {
+    "defaultMessage": "已暫時解除停權"
+  },
+  "servers.access-page.activity-log-filter.action.server-unsuspended": {
+    "defaultMessage": "伺服器已解除停權"
+  },
+  "servers.access-page.activity-log-filter.action.sftp-credentials-rolled": {
+    "defaultMessage": "已輪替 SFTP 憑證"
   },
   "servers.access-page.activity-log-filter.action.sftp-login": {
     "defaultMessage": "已透過 SFTP 登入"
@@ -4597,6 +5152,9 @@
   },
   "servers.access-page.activity-log-filter.action.user-removed": {
     "defaultMessage": "已撤銷存取權"
+  },
+  "servers.access-page.activity-log-filter.action.world-data-reset": {
+    "defaultMessage": "重設世界資料"
   },
   "servers.access-page.activity-log-filter.add": {
     "defaultMessage": "新增篩選條件"
@@ -4961,6 +5519,21 @@
   "servers.audit-log.event.server-subdomain-changed": {
     "defaultMessage": "已將伺服器子域名變更為 <subdomain></subdomain>"
   },
+  "servers.audit-log.event.server-suspended": {
+    "defaultMessage": "{reason, select, moderated {伺服器已停權（違反管理規範）} paymentfailed {伺服器已停權（付款失敗）} cancelled {伺服器已停權（取消訂閱）} other {伺服器已停權}}"
+  },
+  "servers.audit-log.event.server-suspension-lifted": {
+    "defaultMessage": "已暫時解除停權，直到<until></until>"
+  },
+  "servers.audit-log.event.server-suspension-lifted-restricted": {
+    "defaultMessage": "已暫時解除停權（電源動作仍被封鎖），直到<until></until>"
+  },
+  "servers.audit-log.event.server-unsuspended": {
+    "defaultMessage": "伺服器已解除停權"
+  },
+  "servers.audit-log.event.sftp-credentials-rolled": {
+    "defaultMessage": "已輪替 SFTP 憑證"
+  },
   "servers.audit-log.event.sftp-login": {
     "defaultMessage": "已透過 SFTP 登入"
   },
@@ -5036,6 +5609,9 @@
   "servers.backups.admonition.fallback-name": {
     "defaultMessage": "你的備份"
   },
+  "servers.backups.admonition.migration-failed.title": {
+    "defaultMessage": "無法更新伺服器"
+  },
   "servers.backups.admonition.restore-cancelled.description": {
     "defaultMessage": "已取消從「{backupName}」還原。"
   },
@@ -5072,14 +5648,14 @@
   "servers.backups.admonition.restoring-backup.title": {
     "defaultMessage": "從備份還原"
   },
-  "servers.backups.bulk-bar.aria-label": {
-    "defaultMessage": "{count, plural, other {對 # 個選取的備份執行批次動作}}"
-  },
-  "servers.backups.bulk-bar.deleting": {
-    "defaultMessage": "正在刪除 {total, plural, other {# 個備份}}..."
-  },
   "servers.backups.bulk-bar.selected-count": {
     "defaultMessage": "{count, plural, other {已選取 # 個備份}}"
+  },
+  "servers.backups.create.in-progress": {
+    "defaultMessage": "備份已排入佇列或正在進行中"
+  },
+  "servers.backups.create.slots-full": {
+    "defaultMessage": "所有 {limit, plural, other {# 個手動備份欄位}}均已使用"
   },
   "servers.backups.delete-modal.admonition-body": {
     "defaultMessage": "一旦刪除，{count, plural, one {這個備份} other {這些備份}}將無法還原。刪除後即永久消失。"
@@ -5096,56 +5672,209 @@
   "servers.backups.delete-modal.header": {
     "defaultMessage": "刪除{count, plural, other {備份}}"
   },
+  "servers.backups.delete.error": {
+    "defaultMessage": "無法刪除{count, plural, =1 {備份} other { # 個備份}}"
+  },
+  "servers.backups.deleted.auto-badge": {
+    "defaultMessage": "自動"
+  },
+  "servers.backups.deleted.bulk-bar.none-recoverable": {
+    "defaultMessage": "無法還原任何已選取的備份"
+  },
+  "servers.backups.deleted.bulk-bar.selected-count": {
+    "defaultMessage": "{count, plural, other {已選取 # 個備份}}"
+  },
+  "servers.backups.deleted.bulk-bar.some-unrecoverable": {
+    "defaultMessage": "{count, plural, other {已選取 # 個備份}}，其中只有 {recoverable} 個可以還原"
+  },
+  "servers.backups.deleted.column.created": {
+    "defaultMessage": "建立時間"
+  },
+  "servers.backups.deleted.column.name": {
+    "defaultMessage": "名稱"
+  },
+  "servers.backups.deleted.column.reason": {
+    "defaultMessage": "原因"
+  },
+  "servers.backups.deleted.column.recoverable-until": {
+    "defaultMessage": "可還原期限"
+  },
+  "servers.backups.deleted.filter.add": {
+    "defaultMessage": "新增篩選條件"
+  },
+  "servers.backups.deleted.filter.clear": {
+    "defaultMessage": "清除篩選條件"
+  },
+  "servers.backups.deleted.filter.reason": {
+    "defaultMessage": "原因"
+  },
+  "servers.backups.deleted.filter.recoverable": {
+    "defaultMessage": "是否可還原"
+  },
+  "servers.backups.deleted.filter.recoverable.yes": {
+    "defaultMessage": "可還原"
+  },
+  "servers.backups.deleted.filter.type": {
+    "defaultMessage": "類型"
+  },
+  "servers.backups.deleted.filter.type.auto": {
+    "defaultMessage": "自動"
+  },
+  "servers.backups.deleted.filter.type.manual": {
+    "defaultMessage": "手動"
+  },
+  "servers.backups.deleted.no-results": {
+    "defaultMessage": "沒有已刪除備份符合你的搜尋字詞。"
+  },
+  "servers.backups.deleted.reason.deleted": {
+    "defaultMessage": "已手動刪除"
+  },
+  "servers.backups.deleted.reason.suspension": {
+    "defaultMessage": "停權"
+  },
+  "servers.backups.deleted.search-label": {
+    "defaultMessage": "搜尋已刪除備份"
+  },
+  "servers.backups.deleted.search-placeholder": {
+    "defaultMessage": "搜尋 {count, plural, other {# 個已刪除備份}}..."
+  },
+  "servers.backups.deleted.title": {
+    "defaultMessage": "已刪除備份"
+  },
+  "servers.backups.deleted.undelete": {
+    "defaultMessage": "還原"
+  },
+  "servers.backups.deleted.undelete.error": {
+    "defaultMessage": "無法還原{count, plural, =1 {備份} other { # 個備份}}"
+  },
+  "servers.backups.deleted.undelete.success": {
+    "defaultMessage": "{count, plural, =1 {已刪除備份} other {已刪除 # 個備份}}"
+  },
+  "servers.backups.deleted.unrecoverable": {
+    "defaultMessage": "無法還原"
+  },
   "servers.backups.empty.description": {
     "defaultMessage": "建立你的第一個備份"
   },
   "servers.backups.empty.heading": {
     "defaultMessage": "尚無備份"
   },
-  "servers.backups.filtered-empty.clear-filters": {
-    "defaultMessage": "清除篩選條件"
+  "servers.backups.history.auto-badge": {
+    "defaultMessage": "自動"
   },
-  "servers.backups.filtered-empty.description": {
-    "defaultMessage": "試試使用不同的篩選條件，或清除篩選條件以查看所有備份。"
+  "servers.backups.history.column.created": {
+    "defaultMessage": "建立時間"
   },
-  "servers.backups.filtered-empty.heading": {
-    "defaultMessage": "沒有相符的備份"
+  "servers.backups.history.column.created-by": {
+    "defaultMessage": "建立者"
+  },
+  "servers.backups.history.column.name": {
+    "defaultMessage": "名稱"
+  },
+  "servers.backups.history.creator-avatar-alt": {
+    "defaultMessage": "{username} 的顯示圖片"
+  },
+  "servers.backups.history.creator.support": {
+    "defaultMessage": "客服"
+  },
+  "servers.backups.history.more-options": {
+    "defaultMessage": "{name} 的更多選項"
+  },
+  "servers.backups.history.no-results": {
+    "defaultMessage": "沒有備份符合你的搜尋字詞。"
+  },
+  "servers.backups.history.rename": {
+    "defaultMessage": "重新命名"
+  },
+  "servers.backups.history.restore": {
+    "defaultMessage": "還原"
+  },
+  "servers.backups.history.search-label": {
+    "defaultMessage": "搜尋備份"
+  },
+  "servers.backups.history.search-placeholder": {
+    "defaultMessage": "搜尋 {count, plural, other {# 個備份}}..."
+  },
+  "servers.backups.history.title": {
+    "defaultMessage": "備份紀錄"
+  },
+  "servers.backups.interval.days": {
+    "defaultMessage": "{days, plural, other {# 天}}"
+  },
+  "servers.backups.interval.every-days": {
+    "defaultMessage": "每 {days, plural, other {# 天}}"
+  },
+  "servers.backups.interval.every-hours": {
+    "defaultMessage": "每 {hours} 小時"
+  },
+  "servers.backups.interval.hours": {
+    "defaultMessage": "{hours} 小時"
+  },
+  "servers.backups.interval.weekly": {
+    "defaultMessage": "每週"
   },
   "servers.backups.item.auto": {
     "defaultMessage": "自動備份"
   },
-  "servers.backups.item.backup-schedule": {
-    "defaultMessage": "備份排程"
+  "servers.backups.load-error.description": {
+    "defaultMessage": "我們無法載入你的伺服器備份。"
   },
-  "servers.backups.item.creator-avatar-alt": {
-    "defaultMessage": "{username} 的顯示圖片"
+  "servers.backups.load-error.title": {
+    "defaultMessage": "無法載入備份"
   },
-  "servers.backups.item.creator.support": {
-    "defaultMessage": "客服"
+  "servers.backups.restore.operation-in-progress": {
+    "defaultMessage": "備份作業已排入佇列或正在進行中"
   },
-  "servers.backups.item.manual-backup": {
+  "servers.backups.restore.server-running": {
+    "defaultMessage": "請先停止伺服器再還原備份"
+  },
+  "servers.backups.rotation-modal.admonition-body": {
+    "defaultMessage": "減少自動備份欄位將導致{count, plural, =1 {你最舊的自動備份} other {你最舊的 # 個自動備份}}被永久刪除，這項動作無法復原。"
+  },
+  "servers.backups.rotation-modal.admonition-header": {
+    "defaultMessage": "刪除警告"
+  },
+  "servers.backups.rotation-modal.backups-label": {
+    "defaultMessage": "{count, plural, =1 {備份} other {備份 ({count})}}"
+  },
+  "servers.backups.rotation-modal.confirm": {
+    "defaultMessage": "儲存並刪除"
+  },
+  "servers.backups.rotation-modal.header": {
+    "defaultMessage": "要移除自動備份嗎？"
+  },
+  "servers.backups.slots.auto.duration-hours-minutes": {
+    "defaultMessage": "{hours} 小時 {minutes} 分鐘"
+  },
+  "servers.backups.slots.auto.duration-minutes": {
+    "defaultMessage": "{minutes} 分鐘"
+  },
+  "servers.backups.slots.auto.next-in": {
+    "defaultMessage": "下一次：{time}"
+  },
+  "servers.backups.slots.auto.next-soon": {
+    "defaultMessage": "下一次備份即將開始"
+  },
+  "servers.backups.slots.auto.off": {
+    "defaultMessage": "關閉"
+  },
+  "servers.backups.slots.auto.off-description": {
+    "defaultMessage": "自動備份可在設定中開啟"
+  },
+  "servers.backups.slots.auto.title": {
+    "defaultMessage": "自動備份"
+  },
+  "servers.backups.slots.limit": {
+    "defaultMessage": "/ {limit, plural, other {# 個欄位}}"
+  },
+  "servers.backups.slots.manual.title": {
     "defaultMessage": "手動備份"
-  },
-  "servers.backups.item.rename": {
-    "defaultMessage": "重新命名"
-  },
-  "servers.backups.item.restore": {
-    "defaultMessage": "還原"
-  },
-  "servers.backups.select-backup-aria": {
-    "defaultMessage": "選擇備份「{name}」"
   },
   "servers.backups.toolbar.create-backup": {
     "defaultMessage": "建立備份"
   },
-  "servers.backups.toolbar.filter-auto": {
-    "defaultMessage": "自動備份"
-  },
-  "servers.backups.toolbar.filter-manual": {
-    "defaultMessage": "手動備份"
-  },
-  "servers.backups.toolbar.select-all": {
-    "defaultMessage": "全選"
+  "servers.backups.toolbar.more-create-options": {
+    "defaultMessage": "更多備份選項"
   },
   "servers.busy.backup-creating": {
     "defaultMessage": "正在建立備份"
@@ -5155,6 +5884,36 @@
   },
   "servers.busy.installing": {
     "defaultMessage": "正在安裝伺服器"
+  },
+  "servers.curseforge-files-review.body": {
+    "defaultMessage": "這個模組包中有 {count, plural, other {# 個檔案}}未在 Modrinth 上發布，或者我們無法確定{count, plural, =1 {這個} other {這些}}檔案應安裝在伺服器上、供玩家使用，還是兩者皆是。請在<bold>啟用對象</bold>欄位中檢視並完成設定。"
+  },
+  "servers.download.failed.description": {
+    "defaultMessage": "下載世界檔案時發生錯誤。"
+  },
+  "servers.download.failed.title": {
+    "defaultMessage": "下載失敗"
+  },
+  "servers.download.unavailable.description": {
+    "defaultMessage": "目前無法下載世界檔案。"
+  },
+  "servers.download.unavailable.title": {
+    "defaultMessage": "無法下載"
+  },
+  "servers.files.config-push.admonition-body": {
+    "defaultMessage": "你編輯了 {path}。推送更新以便玩家下次遊玩時能獲得這項變更。"
+  },
+  "servers.files.config-push.admonition-header": {
+    "defaultMessage": "與玩家共用這個組態"
+  },
+  "servers.files.config-push.header": {
+    "defaultMessage": "向玩家推送組態？"
+  },
+  "servers.files.config-push.later": {
+    "defaultMessage": "之後再說"
+  },
+  "servers.files.server-locked": {
+    "defaultMessage": "這個伺服器已鎖定，其中的檔案為唯讀狀態。"
   },
   "servers.files.zip-created": {
     "defaultMessage": "已建立 ZIP"
@@ -5264,6 +6023,42 @@
   "servers.installing-banner.preparing.header": {
     "defaultMessage": "正在為你準備伺服器"
   },
+  "servers.lift-suspension.duration": {
+    "defaultMessage": "期限"
+  },
+  "servers.lift-suspension.duration.custom": {
+    "defaultMessage": "自訂"
+  },
+  "servers.lift-suspension.duration.days": {
+    "defaultMessage": "{count, plural, other {# 天}}"
+  },
+  "servers.lift-suspension.duration.hours": {
+    "defaultMessage": "{count, plural, other {# 小時}}"
+  },
+  "servers.lift-suspension.duration.minutes": {
+    "defaultMessage": "{count, plural, other {# 分鐘}}"
+  },
+  "servers.lift-suspension.error.title": {
+    "defaultMessage": "無法解除停權"
+  },
+  "servers.lift-suspension.header": {
+    "defaultMessage": "解除對 {name} 的停權"
+  },
+  "servers.lift-suspension.lift-button": {
+    "defaultMessage": "解除停權"
+  },
+  "servers.lift-suspension.minutes": {
+    "defaultMessage": "分鐘"
+  },
+  "servers.lift-suspension.minutes.invalid": {
+    "defaultMessage": "請輸入介於 1 到 {max}（3 天）之間的整數分鐘數。"
+  },
+  "servers.lift-suspension.minutes.placeholder": {
+    "defaultMessage": "輸入分鐘數"
+  },
+  "servers.lift-suspension.success.text": {
+    "defaultMessage": "{name} 已解除停權，期限至{date}。"
+  },
   "servers.list-empty.already-have-server-label": {
     "defaultMessage": "已經有伺服器了嗎？"
   },
@@ -5372,6 +6167,36 @@
   "servers.listing.using-project-label": {
     "defaultMessage": "使用 {projectTitle}"
   },
+  "servers.lock.modal.error-text": {
+    "defaultMessage": "鎖定伺服器時發生錯誤，請再試一次。"
+  },
+  "servers.lock.modal.error-title": {
+    "defaultMessage": "無法鎖定伺服器"
+  },
+  "servers.lock.modal.header": {
+    "defaultMessage": "鎖定「{name}」"
+  },
+  "servers.lock.modal.lock-button": {
+    "defaultMessage": "鎖定伺服器"
+  },
+  "servers.lock.modal.reason-label": {
+    "defaultMessage": "原因"
+  },
+  "servers.lock.modal.reason-placeholder": {
+    "defaultMessage": "其他管理員可見"
+  },
+  "servers.lock.modal.success-text": {
+    "defaultMessage": "「{name}」已被鎖定。"
+  },
+  "servers.lock.modal.success-title": {
+    "defaultMessage": "伺服器已鎖定"
+  },
+  "servers.lock.modal.warning-body": {
+    "defaultMessage": "在由管理員解除鎖定之前，「{name}」對其擁有者及成員而言將為唯讀狀態。"
+  },
+  "servers.lock.modal.warning-header": {
+    "defaultMessage": "這個伺服器將轉為唯讀模式"
+  },
   "servers.manage.checking-for-new-servers": {
     "defaultMessage": "正在檢查新伺服器…"
   },
@@ -5407,6 +6232,21 @@
   },
   "servers.manage.handle-error.title": {
     "defaultMessage": "發生錯誤"
+  },
+  "servers.manage.lock-server": {
+    "defaultMessage": "鎖定伺服器"
+  },
+  "servers.manage.locked.badge": {
+    "defaultMessage": "已鎖定"
+  },
+  "servers.manage.locked.badge-tooltip": {
+    "defaultMessage": "鎖定時間：{date}"
+  },
+  "servers.manage.locked.body": {
+    "defaultMessage": "客服團隊已暫時鎖定這個伺服器，因此你無法進行任何變更。如果你認為此決定有誤，請<support-link>聯絡客服</support-link>。"
+  },
+  "servers.manage.locked.header": {
+    "defaultMessage": "伺服器已被客服團隊鎖定"
   },
   "servers.manage.new-server-button": {
     "defaultMessage": "新伺服器"
@@ -5453,17 +6293,29 @@
   "servers.manage.servers-title": {
     "defaultMessage": "Modrinth Hosting"
   },
-  "servers.manage.settings-hint.description": {
-    "defaultMessage": "現在可以在這裡找到伺服器設定！"
-  },
-  "servers.manage.settings-hint.dismiss": {
-    "defaultMessage": "不再顯示"
-  },
-  "servers.manage.settings-hint.title": {
-    "defaultMessage": "你的伺服器設定已移動位置"
-  },
   "servers.manage.shared-servers-title": {
     "defaultMessage": "共享伺服器"
+  },
+  "servers.manage.suspended.go-to-admin-billing": {
+    "defaultMessage": "前往帳務管理"
+  },
+  "servers.manage.suspended.lift-suspension": {
+    "defaultMessage": "解除停權"
+  },
+  "servers.manage.unlock-server": {
+    "defaultMessage": "解除鎖定伺服器"
+  },
+  "servers.manage.unlock.error-text": {
+    "defaultMessage": "解除鎖定伺服器時發生錯誤，請再試一次。"
+  },
+  "servers.manage.unlock.error-title": {
+    "defaultMessage": "無法解除鎖定伺服器"
+  },
+  "servers.manage.unlock.success-text": {
+    "defaultMessage": "「{name}」已被解除鎖定。"
+  },
+  "servers.manage.unlock.success-title": {
+    "defaultMessage": "伺服器已解除鎖定"
   },
   "servers.manage.your-servers-title": {
     "defaultMessage": "你的伺服器"
@@ -5501,6 +6353,9 @@
   "servers.medal-listing.using-project-label": {
     "defaultMessage": "正在使用 {projectTitle}"
   },
+  "servers.modpack-upload.file-label": {
+    "defaultMessage": ".mrpack 檔案"
+  },
   "servers.notice.dismiss": {
     "defaultMessage": "撤銷"
   },
@@ -5527,6 +6382,30 @@
   },
   "servers.notice.undismissable": {
     "defaultMessage": "不可撤銷"
+  },
+  "servers.play-migration.mrpack.file-label": {
+    "defaultMessage": ".mrpack 檔案"
+  },
+  "servers.play.card.app.invite-button": {
+    "defaultMessage": "邀請玩家"
+  },
+  "servers.play.card.app.title": {
+    "defaultMessage": "使用 Modrinth App 遊玩"
+  },
+  "servers.play.players.avatar-alt": {
+    "defaultMessage": "{username} 的顯示圖片"
+  },
+  "servers.play.players.search-users": {
+    "defaultMessage": "搜尋 {count} 位使用者..."
+  },
+  "servers.play.players.username": {
+    "defaultMessage": "使用者名稱"
+  },
+  "servers.play.remove-player": {
+    "defaultMessage": "移除玩家"
+  },
+  "servers.play.retry": {
+    "defaultMessage": "重試"
   },
   "servers.purchase.notification.success.text": {
     "defaultMessage": "你已成功完成 Modrinth Hosting 的購買程序。"
@@ -5595,10 +6474,10 @@
     "defaultMessage": "再次確認"
   },
   "servers.region.australia": {
-    "defaultMessage": "澳洲"
+    "defaultMessage": "澳洲（雪梨）"
   },
   "servers.region.central-europe": {
-    "defaultMessage": "中歐"
+    "defaultMessage": "德國（林堡）"
   },
   "servers.region.custom.prompt": {
     "defaultMessage": "你希望伺服器有多少記憶體？"
@@ -5607,13 +6486,25 @@
     "defaultMessage": "記憶體"
   },
   "servers.region.north-america-central": {
-    "defaultMessage": "北美中部"
+    "defaultMessage": "美國（達拉斯）"
   },
   "servers.region.north-america-east": {
-    "defaultMessage": "北美東部"
+    "defaultMessage": "美國（維吉尼亞州）"
   },
   "servers.region.north-america-west": {
-    "defaultMessage": "北美西部"
+    "defaultMessage": "美國（聖荷西）"
+  },
+  "servers.region.out-of-stock": {
+    "defaultMessage": "（缺貨）"
+  },
+  "servers.region.ping.failed": {
+    "defaultMessage": "Ping 失敗"
+  },
+  "servers.region.ping.latency": {
+    "defaultMessage": "{ping} 毫秒"
+  },
+  "servers.region.ping.testing": {
+    "defaultMessage": "正在測試連線..."
   },
   "servers.region.prompt": {
     "defaultMessage": "你希望伺服器部署在何處？"
@@ -5622,10 +6513,10 @@
     "defaultMessage": "沒有想要的地區？<link>請告訴我們，你希望 Modrinth Hosting 接下來在哪裡提供服務！</link>"
   },
   "servers.region.southeast-asia": {
-    "defaultMessage": "東南亞"
+    "defaultMessage": "新加坡"
   },
   "servers.region.western-europe": {
-    "defaultMessage": "西歐"
+    "defaultMessage": "英國（科芬特里）"
   },
   "servers.remove-access-modal.added-label": {
     "defaultMessage": "新增時間：{time}"
@@ -5696,17 +6587,92 @@
   "servers.settings.advanced.sftp.roll-credentials-success-title": {
     "defaultMessage": "已輪替 SFTP 憑證"
   },
-  "servers.setup.onboarding.installation-failed.text": {
-    "defaultMessage": "安裝時發生非預期的錯誤。請稍後再試。"
+  "servers.settings.backups.auto.description": {
+    "defaultMessage": "定期自動備份你的伺服器。"
   },
-  "servers.setup.onboarding.installation-failed.title": {
-    "defaultMessage": "無法安裝"
+  "servers.settings.backups.auto.title": {
+    "defaultMessage": "自動備份"
   },
-  "servers.setup.onboarding.modpack-upload-failed.text": {
-    "defaultMessage": "上傳時發生非預期的錯誤。請稍後再試。"
+  "servers.settings.backups.interval.title": {
+    "defaultMessage": "備份週期"
   },
-  "servers.setup.onboarding.modpack-upload-failed.title": {
-    "defaultMessage": "無法上傳模組包"
+  "servers.settings.backups.manual-slots.description": {
+    "defaultMessage": "選擇你的 {limit} 個備份欄位中要用於手動備份的數量，其餘將用於自動備份。"
+  },
+  "servers.settings.backups.manual-slots.title": {
+    "defaultMessage": "手動備份欄位"
+  },
+  "servers.settings.backups.save.error-title": {
+    "defaultMessage": "無法更新備份設定"
+  },
+  "servers.settings.support.action-log-title": {
+    "defaultMessage": "動作紀錄"
+  },
+  "servers.settings.support.clear-action-log-button": {
+    "defaultMessage": "清除動作紀錄"
+  },
+  "servers.settings.support.clear-action-log-confirmation": {
+    "defaultMessage": "這將永久刪除這個伺服器上的所有動作紀錄。要繼續嗎？"
+  },
+  "servers.settings.support.clear-action-log-description": {
+    "defaultMessage": "刪除這個伺服器上的所有動作紀錄。"
+  },
+  "servers.settings.support.clear-action-log-error": {
+    "defaultMessage": "無法清除動作紀錄"
+  },
+  "servers.settings.support.clear-action-log-success": {
+    "defaultMessage": "已清除動作紀錄"
+  },
+  "servers.settings.support.clear-action-log-title": {
+    "defaultMessage": "要清除動作紀錄嗎？"
+  },
+  "servers.settings.support.hide-support-features.description": {
+    "defaultMessage": "以一般使用者身分檢視伺服器面板，隱藏「已刪除備份」及「帳務管理」等客服相關功能。「客服」頁籤仍會顯示。這項設定適用於這部裝置上的所有伺服器。"
+  },
+  "servers.settings.support.hide-support-features.title": {
+    "defaultMessage": "隱藏客服功能"
+  },
+  "servers.settings.support.resuspend.button": {
+    "defaultMessage": "立即取消解除"
+  },
+  "servers.settings.support.resuspend.error-title": {
+    "defaultMessage": "無法取消解除停權"
+  },
+  "servers.settings.support.resuspend.success-text": {
+    "defaultMessage": "{name} 已被再次停權。"
+  },
+  "servers.settings.support.resuspend.success-title": {
+    "defaultMessage": "伺服器已停權"
+  },
+  "servers.settings.support.resuspend.title": {
+    "defaultMessage": "要立即取消解除停權嗎？"
+  },
+  "servers.settings.support.suspend-server": {
+    "defaultMessage": "將伺服器停權"
+  },
+  "servers.settings.support.suspension-lifted.suspended-again": {
+    "defaultMessage": "將在{time}再次停權"
+  },
+  "servers.settings.support.suspension-lifted.title": {
+    "defaultMessage": "已解除停權"
+  },
+  "servers.setup.onboarding.invite.copied": {
+    "defaultMessage": "連結已複製"
+  },
+  "servers.setup.onboarding.invite.copy-failed": {
+    "defaultMessage": "無法複製連結"
+  },
+  "servers.setup.onboarding.invite.done": {
+    "defaultMessage": "完成"
+  },
+  "servers.setup.onboarding.invite.preparing": {
+    "defaultMessage": "正在準備邀請連結..."
+  },
+  "servers.setup.onboarding.invite.retry": {
+    "defaultMessage": "重試"
+  },
+  "servers.setup.onboarding.invite.title": {
+    "defaultMessage": "邀請好友加入"
   },
   "servers.setup.onboarding.setup-server.button": {
     "defaultMessage": "設定伺服器"
@@ -5723,17 +6689,11 @@
   "servers.setup.onboarding.step.configure-world.title": {
     "defaultMessage": "設定你的世界"
   },
-  "servers.setup.onboarding.step.invite-friends.description": {
-    "defaultMessage": "複製位址並告訴好友加入時需要哪些模組，即可將你的伺服器分享給他們。"
-  },
   "servers.setup.onboarding.step.invite-friends.title": {
     "defaultMessage": "邀請好友"
   },
   "servers.setup.onboarding.steps.heading": {
     "defaultMessage": "設定伺服器（約需 2 分鐘）"
-  },
-  "servers.setup.onboarding.uploading.progress": {
-    "defaultMessage": "正在上傳 ({percent, number}%}"
   },
   "servers.setup.onboarding.welcome.description": {
     "defaultMessage": "你的伺服器已準備就緒。以下是開始遊戲前需要完成的操作！"
@@ -5758,6 +6718,42 @@
   },
   "servers.setup.uploading-modpack.header": {
     "defaultMessage": "正在上傳模組包"
+  },
+  "servers.sharing-update.get-server": {
+    "defaultMessage": "取得伺服器"
+  },
+  "servers.sharing-update.mute": {
+    "defaultMessage": "靜音影片"
+  },
+  "servers.sharing-update.pause": {
+    "defaultMessage": "暫停影片"
+  },
+  "servers.sharing-update.skip": {
+    "defaultMessage": "跳過"
+  },
+  "servers.sharing-update.unmute": {
+    "defaultMessage": "取消靜音影片"
+  },
+  "servers.suspend.modal.error-title": {
+    "defaultMessage": "無法將伺服器停權"
+  },
+  "servers.suspend.modal.header": {
+    "defaultMessage": "將 {name} 停權"
+  },
+  "servers.suspend.modal.reason-label": {
+    "defaultMessage": "原因"
+  },
+  "servers.suspend.modal.reason-moderated": {
+    "defaultMessage": "審查"
+  },
+  "servers.suspend.modal.reason-other": {
+    "defaultMessage": "其他"
+  },
+  "servers.suspend.modal.success-text": {
+    "defaultMessage": "{name} 已被停權。"
+  },
+  "servers.suspend.modal.success-title": {
+    "defaultMessage": "伺服器已停權"
   },
   "settings.account.title": {
     "defaultMessage": "帳號和安全性"
@@ -5939,6 +6935,9 @@
   "settings.profile.public-information.description": {
     "defaultMessage": "你的個人檔案資訊會<profile-link>公開顯示在 Modrinth 上</profile-link>，並可透過 <docs-link>Modrinth API</docs-link> 查詢。"
   },
+  "settings.profile.refresh": {
+    "defaultMessage": "重新整理個人檔案"
+  },
   "settings.profile.save-error": {
     "defaultMessage": "無法更新個人檔案"
   },
@@ -5950,6 +6949,9 @@
   },
   "settings.profile.sign-in-required.title": {
     "defaultMessage": "需要 Modrinth 帳號"
+  },
+  "settings.profile.username.change": {
+    "defaultMessage": "變更使用者名稱"
   },
   "settings.profile.username.description": {
     "defaultMessage": "獨特且不區分大小寫的名稱，用於識別你的個人檔案。"
@@ -5979,7 +6981,7 @@
     "defaultMessage": "傳送好友邀請給你"
   },
   "settings.social.blocked-users.restriction.hosting": {
-    "defaultMessage": "邀請你管理 Modrinth Hosting 伺服器。"
+    "defaultMessage": "邀請你管理 Modrinth Hosting 伺服器"
   },
   "settings.social.blocked-users.restriction.shared-instances": {
     "defaultMessage": "邀請你加入共用實例"
@@ -6264,7 +7266,7 @@
     "defaultMessage": "裝飾"
   },
   "tag.category.dungeons": {
-    "defaultMessage": "副本"
+    "defaultMessage": "地下城"
   },
   "tag.category.economy": {
     "defaultMessage": "經濟"
@@ -6746,6 +7748,135 @@
   "unknown-file-warning-modal.unrecognized-files": {
     "defaultMessage": "無法辨識的檔案"
   },
+  "update-all-modal.changelog-for": {
+    "defaultMessage": "{project} 的更新日誌"
+  },
+  "update-all-modal.changelog-loaded": {
+    "defaultMessage": "更新日誌已載入。"
+  },
+  "update-all-modal.close-changelog": {
+    "defaultMessage": "關閉更新日誌"
+  },
+  "update-all-modal.current-version": {
+    "defaultMessage": "目前版本"
+  },
+  "update-all-modal.empty": {
+    "defaultMessage": "沒有可用的更新。"
+  },
+  "update-all-modal.header": {
+    "defaultMessage": "更新專案"
+  },
+  "update-all-modal.loading": {
+    "defaultMessage": "正在載入更新…"
+  },
+  "update-all-modal.loading-changelog": {
+    "defaultMessage": "正在載入更新日誌…"
+  },
+  "update-all-modal.new-version": {
+    "defaultMessage": "新版本"
+  },
+  "update-all-modal.no-changelog": {
+    "defaultMessage": "這個版本沒有提供更新日誌。"
+  },
+  "update-all-modal.no-compatible-updates": {
+    "defaultMessage": "沒有可用的相容更新。"
+  },
+  "update-all-modal.no-version": {
+    "defaultMessage": "沒有相容的更新"
+  },
+  "update-all-modal.project": {
+    "defaultMessage": "專案"
+  },
+  "update-all-modal.project-list": {
+    "defaultMessage": "專案更新"
+  },
+  "update-all-modal.results": {
+    "defaultMessage": "{count, plural, other {# 個專案可供更新}}"
+  },
+  "update-all-modal.select-all": {
+    "defaultMessage": "選取所有專案"
+  },
+  "update-all-modal.select-project": {
+    "defaultMessage": "選取 {project} 以更新"
+  },
+  "update-all-modal.select-version": {
+    "defaultMessage": "{project} 的新版本"
+  },
+  "update-all-modal.update": {
+    "defaultMessage": "更新 {count, plural, other {# 個專案}}"
+  },
+  "update-all-modal.versions": {
+    "defaultMessage": "目前版本／新版本"
+  },
+  "update-all-modal.view": {
+    "defaultMessage": "查看"
+  },
+  "update-all-modal.view-changelog": {
+    "defaultMessage": "查看 {project} 的更新日誌"
+  },
+  "update-all-modal.warning": {
+    "defaultMessage": "我們無法保證更新不會影響你的世界。請檢閱更新日誌，並考慮進行備份。"
+  },
+  "update-all-modal.warning-server": {
+    "defaultMessage": "我們無法保證更新不會影響你的伺服器。請檢閱更新日誌，並考慮進行備份。"
+  },
+  "user-restrictions.group.collections": {
+    "defaultMessage": "收藏"
+  },
+  "user-restrictions.group.create-projects": {
+    "defaultMessage": "建立專案"
+  },
+  "user-restrictions.group.edit-projects": {
+    "defaultMessage": "編輯專案"
+  },
+  "user-restrictions.group.organizations": {
+    "defaultMessage": "組織"
+  },
+  "user-restrictions.group.profile": {
+    "defaultMessage": "個人檔案"
+  },
+  "user-restrictions.group.versions": {
+    "defaultMessage": "版本"
+  },
+  "user-restrictions.scope.collection-create": {
+    "defaultMessage": "建立收藏"
+  },
+  "user-restrictions.scope.collection-delete": {
+    "defaultMessage": "刪除收藏"
+  },
+  "user-restrictions.scope.collection-write": {
+    "defaultMessage": "編輯收藏"
+  },
+  "user-restrictions.scope.organization-create": {
+    "defaultMessage": "建立組織"
+  },
+  "user-restrictions.scope.organization-delete": {
+    "defaultMessage": "刪除組織"
+  },
+  "user-restrictions.scope.organization-write": {
+    "defaultMessage": "編輯組織"
+  },
+  "user-restrictions.scope.project-create": {
+    "defaultMessage": "建立新專案"
+  },
+  "user-restrictions.scope.project-delete": {
+    "defaultMessage": "刪除專案"
+  },
+  "user-restrictions.scope.project-write": {
+    "defaultMessage": "編輯專案、管理團隊成員，以及接受邀請"
+  },
+  "user-restrictions.scope.user-write": {
+    "defaultMessage": "編輯個人檔案、追蹤專案，以及變更偏好設定"
+  },
+  "user-restrictions.scope.version-create": {
+    "defaultMessage": "上傳新版本"
+  },
+  "user-restrictions.scope.version-delete": {
+    "defaultMessage": "刪除版本與版本檔案"
+  },
+  "user-restrictions.scope.version-write": {
+    "defaultMessage": "編輯版本及新增檔案至版本"
+  },
   "user.profile.badge.alpha.about.1": {
     "defaultMessage": "這個使用者自 Modrinth Alpha 時期便已加入，早在該版本於2020年11月結束之前。"
   },
@@ -6939,4 +8070,3 @@
     "defaultMessage": "類型"
   }
 }
-

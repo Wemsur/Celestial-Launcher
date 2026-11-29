@@ -14,7 +14,6 @@
 								:to="settingsBackDestination.to"
 								size="lg"
 								class="!w-10 !rounded-full !px-0"
-								:aria-label="settingsBackDestination.label"
 							>
 								<LeftArrowIcon />
 							</ButtonLink>
@@ -118,23 +117,7 @@
 				v-if="projectInstallContext && !isSettings"
 				:install-context="projectInstallContext"
 			/>
-			<div
-				class="new-page sidebar"
-				:class="[
-					{
-						'alt-layout': cosmetics.leftContentLayout,
-						'checklist-open':
-							showModerationChecklist &&
-							!collapsedModerationChecklist &&
-							!flags.alwaysShowChecklistAsPopup,
-						'checklist-collapsed':
-							showModerationChecklist &&
-							collapsedModerationChecklist &&
-							!flags.alwaysShowChecklistAsPopup,
-					},
-					`align-${marginTarget}`,
-				]"
-			>
+			<div class="new-page sidebar" :class="{ 'alt-layout': cosmetics.leftContentLayout }">
 				<div
 					class="normal-page__header relative mb-4"
 					:class="projectInstallContext && !isSettings ? 'mt-0' : 'mt-4'"
@@ -152,15 +135,15 @@
 							:project-v3="projectV3"
 							:versions="versions ?? undefined"
 							:current-member="currentMember"
+							:can-bypass-validation="isStaff(auth.user)"
 							:collapsed="collapsedChecklist"
 							:route-name="route.name"
 							:tags="tags"
 							:validation-nags="projectValidation?.nags ?? []"
-							:validation-loading="projectValidationLoading"
+							:validation-loading="reviewSubmissionLoading"
 							:validation-available="projectValidation !== null"
-							:refresh-validation="refreshProjectValidation"
+							:submit-project="setProcessing"
 							@toggle-collapsed="() => (collapsedChecklist = !collapsedChecklist)"
-							@set-processing="setProcessing"
 						/>
 					</div>
 					<ProjectPageHeader
@@ -270,9 +253,7 @@
 								"
 								theme="dismissable-prompt"
 								class="inline-flex"
-								:triggers="[]"
-								:shown="flags.showProjectPageCreateServersTooltip"
-								:auto-hide="false"
+								open
 								placement="bottom-start"
 							>
 								<ButtonLink
@@ -359,7 +340,6 @@
 									v-tooltip="formatMessage(commonMessages.followButton)"
 									size="xl"
 									:to="signInRouteObj"
-									:aria-label="formatMessage(commonMessages.followButton)"
 									class="!w-12 !rounded-full !px-0"
 								>
 									<HeartIcon aria-hidden="true" />
@@ -369,7 +349,6 @@
 										v-tooltip="formatMessage(commonMessages.followButton)"
 										size="xl"
 										:to="signInRouteObj"
-										:aria-label="formatMessage(commonMessages.followButton)"
 										class="!w-12 !rounded-full !px-0"
 									>
 										<HeartIcon aria-hidden="true" />
@@ -473,6 +452,7 @@
 						<nuxt-link
 							to="/news/article/new-environments"
 							target="_blank"
+							rel="nofollow"
 							class="mt-1 block w-fit font-semibold text-orange hover:underline"
 						>
 							{{ formatMessage(messages.environmentMigrationLink) }}
@@ -496,6 +476,13 @@
 				</div>
 
 				<div class="normal-page__sidebar">
+					<GameAwardsNomineeCard
+						v-if="gameAwardsNominee"
+						v-bind="gameAwardsNominee"
+						:dismissed="flags.hideGameAwardsVotingDetails"
+						:class="isProjectDescriptionPage ? 'max-lg:hidden' : undefined"
+						@dismiss="dismissGameAwardsVotingDetails"
+					/>
 					<ProjectSidebarServerInfo
 						v-if="isServerProject"
 						:loading="!serverDataLoaded"
@@ -532,7 +519,22 @@
 						:org-link="(slug) => `/organization/${slug}`"
 						:user-link="(username) => `/user/${username}`"
 						class="card flex-card"
-					/>
+					>
+						<template v-if="showCreatorStats" #organization-details>
+							<ProjectStatusStats
+								v-if="
+									!creatorStats.organizationLoading.value && !creatorStats.organizationError.value
+								"
+								:stats="creatorStats.organizationStats.value"
+							/>
+						</template>
+						<template v-if="showCreatorStats" #member-details="{ member }">
+							<ProjectStatusStats
+								v-if="!creatorStats.membersLoading.value && !creatorStats.membersError.value"
+								:stats="creatorStats.memberStats.value[member.user.id] ?? []"
+							/>
+						</template>
+					</ProjectSidebarCreators>
 					<ProjectSidebarDetails
 						:project="project"
 						:link-target="$external()"
@@ -544,19 +546,17 @@
 
 				<div class="normal-page__content">
 					<NavTabs :links="navLinks" replace page-nav />
+					<GameAwardsNomineeCard
+						v-if="gameAwardsNominee && isProjectDescriptionPage"
+						v-bind="gameAwardsNominee"
+						:dismissed="flags.hideGameAwardsVotingDetails"
+						class="lg:hidden"
+						@dismiss="dismissGameAwardsVotingDetails"
+					/>
 					<NuxtPage @on-download="triggerDownloadAnimation" @delete-version="deleteVersion" />
 				</div>
 			</div>
 		</div>
-
-		<ClientOnly>
-			<ModerationChecklist
-				v-if="auth.user && tags.staffRoles.includes(auth.user.role) && showModerationChecklist"
-				:collapsed="collapsedModerationChecklist"
-				@exit="setModerationChecklistOpen(false)"
-				@toggle-collapsed="collapsedModerationChecklist = !collapsedModerationChecklist"
-			/>
-		</ClientOnly>
 
 		<template v-if="hasEditDetailsPermission">
 			<ProjectEnvironmentModal ref="projectEnvironmentModal" />
@@ -579,13 +579,12 @@ import {
 	PlayIcon,
 	ReportIcon,
 	ScaleIcon,
-	ScanEyeIcon,
 	SearchIcon,
 	ServerPlusIcon,
 	SettingsIcon,
 	XIcon,
 } from '@modrinth/assets'
-import { getMarginTarget, moderationSettings } from '@modrinth/moderation'
+import { moderationSettings } from '@modrinth/moderation'
 import {
 	Admonition,
 	ArchivedProjectBanner,
@@ -597,7 +596,9 @@ import {
 	defineMessages,
 	formatDependencyProjectFilterOption,
 	formatProjectTypeSentence,
+	GameAwardsNomineeCard,
 	getActiveDisclosures,
+	getGameAwardsNominee,
 	IconButton,
 	injectModrinthClient,
 	injectNotificationManager,
@@ -621,6 +622,7 @@ import {
 	provideProjectPageContext,
 	SelectedProjectsFloatingBar,
 	TeleportOverflowMenu,
+	Tooltip,
 	useDebugLogger,
 	useFormatPrice,
 	useRelativeTime,
@@ -630,28 +632,40 @@ import {
 import { formatProjectType, isStaff } from '@modrinth/utils'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useLocalStorage } from '@vueuse/core'
-import { Tooltip } from 'floating-vue'
-import { onScopeDispose, readonly, ref, useTemplateRef, watch, watchEffect } from 'vue'
+import { nextTick, onScopeDispose, readonly, ref, useTemplateRef, watch, watchEffect } from 'vue'
 
 import { navigateTo } from '#app'
+import ProjectStatusStats from '~/components/ProjectStatusStats.vue'
 import AdPlaceholder from '~/components/ui/AdPlaceholder.vue'
 import CollectionCreateModal from '~/components/ui/create/CollectionCreateModal.vue'
-import ModerationChecklist from '~/components/ui/moderation/checklist/ModerationChecklist.vue'
 import ModerationProjectNags from '~/components/ui/moderation/ModerationProjectNags.vue'
 import ModpackScanModal from '~/components/ui/moderation/ModpackScanModal.vue'
 import ProjectCollectionSaveButton from '~/components/ui/ProjectCollectionSaveButton.vue'
 import ProjectDownloadModal from '~/components/ui/ProjectDownloadModal/index.vue'
 import ProjectMemberHeader from '~/components/ui/ProjectMemberHeader.vue'
 import { getSignInRouteObj } from '~/composables/auth.ts'
+import { promptAuth } from '~/composables/auth-modal.ts'
+import { useCreatorProjectStats } from '~/composables/creator-project-stats'
 import { saveFeatureFlags } from '~/composables/featureFlags.ts'
+import { useProjectLinkValidation } from '~/composables/link-network-validation'
+import {
+	canResubmitProjectForReview,
+	canSubmitProjectForReview,
+	PROJECT_REVIEW_VALIDATION_ERROR,
+	submitProjectForReview,
+} from '~/composables/link-network-validation/submission'
 import { notifyCopied } from '~/composables/moderation.ts'
-import { STALE_TIME, STALE_TIME_LONG, warmProjectCheckCaches } from '~/composables/queries/project'
+import {
+	projectQueryOptions,
+	STALE_TIME,
+	STALE_TIME_LONG,
+	warmProjectCheckCaches,
+} from '~/composables/queries/project'
 import { versionQueryOptions } from '~/composables/queries/version'
 import { useServerInstallContent } from '~/composables/use-server-install-content'
 import { userCollectProject, userFollowProject } from '~/composables/user.js'
+import { isApproved, isRejected } from '~/helpers/projects.js'
 import { injectCurrentProjectId } from '~/providers/current-project.ts'
-import { loadChecklistState } from '~/services/moderation/checklist-storage.ts'
-import { useModerationQueue } from '~/services/moderation/queue.ts'
 import { getReportPath, reportProject } from '~/utils/report-helpers.ts'
 
 definePageMeta({
@@ -663,10 +677,8 @@ const route = useRoute()
 const router = useRouter()
 const signInRouteObj = computed(() => getSignInRouteObj(route))
 const config = useRuntimeConfig()
-const moderationQueue = useModerationQueue()
 const keybinds = useModerationKeybinds()
 const modSettings = useModerationSettings()
-const marginTarget = computed(() => getMarginTarget(modSettings.value))
 const notifications = injectNotificationManager()
 const { addNotification } = notifications
 
@@ -724,14 +736,19 @@ const projectEnvironmentModal = useTemplateRef('projectEnvironmentModal')
 
 const baseId = useId()
 
-const serverProject = computed(() => ({
-	name: project.value.title,
-	slug: project.value.slug || project.value.id,
-	numPlayers: projectV3.value?.minecraft_java_server?.ping?.data?.players_online,
-	icon: project.value.icon_url,
-	statusOnline: !!projectV3.value?.minecraft_java_server?.ping?.data,
-	region: projectV3.value?.minecraft_server?.region,
-}))
+const serverProject = computed(() => {
+	if (!project.value) {
+		return undefined
+	}
+	return {
+		name: project.value.title,
+		slug: project.value.slug || project.value.id,
+		numPlayers: projectV3.value?.minecraft_java_server?.ping?.data?.players_online,
+		icon: project.value.icon_url,
+		statusOnline: !!projectV3.value?.minecraft_java_server?.ping?.data,
+		region: projectV3.value?.minecraft_server?.region,
+	}
+})
 
 function handlePlayServerProject() {
 	openInAppModal.value?.show({
@@ -834,6 +851,15 @@ const messages = defineMessages({
 		id: 'project.error.project-not-found',
 		defaultMessage: 'Project not found',
 	},
+	projectSubmitted: {
+		id: 'project-moderation-nags.project-submitted-for-review',
+		defaultMessage: 'Your project has been submitted for review!',
+	},
+	projectApproved: {
+		id: 'project.review.approved',
+		defaultMessage:
+			'Your project has been approved{status, select, unlisted { as unlisted} private { as private} other {}}.',
+	},
 	projectUpdated: {
 		id: 'project.notification.updated.title',
 		defaultMessage: 'Project updated',
@@ -858,9 +884,9 @@ const messages = defineMessages({
 		id: 'project.actions.project-page',
 		defaultMessage: 'Project page',
 	},
-	reviewProject: {
-		id: 'project.actions.review-project',
-		defaultMessage: 'Review project',
+	openInModview: {
+		id: 'project.actions.open-in-modview',
+		defaultMessage: 'Modview',
 	},
 	viewDependents: {
 		id: 'project.actions.view-dependents',
@@ -963,21 +989,25 @@ const { data: projectCheck, error: projectCheckError } = useQuery({
 
 const projectId = computed(() => projectCheck.value?.id)
 
+function showProjectLoadError(error) {
+	const status = error.statusCode ?? error.status ?? 500
+	showError({
+		fatal: true,
+		statusCode: status,
+		message:
+			status === 404
+				? formatMessage(messages.projectNotFound)
+				: formatMessage(messages.errorLoadingProject, {
+						message: error.message ? `: ${error.message}` : '',
+					}),
+	})
+}
+
 watch(
 	projectCheckError,
 	(error) => {
 		if (error) {
-			const status = error.statusCode ?? error.status ?? 500
-			showError({
-				fatal: true,
-				statusCode: status,
-				message:
-					status === 404
-						? formatMessage(messages.projectNotFound)
-						: formatMessage(messages.errorLoadingProject, {
-								message: error.message ? `: ${error.message}` : '',
-							}),
-			})
+			showProjectLoadError(error)
 		}
 	},
 	{ immediate: true },
@@ -991,23 +1021,11 @@ const { data: projectRaw, error: projectV2Error } = useQuery({
 	enabled: computed(() => !!projectId.value),
 })
 
-// Handle project not found - use showError since watch runs outside Nuxt context
 watch(
 	projectV2Error,
 	(error) => {
 		if (error) {
-			// error.statusCode from ModrinthApiError, error.status as fallback
-			const status = error.statusCode ?? error.status ?? 500
-			showError({
-				fatal: true,
-				statusCode: status,
-				message:
-					status === 404
-						? formatMessage(messages.projectNotFound)
-						: formatMessage(messages.errorLoadingProject, {
-								message: error.message ? `: ${error.message}` : '',
-							}),
-			})
+			showProjectLoadError(error)
 		}
 	},
 	{ immediate: true },
@@ -1026,6 +1044,14 @@ const project = computed(() => {
 		),
 	}
 })
+
+const gameAwardsNominee = computed(() => getGameAwardsNominee(project.value))
+const isProjectDescriptionPage = computed(() => route.name === 'type-project')
+
+function dismissGameAwardsVotingDetails() {
+	flags.value.hideGameAwardsVotingDetails = true
+	saveFeatureFlags()
+}
 
 const routeProjectType = computed(() =>
 	Array.isArray(route.params.type) ? route.params.type[0] : route.params.type,
@@ -1340,6 +1366,9 @@ async function invalidateProject() {
 	await queryClient.invalidateQueries({ queryKey: ['project', 'v3', id] })
 	// Prefix match — invalidates members, versions, dependencies, organization
 	await queryClient.invalidateQueries({ queryKey: ['project', id] })
+	if (projectRaw.value?.thread_id) {
+		await queryClient.invalidateQueries({ queryKey: ['thread', projectRaw.value.thread_id] })
+	}
 }
 
 async function redirectIfNewSlug(newSlug, id) {
@@ -1385,24 +1414,23 @@ function mergeV3ProjectPatch(old, data) {
 	return merged
 }
 
-const PROJECT_REVIEW_VALIDATION_ERROR =
-	'project must have no required validation nags before or while under review'
-
 function addProjectMutationErrorNotification(error) {
 	const description =
 		error?.v1Error?.description ??
 		error?.responseData?.description ??
 		error?.data?.description ??
 		error?.message
-	const isProjectReviewValidationError = description === PROJECT_REVIEW_VALIDATION_ERROR
+	const response = error?.responseData ?? error?.data ?? error?.v1Error
+	const isProjectValidationError =
+		Array.isArray(response?.details?.nags) || description === PROJECT_REVIEW_VALIDATION_ERROR
 
 	addNotification({
 		title: formatMessage(
-			isProjectReviewValidationError
+			isProjectValidationError && project.value.status === 'processing'
 				? messages.projectReviewSaveFailed
 				: commonMessages.errorNotificationTitle,
 		),
-		text: isProjectReviewValidationError
+		text: isProjectValidationError
 			? formatMessage(messages.projectReviewSaveFailedDescription)
 			: description,
 		type: 'error',
@@ -1417,7 +1445,17 @@ const patchProjectMutation = useMutation({
 		return data
 	},
 
-	onMutate: async ({ projectId, data }) => {
+	onMutate: async ({ projectId, data, optimistic = true }) => {
+		await linkValidation.validateSave({
+			description: data.body,
+			license_url: data.license_url,
+			link_urls: Object.fromEntries(
+				['issues', 'source', 'wiki', 'discord']
+					.filter((field) => data[`${field}_url`] !== undefined)
+					.map((field) => [field, data[`${field}_url`]]),
+			),
+		})
+		if (!optimistic) return
 		await queryClient.cancelQueries({ queryKey: ['project', 'v2', projectId] })
 		await queryClient.cancelQueries({ queryKey: ['project', 'v3', projectId] })
 
@@ -1452,40 +1490,20 @@ const patchProjectMutation = useMutation({
 	},
 })
 
-// Mutation for changing project status (setProcessing)
 const patchStatusMutation = useMutation({
-	mutationFn: async (variables) => {
-		await client.labrinth.projects_v2.edit(variables.projectId, { status: variables.status })
+	mutationFn: async ({ projectId }) => {
+		const updated = await submitProjectForReview(projectId, client)
+		queryClient.setQueryData(['project', 'v3', projectId], updated)
+		return updated
 	},
-
-	onMutate: async ({ projectId, status }) => {
-		await queryClient.cancelQueries({ queryKey: ['project', 'v2', projectId] })
-
-		const previousProject = queryClient.getQueryData(['project', 'v2', projectId])
-
-		queryClient.setQueryData(['project', 'v2', projectId], (old) => {
-			if (!old) return old
-			return { ...old, status }
-		})
-
-		return { previousProject, projectId }
-	},
-
-	onSuccess: async (_data, { threadId }) => {
-		if (threadId) {
-			await queryClient.invalidateQueries({ queryKey: ['thread', threadId] })
-		}
-	},
-
-	onError: (err, _variables, context) => {
-		if (context?.previousProject) {
-			queryClient.setQueryData(['project', 'v2', context.projectId], context.previousProject)
-		}
-		addProjectMutationErrorNotification(err)
-	},
-
-	onSettled: async () => {
-		await invalidateProject()
+	onError: (error) => addProjectMutationErrorNotification(error),
+	onSettled: async (_, __, { projectId, threadId }) => {
+		await Promise.all([
+			queryClient.invalidateQueries({ queryKey: ['project', 'v2', projectId] }),
+			queryClient.invalidateQueries({ queryKey: ['project', 'v3', projectId] }),
+			queryClient.invalidateQueries({ queryKey: ['project', projectId] }),
+			queryClient.invalidateQueries({ queryKey: ['thread', threadId] }),
+		])
 	},
 })
 
@@ -1497,7 +1515,9 @@ const patchProjectV3Mutation = useMutation({
 		return data
 	},
 
-	onMutate: async ({ projectId, data }) => {
+	onMutate: async ({ projectId, data, optimistic = true }) => {
+		await linkValidation.validateSave(data)
+		if (!optimistic) return
 		await queryClient.cancelQueries({ queryKey: ['project', 'v3', projectId] })
 		await queryClient.cancelQueries({ queryKey: ['project', 'v2', projectId] })
 
@@ -1524,8 +1544,8 @@ const patchProjectV3Mutation = useMutation({
 		addProjectMutationErrorNotification(err)
 	},
 
-	onSettled: () => {
-		void invalidateProject()
+	onSettled: async () => {
+		await invalidateProject()
 	},
 })
 
@@ -1709,6 +1729,17 @@ const members = computed(() => {
 	return owner ? [owner, ...rest] : rest
 })
 
+const showCreatorStats = computed(
+	() =>
+		isStaff(auth.value.user) &&
+		modSettings.value.get(moderationSettings.General.ShowCreatorStatsOnPublicPages),
+)
+const creatorStats = useCreatorProjectStats(
+	computed(() => members.value.map((member) => member.user.id)),
+	computed(() => organization.value?.id ?? ''),
+	showCreatorStats,
+)
+
 const isMember = computed(
 	() => auth.value.user && allMembers.value.some((x) => x.user.id === auth.value.user.id),
 )
@@ -1745,19 +1776,51 @@ const currentMember = computed(() => {
 const {
 	data: projectValidationResponse,
 	isFetching: projectValidationLoading,
+	isError: backendValidationError,
 	refetch: refetchProjectValidation,
-} = useQuery({
-	queryKey: computed(() => ['project', projectId.value, 'validation', 'v3']),
-	queryFn: () => client.labrinth.projects_v3.validate(projectId.value),
-	staleTime: 0,
-	enabled: computed(() => !!projectId.value && !!currentMember.value?.accepted),
+} = useQuery(
+	computed(() => ({
+		...projectQueryOptions.validation(projectId.value, client),
+		enabled: !!projectId.value && !!currentMember.value?.accepted,
+	})),
+)
+
+const linkValidation = useProjectLinkValidation(
+	projectId,
+	projectV3,
+	() => !!currentMember.value?.accepted,
+)
+const projectLinksNetworkValidationLoading = linkValidation.isChecking
+const reviewSubmissionPending = ref(false)
+const reviewSubmissionLoading = computed(
+	() =>
+		projectValidationLoading.value ||
+		projectLinksNetworkValidationLoading.value ||
+		reviewSubmissionPending.value,
+)
+const projectValidation = computed(() => {
+	const validation = projectValidationResponse.value
+	if (!validation || backendValidationError.value || linkValidation.isError.value) return null
+	return { ...validation, nags: [...validation.nags, ...linkValidation.nags.value] }
 })
 
-const projectValidation = computed(() => projectValidationResponse.value ?? null)
-
 async function refreshProjectValidation() {
-	const result = await refetchProjectValidation()
-	return result.data ?? null
+	const projectIdAtStart = projectId.value
+	const [result, network] = await Promise.all([
+		refetchProjectValidation({ cancelRefetch: false }),
+		linkValidation.refresh(),
+	])
+	await nextTick()
+	if (
+		!result.isSuccess ||
+		!network.isSuccess ||
+		projectId.value !== projectIdAtStart ||
+		projectValidationLoading.value ||
+		projectLinksNetworkValidationLoading.value
+	) {
+		return null
+	}
+	return projectValidation.value
 }
 
 const canAccessSettings = computed(() => !!currentMember.value?.accepted)
@@ -2003,19 +2066,16 @@ const projectHeaderMoreActions = computed(() => {
 		},
 		{ type: 'divider' },
 		{
-			id: 'moderation-checklist',
-			label: formatMessage(messages.reviewProject),
+			id: 'open-in-modview',
+			label: formatMessage(messages.openInModview),
 			icon: ScaleIcon,
-			action: openModerationChecklistFromMenu,
-			tone: 'orange',
-			shown: !!auth.value.user && isStaff && !showModerationChecklist.value,
-		},
-		{
-			id: 'tech-review',
-			label: 'Tech review',
-			icon: ScanEyeIcon,
 			type: 'link',
-			to: `/moderation/technical-review/${project.value?.id}`,
+			target: '_blank',
+			rel: 'noopener noreferrer',
+			to: {
+				path: '/moderation/project-review',
+				query: { project: projectId },
+			},
 			tone: 'orange',
 			shown: !!auth.value.user && isStaff,
 		},
@@ -2087,18 +2147,6 @@ function getDependentSearchTypes() {
 	return projectTypes.length > 0 ? projectTypes : ['mod']
 }
 
-const createCanonicalUrl = () =>
-	project.value ? `https://modrinth.com/project/${project.value.id}` : undefined
-
-useHead({
-	link: [
-		{
-			rel: 'canonical',
-			href: createCanonicalUrl,
-		},
-	],
-})
-
 if (!route.name.startsWith('type-project-settings')) {
 	useSeoMeta({
 		title: () => title.value,
@@ -2109,13 +2157,14 @@ if (!route.name.startsWith('type-project-settings')) {
 			project.value
 				? (project.value?.icon_url ?? 'https://cdn.modrinth.com/placeholder-square.png')
 				: 'https://cdn.modrinth.com/not-found.png',
-		ogUrl: createCanonicalUrl,
-		robots: () => (project.value?.status === 'approved' ? 'all' : 'noindex'),
+		robots: () => {
+			if (String(route.name ?? '').startsWith('type-project-moderation')) return 'noindex'
+			return project.value?.status === 'approved' ? 'all' : 'noindex'
+		},
 	})
 } else {
 	useSeoMeta({
 		robots: 'noindex',
-		ogUrl: createCanonicalUrl,
 	})
 }
 
@@ -2144,7 +2193,7 @@ function reportProjectFromHeader() {
 	if (auth.value.user) {
 		reportProject(project.value.id)
 	} else {
-		navigateTo(getSignInRouteObj(route, getReportPath('project', project.value.id)))
+		void promptAuth(getSignInRouteObj(route, getReportPath('project', project.value.id)))
 	}
 }
 
@@ -2162,26 +2211,54 @@ watch(
 )
 
 async function setProcessing() {
-	// Guard against multiple submissions while mutation is pending
-	if (patchStatusMutation.isPending.value) return
-
+	if (
+		patchStatusMutation.isPending.value ||
+		(!isStaff(auth.value.user) &&
+			!canSubmitProjectForReview(projectValidation.value, reviewSubmissionLoading.value)) ||
+		(isRejected(project.value) && !canResubmitProjectForReview(thread.value))
+	) {
+		return false
+	}
+	reviewSubmissionPending.value = true
 	startLoading()
-	patchStatusMutation.mutate(
-		{
+	try {
+		const validation = isStaff(auth.value.user) ? null : await refreshProjectValidation()
+		if (
+			(!isStaff(auth.value.user) && !canSubmitProjectForReview(validation, false)) ||
+			(isRejected(project.value) && !canResubmitProjectForReview(thread.value))
+		) {
+			return false
+		}
+		const updated = await patchStatusMutation.mutateAsync({
 			projectId: project.value.id,
-			status: 'processing',
 			threadId: project.value.thread_id,
-		},
-		{ onSettled: () => stopLoading() },
-	)
+		})
+		if (project.value.id === updated.id)
+			addNotification({
+				title: formatMessage(commonMessages.successLabel),
+				text: formatMessage(
+					isApproved(updated) ? messages.projectApproved : messages.projectSubmitted,
+					{
+						status: updated.status,
+					},
+				),
+				type: 'success',
+			})
+		return true
+	} catch {
+		return false
+	} finally {
+		reviewSubmissionPending.value = false
+		stopLoading()
+	}
 }
 
-async function patchProject(resData, quiet = false) {
+async function patchProject(resData, quiet = false, throwOnError = false) {
 	startLoading()
 
-	return new Promise((resolve) => {
+	return new Promise((resolve, reject) => {
 		patchProjectMutation.mutate(
-			{ projectId: project.value.id, data: resData },
+			{ projectId: project.value.id, data: resData, optimistic: !throwOnError },
 			{
 				onSuccess: async () => {
 					if (!quiet) {
@@ -2193,19 +2270,19 @@ async function patchProject(resData, quiet = false) {
 					}
 					resolve(true)
 				},
-				onError: () => resolve(false),
+				onError: (error) => (throwOnError ? reject(error) : resolve(false)),
 				onSettled: () => stopLoading(),
 			},
 		)
 	})
 }
 
-async function patchProjectV3(resData, quiet = false) {
+async function patchProjectV3(resData, quiet = false, throwOnError = false) {
 	startLoading()
 
-	return new Promise((resolve) => {
+	return new Promise((resolve, reject) => {
 		patchProjectV3Mutation.mutate(
-			{ projectId: project.value.id, data: resData },
+			{ projectId: project.value.id, data: resData, optimistic: !throwOnError },
 			{
 				onSuccess: async () => {
 					if (!quiet) {
@@ -2217,7 +2294,7 @@ async function patchProjectV3(resData, quiet = false) {
 					}
 					resolve(true)
 				},
-				onError: () => resolve(false),
+				onError: (error) => (throwOnError ? reject(error) : resolve(false)),
 				onSettled: () => stopLoading(),
 			},
 		)
@@ -2239,30 +2316,58 @@ async function patchIcon(icon) {
 	})
 }
 
-async function createGalleryItem(file, title, description, featured, ordering) {
+async function createGalleryItem(
+	file,
+	title,
+	description,
+	featured,
+	ordering,
+	throwOnError = false,
+) {
 	startLoading()
 
-	return new Promise((resolve) => {
+	return new Promise((resolve, reject) => {
 		createGalleryItemMutation.mutate(
-			{ projectId: project.value.id, file, title, description, featured, ordering },
+			{
+				projectId: project.value.id,
+				file,
+				title,
+				description,
+				featured,
+				ordering,
+			},
 			{
 				onSuccess: () => resolve(true),
-				onError: () => resolve(false),
+				onError: (error) => (throwOnError ? reject(error) : resolve(false)),
 				onSettled: () => stopLoading(),
 			},
 		)
 	})
 }
 
-async function editGalleryItem(imageUrl, title, description, featured, ordering) {
+async function editGalleryItem(
+	imageUrl,
+	title,
+	description,
+	featured,
+	ordering,
+	throwOnError = false,
+) {
 	startLoading()
 
-	return new Promise((resolve) => {
+	return new Promise((resolve, reject) => {
 		editGalleryItemMutation.mutate(
-			{ projectId: project.value.id, imageUrl, title, description, featured, ordering },
+			{
+				projectId: project.value.id,
+				imageUrl,
+				title,
+				description,
+				featured,
+				ordering,
+			},
 			{
 				onSuccess: () => resolve(true),
-				onError: () => resolve(false),
+				onError: (error) => (throwOnError ? reject(error) : resolve(false)),
 				onSettled: () => stopLoading(),
 			},
 		)
@@ -2292,65 +2397,9 @@ async function copyPermalink() {
 	await navigator.clipboard.writeText(`${config.public.siteUrl}/project/${project.value.id}`)
 }
 
-const collapsedChecklist = useLocalStorage(`project-checklist-collapsed-${project.value.id}`, false)
-
-const showModerationChecklist = ref(false)
-const collapsedModerationChecklist = useLocalStorage('collapsed-moderation-checklist', false)
-
-function consumeShowChecklistHistoryState() {
-	if (!import.meta.client) return false
-	if (!window.history?.state?.showChecklist) return false
-
-	const state = { ...window.history.state }
-	delete state.showChecklist
-	window.history.replaceState(state, '', window.location.href)
-	return true
-}
-
-function setModerationChecklistOpen(open) {
-	showModerationChecklist.value = open
-}
-
-async function openModerationChecklistFromMenu() {
-	const projectId = project.value?.id
-	if (!projectId) return
-
-	await moderationQueue.ready
-	setModerationChecklistOpen(true)
-}
-
-watch(
-	() => project.value?.id,
-	async (projectId, _previousProjectId, onCleanup) => {
-		if (!import.meta.client || !projectId) return
-
-		let cancelled = false
-		onCleanup(() => {
-			cancelled = true
-		})
-
-		const openedFromNavigation = consumeShowChecklistHistoryState()
-		await moderationQueue.ready
-		if (cancelled) return
-
-		if (openedFromNavigation) {
-			setModerationChecklistOpen(true)
-			return
-		}
-
-		const storedState = await loadChecklistState(projectId)
-		if (cancelled) return
-
-		if (storedState !== null) {
-			showModerationChecklist.value = storedState.open ?? false
-			return
-		}
-
-		const shouldRecoverFromQueue =
-			moderationQueue.isQueueMode && moderationQueue.getCurrentProjectId() === projectId
-		showModerationChecklist.value = shouldRecoverFromQueue
-	},
-	{ immediate: true },
+const collapsedChecklist = useLocalStorage(
+	computed(() => `project-checklist-collapsed-${projectId.value ?? ''}`),
+	false,
 )
 
 function triggerDownloadAnimation() {
@@ -2359,6 +2408,8 @@ function triggerDownloadAnimation() {
 }
 
 const INSTALL_CONTEXT_QUERY_KEYS = ['sid', 'wid', 'from', 'shi']
+/** Install context plus the versions filters (`g`/`l`) set when arriving from browse. */
+const PROJECT_TAB_QUERY_KEYS = [...INSTALL_CONTEXT_QUERY_KEYS, 'g', 'l']
 
 function getInstallContextQueryString(keys = INSTALL_CONTEXT_QUERY_KEYS) {
 	const params = new URLSearchParams()
@@ -2381,7 +2432,7 @@ function getInstallContextQueryString(keys = INSTALL_CONTEXT_QUERY_KEYS) {
 }
 
 function withInstallContextQuery(path) {
-	return `${path}${getInstallContextQueryString()}`
+	return `${path}${getInstallContextQueryString(PROJECT_TAB_QUERY_KEYS)}`
 }
 
 async function deleteVersion(id) {
@@ -2396,18 +2447,12 @@ async function deleteVersion(id) {
 	stopLoading()
 }
 
-// moderation project keybinds
-
 onMounted(() => window.addEventListener('keydown', handleKeybinds))
 onUnmounted(() => window.removeEventListener('keydown', handleKeybinds))
 
 function handleKeybinds(event) {
 	if (!isStaff(auth.value.user)) return
-	if (
-		!showModerationChecklist.value &&
-		!modSettings.value.get(moderationSettings.General.ProjectKeybinds)
-	)
-		return
+	if (!modSettings.value.get(moderationSettings.General.EnableProjectKeybinds)) return
 
 	keybinds.value.handle(event, {
 		project: projectRaw.value,
@@ -2417,6 +2462,8 @@ function handleKeybinds(event) {
 }
 
 const navLinks = computed(() => {
+	if (!project.value) return []
+
 	const routeType = route.params.type || project.value.project_type
 	const projectUrl = `/${routeType}/${project.value.slug ? project.value.slug : project.value.id}`
 
@@ -2469,6 +2516,7 @@ provideProjectPageContext({
 	organization,
 	projectValidation,
 	projectValidationLoading,
+	projectLinksNetworkValidationLoading,
 	// Lazy version loading
 	versions,
 	versionsLoading,

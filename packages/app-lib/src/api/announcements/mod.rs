@@ -294,7 +294,7 @@ pub async fn suppress(state: &State, id: &str) -> crate::Result<()> {
 }
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
-	format!("{:x}", Sha256::digest(bytes))
+	Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 pub(crate) fn input(message: impl Into<String>) -> crate::Error {

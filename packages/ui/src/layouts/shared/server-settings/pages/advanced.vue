@@ -14,7 +14,7 @@
 			<div class="flex flex-col gap-6">
 				<!-- SFTP section -->
 				<div class="flex flex-col gap-2">
-					<div class="flex flex-col items-center justify-between gap-2 sm:flex-row">
+					<div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
 						<span class="text-lg font-semibold text-contrast">SFTP</span>
 						<div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
 							<Button
@@ -42,7 +42,10 @@
 						</div>
 					</div>
 
-					<div class="flex flex-col gap-2.5 rounded-2xl bg-surface-2 p-4">
+					<div
+						class="flex flex-col gap-2.5 rounded-2xl border border-solid border-surface-5 p-4"
+						:class="isApp ? 'bg-surface-3' : 'bg-surface-2'"
+					>
 						<span class="text-lg font-semibold text-contrast">Server Address</span>
 						<Button
 							v-tooltip="sftpCopyTooltip('Copy SFTP server address')"
@@ -112,7 +115,7 @@
 
 				<!-- Startup command section -->
 				<div class="flex flex-col gap-2.5">
-					<div class="flex h-10 flex-col items-end justify-between gap-4 sm:flex-row">
+					<div class="flex min-h-10 items-center justify-between gap-4">
 						<label for="startup-command-field" class="mb-0.5 flex flex-col gap-2">
 							<span class="text-lg font-semibold text-contrast">Startup command</span>
 						</label>
@@ -125,7 +128,7 @@
 								startupCommand === defaultStartupCommand ||
 								!canUseAdvancedSettings
 							"
-							class="relative !w-full sm:!w-auto"
+							class="relative shrink-0"
 							@click="resetToDefault"
 						>
 							<UpdatedIcon class="h-5 w-5" />
@@ -245,6 +248,7 @@ import { Button, ButtonLink, IconButton } from '#ui/components/base/buttons'
 import SaveBanner from '#ui/components/servers/SaveBanner.vue'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
 import { useServerPermissions } from '#ui/composables/server-permissions'
+import { injectServerSettings } from '#ui/layouts/shared/server-settings/providers/server-settings'
 import {
 	injectModrinthClient,
 	injectModrinthServerContext,
@@ -253,6 +257,7 @@ import {
 
 const { addNotification } = injectNotificationManager()
 const { server, serverId, worldId } = injectModrinthServerContext()
+const { isApp } = injectServerSettings()
 const client = injectModrinthClient()
 const queryClient = useQueryClient()
 const { formatMessage } = useVIntl()

@@ -7,9 +7,34 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .invoke_handler(tauri::generate_handler![
             settings_get,
             settings_set,
-            cancel_directory_change
+            store_usage,
+            store_cleanup,
+            store_set_cache_limit,
+            cancel_directory_change,
+            default_app_directory,
+            reset_analytics_installation_id
         ])
         .build()
+}
+
+#[tauri::command]
+pub async fn default_app_directory() -> Result<std::path::PathBuf> {
+    Ok(settings::default_app_directory().await?)
+}
+
+#[tauri::command]
+pub async fn store_usage() -> Result<settings::StoreUsage> {
+    Ok(settings::store_usage().await?)
+}
+
+#[tauri::command]
+pub async fn store_cleanup() -> Result<u64> {
+    Ok(settings::store_cleanup().await?)
+}
+
+#[tauri::command]
+pub async fn store_set_cache_limit(bytes: u64) -> Result<()> {
+    Ok(settings::store_set_cache_limit(bytes).await?)
 }
 
 // Get full settings
@@ -26,6 +51,15 @@ pub async fn settings_get() -> Result<Settings> {
 pub async fn settings_set(settings: Settings) -> Result<()> {
     settings::set(settings).await?;
     Ok(())
+}
+
+/// Replaces the analytics installation ID with a new random one and returns
+/// it.
+///
+/// invoke('plugin:settings|reset_analytics_installation_id')
+#[tauri::command]
+pub async fn reset_analytics_installation_id() -> Result<uuid::Uuid> {
+    Ok(theseus::analytics::reset_installation_id().await?)
 }
 
 #[tauri::command]

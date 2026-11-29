@@ -32,6 +32,7 @@ import {
 	SmartClickable,
 	TagItem,
 	TeleportOverflowMenu,
+	Tooltip,
 	useFormatDateTime,
 	useFormatNumber,
 	useRelativeTime,
@@ -40,21 +41,22 @@ import {
 import { getPingLevel } from '@modrinth/utils/utils'
 import { autoToHTML } from '@sfirew/minecraft-motd-parser'
 import dayjs from 'dayjs'
-import { Tooltip } from 'floating-vue'
 import type { Component } from 'vue'
 import { computed, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { getInstanceIconUrl } from '@/helpers/instance'
 import { copyToClipboard, createInstanceShortcut } from '@/helpers/utils'
-import type {
-	ProtocolVersion,
-	ServerStatus,
-	ServerWorld,
-	SingleplayerWorld,
-	World,
+import {
+	getWorldDisplayName,
+	getWorldIdentifier,
+	type ProtocolVersion,
+	type ServerStatus,
+	type ServerWorld,
+	set_world_display_status,
+	type SingleplayerWorld,
+	type World,
 } from '@/helpers/worlds.ts'
-import { getWorldIdentifier, set_world_display_status } from '@/helpers/worlds.ts'
 
 import { LockIcon } from '../../../../../../packages/assets/generated-icons'
 
@@ -82,7 +84,7 @@ const props = withDefaults(
 		startingInstance?: boolean
 		supportsServerQuickPlay?: boolean
 		supportsWorldQuickPlay?: boolean
-		quarantined?: boolean
+		launchBlocked?: boolean
 		currentProtocol?: ProtocolVersion | null
 		highlighted?: boolean
 
@@ -119,7 +121,7 @@ const props = withDefaults(
 		startingInstance: false,
 		supportsServerQuickPlay: true,
 		supportsWorldQuickPlay: false,
-		quarantined: false,
+		launchBlocked: false,
 		currentProtocol: null,
 
 		refreshing: false,
@@ -200,11 +202,11 @@ const compactTooltip = computed(() => {
 })
 
 async function createShortcut() {
-	if (!shortcutInstanceId.value || props.quarantined) return
+	if (!shortcutInstanceId.value || props.launchBlocked) return
 
 	try {
 		const shortcutPath = await createInstanceShortcut(
-			props.world.name,
+			getWorldDisplayName(props.world),
 			shortcutInstanceId.value,
 			props.world.type === 'server'
 				? { server: (props.world as ServerWorld).address }
@@ -351,14 +353,14 @@ const showStop = computed(
 )
 const playDisabled = computed(
 	() =>
-		props.quarantined ||
+		props.launchBlocked ||
 		playingOtherWorld.value ||
 		props.startingInstance ||
 		(props.world.type === 'server' && !props.supportsServerQuickPlay) ||
 		(props.world.type === 'singleplayer' && !props.supportsWorldQuickPlay),
 )
 const playTooltip = computed(() => {
-	if (props.quarantined) return formatMessage(messages.instanceLocked)
+	if (props.launchBlocked) return formatMessage(messages.instanceLocked)
 	if (props.world.type === 'server') {
 		if (!props.supportsServerQuickPlay) return formatMessage(messages.noServerQuickPlay)
 		if (playingOtherWorld.value) return formatMessage(messages.gameAlreadyOpen)
@@ -377,7 +379,7 @@ const overflowOptions = computed((): ButtonMenuOption[] => [
 		label: formatMessage(messages.playInstance),
 		icon: PlayIcon,
 		shown: !!props.instanceId,
-		disabled: props.playingInstance || props.quarantined,
+		disabled: props.playingInstance || props.launchBlocked,
 		action: () => emit('play-instance'),
 	},
 	{
@@ -460,7 +462,7 @@ const overflowOptions = computed((): ButtonMenuOption[] => [
 		id: 'create-shortcut',
 		label: formatMessage(messages.createShortcut),
 		icon: ExternalIcon,
-		shown: !!shortcutInstanceId.value && !props.quarantined,
+		shown: !!shortcutInstanceId.value && !props.launchBlocked,
 		action: () => createShortcut(),
 	},
 	{
@@ -623,7 +625,7 @@ function openContextMenu(event: MouseEvent) {
 				<div class="flex flex-col justify-center gap-0.5 h-full">
 					<div class="flex items-center gap-1.5">
 						<div class="text-base text-contrast font-semibold truncate">
-							{{ world.name }}
+							{{ getWorldDisplayName(world) }}
 						</div>
 						<TagItem
 							v-if="managed"
@@ -636,7 +638,6 @@ function openContextMenu(event: MouseEvent) {
 						<span
 							v-if="world.type === 'server' && world.source === 'user_synced'"
 							v-tooltip="formatMessage(messages.syncedServer)"
-							:aria-label="formatMessage(messages.syncedServer)"
 							role="img"
 							tabindex="0"
 							class="inline-flex shrink-0 cursor-help items-center justify-center rounded-full border border-solid border-brand-blue bg-highlight-blue px-2.5 py-1 text-brand-blue smart-clickable:allow-pointer-events focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-shadow"

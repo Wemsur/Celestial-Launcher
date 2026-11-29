@@ -1,3 +1,4 @@
+import type { IconConfig } from '@modrinth/api-client'
 import type {
 	AbstractWebNotificationManager,
 	CreationFlowContextValue,
@@ -26,11 +27,11 @@ import { list } from '@/helpers/instance'
 import { library_default_path, library_list } from '@/helpers/library'
 import { pickInstallLibrary } from '@/providers/library-picker'
 import { get_loader_versions as getLoaderManifest } from '@/helpers/metadata.js'
-import type { InstanceIconConfig, InstanceLoader } from '@/helpers/types'
+import type { InstanceLoader } from '@/helpers/types'
 
 export function setupCreationModal(
 	notificationManager: AbstractWebNotificationManager,
-	getGeneratedIconConfig?: (iconPath: string) => InstanceIconConfig | null,
+	getGeneratedIconConfig?: (iconPath: string) => IconConfig | null,
 	appEvents?: AppEvents,
 ) {
 	const { handleError } = notificationManager
@@ -145,7 +146,6 @@ export function setupCreationModal(
 			icon_url: project.raw_icon_url,
 		})
 		await navigateToCreatedInstance(job)
-		trackEvent('InstanceCreate', { source: 'CreationModalModpack' })
 	}
 
 	async function proceedWithModpackFileCreation(location: CreatePackLocation) {
@@ -158,7 +158,6 @@ export function setupCreationModal(
 			library?.format ?? null,
 		)
 		await navigateToCreatedInstance(job)
-		trackEvent('InstanceCreate', { source: 'CreationModalModpackFile' })
 	}
 
 	async function handleCreate(config: CreationFlowContextValue) {
@@ -169,7 +168,7 @@ export function setupCreationModal(
 				const instances = (await list().catch(handleError)) ?? []
 				const existingInstance = instances?.find((i) => i.link?.project_id === projectId)
 
-				if (existingInstance && !appSettings.getFeatureFlag('skip_non_essential_warnings')) {
+				if (existingInstance && !appSettings.skipNonEssentialWarnings) {
 					pendingModpackCreation.value = { projectId, versionId, name }
 					installationModal.value?.hide()
 					modpackAlreadyInstalledModal.value?.show(existingInstance.name, existingInstance.id)
@@ -195,7 +194,6 @@ export function setupCreationModal(
 						}
 					}
 				}
-				trackEvent('InstanceCreate', { source: 'CreationModalImport' })
 				if (importCount === 1 && importedInstanceId) {
 					await router.push(`/instance/${encodeURIComponent(importedInstanceId)}`)
 				}
@@ -258,10 +256,6 @@ export function setupCreationModal(
 					: null,
 			})
 			await navigateToCreatedInstance(job)
-
-			trackEvent('InstanceCreate', {
-				source: 'CreationModal',
-			})
 		} catch (err) {
 			handleError(err as Error)
 		}

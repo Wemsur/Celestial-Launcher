@@ -1,4 +1,6 @@
 use crate::util::error::ApiContext as _;
+use crate::util::temporal::TemporalClient;
+use anyhow::anyhow;
 use std::collections::HashMap;
 
 use super::ApiError;
@@ -17,6 +19,7 @@ use crate::models::pats::Scopes;
 use crate::models::teams::{OrganizationPermissions, ProjectPermissions};
 use crate::models::v3::user_limits::UserLimits;
 use crate::queue::session::AuthQueue;
+use crate::routes::internal::globals::GLOBALS;
 use crate::routes::v3::project_creation::CreateError;
 use crate::search::SearchState;
 use crate::util::error::Context;
@@ -64,16 +67,15 @@ pub async fn organization_projects_get(
         Scopes::ORGANIZATION_READ | Scopes::PROJECT_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     let organization_data = DBOrganization::get(&id, &**pool, &redis)
         .await
-        .wrap_internal_err("fetching organization from database")?;
+        .internal_context("fetching organization from database")?;
     if let Some(organization) = organization_data
         && is_visible_organization(&organization, &current_user, &pool, &redis)
             .await
-            .wrap_api_err("checking organization visibility")?
+            .api_context("checking organization visibility")?
     {
         let project_ids = sqlx::query!(
             "
@@ -87,7 +89,7 @@ pub async fn organization_projects_get(
         .map_ok(|m| database::models::DBProjectId(m.id))
         .try_collect::<Vec<_>>()
         .await
-        .wrap_internal_err("fetching project IDs from database")?;
+        .internal_context("fetching project IDs from database")?;
 
         let projects_data = crate::database::models::DBProject::get_many_ids(
             &project_ids,
@@ -95,16 +97,16 @@ pub async fn organization_projects_get(
             &redis,
         )
         .await
-        .wrap_api_err("fetching organization projects")?;
+        .internal_context("fetching organization projects")?;
 
         let projects =
             filter_visible_projects(projects_data, &current_user, &pool, true)
                 .await
-                .wrap_api_err("filtering visible projects")?;
+                .api_context("filtering visible projects")?;
 
         Ok(HttpResponse::Ok().json(projects))
     } else {
-        Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+        Err(ApiError::NotFound(anyhow!("resource not found")))
     }
 }
 
@@ -138,10 +140,9 @@ pub async fn organization_create(
         &session_queue,
         Scopes::ORGANIZATION_CREATE,
     )
-    .await?
-    .1;
+    .await?;
 
-    require_verified_email(&current_user)?;
+    require_verified_email(&current_user.user)?;
 
     let limits =
         UserLimits::get_for_organizations(&current_user, &pool).await?;
@@ -178,7 +179,7 @@ pub async fn organization_create(
     // Create organization managerial team
     let team = team_item::TeamBuilder {
         members: vec![team_item::TeamMemberBuilder {
-            user_id: current_user.id.into(),
+            user_id: current_user.user.id.into(),
             role: crate::models::teams::DEFAULT_ROLE.to_owned(),
             is_owner: true,
             permissions: ProjectPermissions::all(),
@@ -213,7 +214,7 @@ pub async fn organization_create(
     let members_data = if let Some(member_data) = member_data {
         vec![crate::models::teams::TeamMember::from_model(
             member_data,
-            current_user.clone(),
+            current_user.user.clone(),
             false,
         )]
     } else {
@@ -246,22 +247,21 @@ pub async fn organization_get(
         Scopes::ORGANIZATION_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
-    let user_id = current_user.as_ref().map(|x| x.id.into());
+    let user_id = current_user.as_ref().map(|x| x.user.id.into());
 
     let organization_data = DBOrganization::get(&id, &**pool, &redis)
         .await
-        .wrap_internal_err("fetching organization from database")?;
+        .internal_context("fetching organization from database")?;
     if let Some(data) = organization_data
         && is_visible_organization(&data, &current_user, &pool, &redis)
             .await
-            .wrap_api_err("checking organization visibility")?
+            .api_context("checking organization visibility")?
     {
         let members_data =
             DBTeamMember::get_from_team_full(data.team_id, &**pool, &redis)
                 .await
-                .wrap_internal_err("fetching team members from database")?;
+                .internal_context("fetching team members from database")?;
 
         let users = crate::database::models::DBUser::get_many_ids(
             &members_data.iter().map(|x| x.user_id).collect::<Vec<_>>(),
@@ -269,13 +269,13 @@ pub async fn organization_get(
             &redis,
         )
         .await
-        .wrap_internal_err("fetching users from database")?;
+        .internal_context("fetching users from database")?;
         let logged_in = current_user
             .as_ref()
             .and_then(|user| {
                 members_data
                     .iter()
-                    .find(|x| x.user_id == user.id.into() && x.accepted)
+                    .find(|x| x.user_id == user.user.id.into() && x.accepted)
             })
             .is_some();
         let team_members: Vec<_> = members_data
@@ -300,19 +300,22 @@ pub async fn organization_get(
 
         let mut organization =
             models::organizations::Organization::from(data, team_members);
-        if current_user.as_ref().is_some_and(|x| x.role.is_mod()) {
+        if current_user
+            .as_ref()
+            .is_some_and(|x| x.scopes.contains(Scopes::MODERATION_READ))
+        {
             let note = DBModerationNote::get_organization(
                 organization.id.into(),
                 &**pool,
                 &redis,
             )
             .await
-            .wrap_internal_err("fetching moderation note from database")?;
+            .internal_context("fetching moderation note from database")?;
             organization.moderation_notes = Some(note.map(Into::into));
         }
         return Ok(HttpResponse::Ok().json(organization));
     }
-    Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+    Err(ApiError::NotFound(anyhow!("resource not found")))
 }
 
 #[utoipa::path(tag = "organizations", responses((status = NO_CONTENT)))]
@@ -333,49 +336,48 @@ pub async fn organization_notes_edit(
         Scopes::SESSION_ACCESS,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
-    if !user.role.is_mod() {
-        return Err(ApiError::Auth(eyre::eyre!(
+    if !user.scopes.contains(Scopes::MODERATION_WRITE) {
+        return Err(ApiError::Auth(anyhow!(
             "you do not have permission to edit moderation notes",
         )));
     }
 
     new_note
         .validate_not_empty()
-        .wrap_api_err("validating not empty")?;
+        .api_context("validating not empty")?;
     let expected_version =
         crate::models::moderation_notes::parse_if_match_header(&req)
-            .wrap_api_err(
+            .api_context(
                 "executing `moderation_notes::parse_if_match_header`",
             )?;
 
     let organization =
         DBOrganization::get(&info.into_inner().0, &**pool, &redis)
             .await
-            .wrap_internal_err("fetching organization from database")?
-            .wrap_not_found_err("resource not found")?;
+            .internal_context("fetching organization from database")?
+            .not_found_context("resource not found")?;
 
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
     if let Some(expected) = expected_version {
         let updated = DBModerationNote::update(
             None,
             Some(organization.id),
-            user.id.into(),
+            user.user.id.into(),
             expected,
             new_note.notes.as_deref(),
             new_note.user_rating,
             &mut transaction,
         )
         .await
-        .wrap_internal_err("updating moderation note in database")?;
+        .internal_context("updating moderation note in database")?;
 
         if updated.is_none() {
-            return Err(ApiError::PreconditionFailed(eyre::eyre!(
+            return Err(ApiError::PreconditionFailed(anyhow!(
                 "moderation note version does not match",
             )));
         }
@@ -383,16 +385,16 @@ pub async fn organization_notes_edit(
         let updated = DBModerationNote::insert(
             None,
             Some(organization.id),
-            user.id.into(),
+            user.user.id.into(),
             new_note.notes.as_deref(),
             new_note.user_rating,
             &mut transaction,
         )
         .await
-        .wrap_internal_err("inserting moderation note into database")?;
+        .internal_context("inserting moderation note into database")?;
 
         if updated.is_none() {
-            return Err(ApiError::PreconditionRequired(eyre::eyre!(
+            return Err(ApiError::PreconditionRequired(anyhow!(
                 "moderation note version does not match",
             )));
         }
@@ -401,10 +403,10 @@ pub async fn organization_notes_edit(
     transaction
         .commit()
         .await
-        .wrap_internal_err("committing database transaction")?;
+        .internal_context("committing database transaction")?;
     DBModerationNote::clear_organization_cache(organization.id, &redis)
         .await
-        .wrap_internal_err("clearing cached moderation note in Redis")?;
+        .internal_context("clearing cached moderation note in Redis")?;
 
     Ok(HttpResponse::NoContent().finish())
 }
@@ -428,10 +430,10 @@ pub async fn organizations_get(
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
     let ids = serde_json::from_str::<Vec<&str>>(&ids.ids)
-        .wrap_request_err("deserializing JSON data")?;
+        .request_context("deserializing JSON data")?;
     let organizations_data = DBOrganization::get_many(&ids, &**pool, &redis)
         .await
-        .wrap_internal_err("fetching organizations from database")?;
+        .internal_context("fetching organizations from database")?;
     let team_ids = organizations_data
         .iter()
         .map(|x| x.team_id)
@@ -440,14 +442,14 @@ pub async fn organizations_get(
     let teams_data =
         DBTeamMember::get_from_team_full_many(&team_ids, &**pool, &redis)
             .await
-            .wrap_internal_err("fetching team members from database")?;
+            .internal_context("fetching team members from database")?;
     let users = crate::database::models::DBUser::get_many_ids(
         &teams_data.iter().map(|x| x.user_id).collect::<Vec<_>>(),
         &**pool,
         &redis,
     )
     .await
-    .wrap_internal_err("fetching users from database")?;
+    .internal_context("fetching users from database")?;
 
     let current_user = get_user_from_headers(
         &req,
@@ -457,10 +459,11 @@ pub async fn organizations_get(
         Scopes::ORGANIZATION_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
-    let user_id = current_user.as_ref().map(|x| x.id.into());
-    let include_notes = current_user.as_ref().is_some_and(|x| x.role.is_mod());
+    let user_id = current_user.as_ref().map(|x| x.user.id.into());
+    let include_notes = current_user
+        .as_ref()
+        .is_some_and(|x| x.scopes.contains(Scopes::MODERATION_READ));
     let notes = if include_notes {
         DBModerationNote::get_many_organizations(
             &organizations_data.iter().map(|x| x.id).collect::<Vec<_>>(),
@@ -468,7 +471,7 @@ pub async fn organizations_get(
             &redis,
         )
         .await
-        .wrap_internal_err("fetching moderation notes from database")?
+        .internal_context("fetching moderation notes from database")?
     } else {
         HashMap::new()
     };
@@ -483,7 +486,7 @@ pub async fn organizations_get(
     for data in organizations_data {
         if !is_visible_organization(&data, &current_user, &pool, &redis)
             .await
-            .wrap_api_err("checking organization visibility")?
+            .api_context("checking organization visibility")?
         {
             continue;
         }
@@ -494,7 +497,7 @@ pub async fn organizations_get(
             .and_then(|user| {
                 members_data
                     .iter()
-                    .find(|x| x.user_id == user.id.into() && x.accepted)
+                    .find(|x| x.user_id == user.user.id.into() && x.accepted)
             })
             .is_some();
 
@@ -562,32 +565,31 @@ pub async fn organizations_edit(
         Scopes::ORGANIZATION_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     new_organization
         .validate()
-        .map_err(|err| eyre::eyre!(err))
-        .wrap_request_err("validating request")?;
+        .map_err(|err| anyhow!(err))
+        .request_context("validating request")?;
 
     let string = info.into_inner().0;
     let result =
         database::models::DBOrganization::get(&string, &**pool, &redis)
             .await
-            .wrap_internal_err("fetching organization from database")?;
+            .internal_context("fetching organization from database")?;
     if let Some(organization_item) = result {
         let id = organization_item.id;
 
         let team_member = database::models::DBTeamMember::get_from_user_id(
             organization_item.team_id,
-            user.id.into(),
+            user.user.id.into(),
             &**pool,
         )
         .await
-        .wrap_internal_err("fetching team member from database")?;
+        .internal_context("fetching team member from database")?;
 
-        let permissions = OrganizationPermissions::get_permissions_by_role(
-            &user.role,
+        let permissions = OrganizationPermissions::get_permissions_by_scopes(
+            user.scopes,
             &team_member,
         );
 
@@ -595,10 +597,10 @@ pub async fn organizations_edit(
             let mut transaction = pool
                 .begin()
                 .await
-                .wrap_internal_err("starting database transaction")?;
+                .internal_context("starting database transaction")?;
             if let Some(description) = &new_organization.description {
                 if !perms.contains(OrganizationPermissions::EDIT_DETAILS) {
-                    return Err(ApiError::Auth(eyre::eyre!(
+                    return Err(ApiError::Auth(anyhow!(
                         "You do not have the permissions to edit the description of this organization!",
                     )));
                 }
@@ -613,14 +615,14 @@ pub async fn organizations_edit(
                 )
                 .execute(&mut transaction)
                 .await
-                .wrap_internal_err(
+                .internal_context(
                     "querying database for `organizations_edit`",
                 )?;
             }
 
             if let Some(name) = &new_organization.name {
                 if !perms.contains(OrganizationPermissions::EDIT_DETAILS) {
-                    return Err(ApiError::Auth(eyre::eyre!(
+                    return Err(ApiError::Auth(anyhow!(
                         "You do not have the permissions to edit the name of this organization!",
                     )));
                 }
@@ -635,15 +637,15 @@ pub async fn organizations_edit(
                 )
                 .execute(&mut transaction)
                 .await
-                .wrap_internal_err(
+                .internal_context(
                     "querying database for `organizations_edit`",
                 )?;
             }
 
             if let Some(slug) = &new_organization.slug {
                 if !perms.contains(OrganizationPermissions::EDIT_DETAILS) {
-                    return Err(ApiError::Auth(eyre::eyre!(
-                        "You do not have the permissions to edit the slug of this organization!",
+                    return Err(ApiError::Auth(anyhow!(
+                        "You do not have the permissions to edit this organization's URL!",
                     )));
                 }
 
@@ -653,10 +655,10 @@ pub async fn organizations_edit(
                     &redis,
                 )
                 .await
-                .wrap_internal_err("fetching organization from database")?;
+                .internal_context("fetching organization from database")?;
                 if existing.is_some() {
-                    return Err(ApiError::Request(eyre::eyre!(
-                        "Slug collides with other organization's id!",
+                    return Err(ApiError::Request(anyhow!(
+                        "Your URL is already being used by another organization!",
                     )));
                 }
 
@@ -676,13 +678,13 @@ pub async fn organizations_edit(
                     )
                     .fetch_one(&mut transaction)
                     .await
-                    .wrap_internal_err(
+                    .internal_context(
                         "querying database for `organizations_edit`",
                     )?;
 
                     if results.exists.unwrap_or(true) {
-                        return Err(ApiError::Request(eyre::eyre!(
-                            "Slug collides with other organization's id!",
+                        return Err(ApiError::Request(anyhow!(
+                            "Your URL is already being used by another organization!",
                         )));
                     }
                 }
@@ -698,7 +700,7 @@ pub async fn organizations_edit(
                 )
                 .execute(&mut transaction)
                 .await
-                .wrap_internal_err(
+                .internal_context(
                     "querying database for `organizations_edit`",
                 )?;
             }
@@ -706,23 +708,23 @@ pub async fn organizations_edit(
             transaction
                 .commit()
                 .await
-                .wrap_internal_err("committing database transaction")?;
+                .internal_context("committing database transaction")?;
             database::models::DBOrganization::clear_cache(
                 organization_item.id,
                 Some(organization_item.slug),
                 &redis,
             )
             .await
-            .wrap_internal_err("clearing cached data from Redis")?;
+            .internal_context("clearing cached data from Redis")?;
 
             Ok(HttpResponse::NoContent().body(""))
         } else {
-            Err(ApiError::Auth(eyre::eyre!(
+            Err(ApiError::Auth(anyhow!(
                 "You do not have permission to edit this organization!",
             )))
         }
     } else {
-        Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+        Err(ApiError::NotFound(anyhow!("resource not found")))
     }
 }
 
@@ -735,6 +737,7 @@ pub async fn organization_delete(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
     let user = get_user_from_headers(
         &req,
@@ -744,40 +747,39 @@ pub async fn organization_delete(
         Scopes::ORGANIZATION_DELETE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
     let string = info.into_inner().0;
 
     let organization =
         database::models::DBOrganization::get(&string, &**pool, &redis)
             .await
-            .wrap_internal_err("fetching organization from database")?
-            .wrap_request_err_with(|| {
+            .internal_context("fetching organization from database")?
+            .request_context_with(|| {
                 "the specified organization does not exist!".to_string()
             })?;
 
-    if !user.role.is_admin() {
+    if !user.scopes.contains(Scopes::ADMIN_WRITE) {
         let team_member =
             database::models::DBTeamMember::get_from_user_id_organization(
                 organization.id,
-                user.id.into(),
+                user.user.id.into(),
                 false,
                 &**pool,
             )
             .await
-            .wrap_internal_err("fetching organization team member")?
-            .wrap_request_err_with(|| {
+            .internal_context("fetching organization team member")?
+            .request_context_with(|| {
                 "the specified organization does not exist!".to_string()
             })?;
 
-        let permissions = OrganizationPermissions::get_permissions_by_role(
-            &user.role,
+        let permissions = OrganizationPermissions::get_permissions_by_scopes(
+            user.scopes,
             &Some(team_member),
         )
         .unwrap_or_default();
 
         if !permissions.contains(OrganizationPermissions::DELETE_ORGANIZATION) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You don't have permission to delete this organization!",
             )));
         }
@@ -792,14 +794,14 @@ pub async fn organization_delete(
     )
     .fetch_one(&**pool)
     .await
-    .wrap_internal_err("fetching owner ID from database")?
+    .internal_context("fetching owner ID from database")?
     .user_id;
     let owner_id = database::models::ids::DBUserId(owner_id);
 
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     // Handle projects- every project that is in this organization needs to have its owner changed the organization owner
     // Now, no project should have an owner if it is in an organization, and also
@@ -822,7 +824,7 @@ pub async fn organization_delete(
     })
     .try_collect::<Vec<_>>()
     .await
-    .wrap_internal_err("querying database for `organization_delete`")?;
+    .internal_context("querying database for `organization_delete`")?;
     let organization_project_teams = organization_projects
         .iter()
         .map(|(team_id, _)| *team_id)
@@ -837,7 +839,7 @@ pub async fn organization_delete(
             &mut transaction,
         )
         .await
-        .wrap_internal_err("fetching query results from database")?;
+        .internal_context("fetching query results from database")?;
         let member = DBTeamMember {
             id: new_id,
             team_id: *organization_project_team,
@@ -850,7 +852,7 @@ pub async fn organization_delete(
             payouts_split: Decimal::ZERO,
             ordering: 0,
         };
-        member.insert(&mut transaction).await.wrap_internal_err(
+        member.insert(&mut transaction).await.internal_context(
             "inserting database records for `organization_delete`",
         )?;
     }
@@ -861,12 +863,17 @@ pub async fn organization_delete(
         &redis,
     )
     .await
-    .wrap_internal_err("fetching query results from database")?;
+    .internal_context("fetching query results from database")?;
 
-    transaction
-        .commit()
-        .await
-        .wrap_internal_err("committing database transaction")?;
+    super::projects::mutation::finalize_mutations(
+        &organization_project_ids,
+        transaction,
+        &pool,
+        &redis,
+        Some(&user),
+        &temporal,
+    )
+    .await?;
 
     database::models::DBOrganization::clear_cache(
         organization.id,
@@ -874,38 +881,31 @@ pub async fn organization_delete(
         &redis,
     )
     .await
-    .wrap_internal_err("clearing cached data from Redis")?;
+    .internal_context("clearing cached data from Redis")?;
 
     for team_id in &organization_project_teams {
         database::models::DBTeamMember::clear_cache(*team_id, &redis)
             .await
-            .wrap_internal_err("clearing cached data from Redis")?;
+            .internal_context("clearing cached data from Redis")?;
     }
 
     for project_id in organization_project_ids {
-        super::projects::clear_project_cache_and_queue_search(
-            &redis,
-            &search_state,
-            project_id,
-            None,
-            None,
-        )
-        .await
-        .wrap_api_err(
-            "executing `projects::clear_project_cache_and_queue_search`",
-        )?;
+        search_state
+            .queue
+            .push_project_change(project_id.into())
+            .await;
     }
 
     if !organization_project_teams.is_empty() {
         database::models::DBUser::clear_project_cache(&[owner_id], &redis)
             .await
-            .wrap_internal_err("clearing cached user in Redis")?;
+            .internal_context("clearing cached user in Redis")?;
     }
 
     if result.is_some() {
         Ok(HttpResponse::NoContent().body(""))
     } else {
-        Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+        Err(ApiError::NotFound(anyhow!("resource not found")))
     }
 }
 
@@ -923,6 +923,7 @@ pub async fn organization_projects_add(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
     let info = info.into_inner().0;
     let current_user = get_user_from_headers(
@@ -933,29 +934,36 @@ pub async fn organization_projects_add(
         Scopes::PROJECT_WRITE | Scopes::ORGANIZATION_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     let organization =
         database::models::DBOrganization::get(&info, &**pool, &redis)
             .await
-            .wrap_internal_err("fetching organization from database")?
-            .wrap_request_err_with(|| {
+            .internal_context("fetching organization from database")?
+            .request_context_with(|| {
                 "the specified organization does not exist!".to_string()
             })?;
 
+    let mut project_info = project_info.into_inner();
+    crate::routes::resolve_body_refs(
+        vec![&mut project_info.project_id],
+        &Some(current_user.clone()),
+        &pool,
+        &redis,
+    )
+    .await?;
     let project_item = database::models::DBProject::get(
         &project_info.project_id,
         &**pool,
         &redis,
     )
     .await
-    .wrap_api_err("fetching project from database")?
-    .wrap_request_err_with(|| {
+    .internal_context("fetching project from database")?
+    .request_context_with(|| {
         "the specified project does not exist!".to_string()
     })?;
     if project_item.inner.organization_id.is_some() {
-        return Err(ApiError::Request(eyre::eyre!(
+        return Err(ApiError::Request(anyhow!(
             "The specified project is already owned by an organization!",
         )));
     }
@@ -963,37 +971,39 @@ pub async fn organization_projects_add(
     let project_team_member =
         database::models::DBTeamMember::get_from_user_id_project(
             project_item.inner.id,
-            current_user.id.into(),
+            current_user.user.id.into(),
             false,
             &**pool,
         )
         .await
-        .wrap_internal_err("fetching team member from database")?
-        .wrap_request_err_with(|| {
+        .internal_context("fetching team member from database")?
+        .request_context_with(|| {
             "you are not a member of this project!".to_string()
         })?;
     let organization_team_member =
         database::models::DBTeamMember::get_from_user_id_organization(
             organization.id,
-            current_user.id.into(),
+            current_user.user.id.into(),
             false,
             &**pool,
         )
         .await
-        .wrap_internal_err("fetching team member from database")?
-        .wrap_request_err_with(|| {
+        .internal_context("fetching team member from database")?
+        .request_context_with(|| {
             "you are not a member of this organization!".to_string()
         })?;
 
     // Require ownership of a project to add it to an organization
-    if !current_user.role.is_admin() && !project_team_member.is_owner {
-        return Err(ApiError::Auth(eyre::eyre!(
+    if !current_user.scopes.contains(Scopes::ADMIN_WRITE)
+        && !project_team_member.is_owner
+    {
+        return Err(ApiError::Auth(anyhow!(
             "You need to be an owner of a project to add it to an organization!",
         )));
     }
 
-    let permissions = OrganizationPermissions::get_permissions_by_role(
-        &current_user.role,
+    let permissions = OrganizationPermissions::get_permissions_by_scopes(
+        current_user.scopes,
         &Some(organization_team_member),
     )
     .unwrap_or_default();
@@ -1001,7 +1011,7 @@ pub async fn organization_projects_add(
         let mut transaction = pool
             .begin()
             .await
-            .wrap_internal_err("starting database transaction")?;
+            .internal_context("starting database transaction")?;
         sqlx::query!(
             "
             UPDATE mods
@@ -1013,7 +1023,7 @@ pub async fn organization_projects_add(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err(
+        .internal_context(
             "querying database for `organization_projects_add`",
         )?;
 
@@ -1032,7 +1042,7 @@ pub async fn organization_projects_add(
         )
         .fetch_one(&mut transaction)
         .await
-        .wrap_internal_err(
+        .internal_context(
             "fetching organization owner user ID from database",
         )?;
         let organization_owner_user_id =
@@ -1048,40 +1058,38 @@ pub async fn organization_projects_add(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err(
+        .internal_context(
             "querying database for `organization_projects_add`",
         )?;
 
-        transaction
-            .commit()
-            .await
-            .wrap_internal_err("committing database transaction")?;
+        super::projects::mutation::finalize_mutation(
+            project_item.inner.id,
+            transaction,
+            &pool,
+            &redis,
+            Some(&current_user),
+            &temporal,
+        )
+        .await?;
 
         database::models::DBUser::clear_project_cache(
-            &[current_user.id.into()],
+            &[current_user.user.id.into()],
             &redis,
         )
         .await
-        .wrap_internal_err("clearing cached user in Redis")?;
+        .internal_context("clearing cached user in Redis")?;
         database::models::DBTeamMember::clear_cache(
             project_item.inner.team_id,
             &redis,
         )
         .await
-        .wrap_internal_err("clearing cached data from Redis")?;
-        super::projects::clear_project_cache_and_queue_search(
-            &redis,
-            &search_state,
-            project_item.inner.id,
-            project_item.inner.slug,
-            None,
-        )
-        .await
-        .wrap_api_err(
-            "executing `projects::clear_project_cache_and_queue_search`",
-        )?;
+        .internal_context("clearing cached data from Redis")?;
+        search_state
+            .queue
+            .push_project_change(project_item.inner.id.into())
+            .await;
     } else {
-        return Err(ApiError::Auth(eyre::eyre!(
+        return Err(ApiError::Auth(anyhow!(
             "You do not have permission to add projects to this organization!",
         )));
     }
@@ -1105,7 +1113,21 @@ pub async fn organization_projects_remove(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "project_id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_WRITE | Scopes::ORGANIZATION_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     let (organization_id, project_id) = info.into_inner();
     let current_user = get_user_from_headers(
         &req,
@@ -1115,8 +1137,7 @@ pub async fn organization_projects_remove(
         Scopes::PROJECT_WRITE | Scopes::ORGANIZATION_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     let organization = database::models::DBOrganization::get(
         &organization_id,
@@ -1124,16 +1145,16 @@ pub async fn organization_projects_remove(
         &redis,
     )
     .await
-    .wrap_internal_err("fetching organization from database")?
-    .wrap_request_err_with(|| {
+    .internal_context("fetching organization from database")?
+    .request_context_with(|| {
         "the specified organization does not exist!".to_string()
     })?;
 
     let project_item =
         database::models::DBProject::get(&project_id, &**pool, &redis)
             .await
-            .wrap_api_err("fetching project from database")?
-            .wrap_request_err_with(|| {
+            .internal_context("fetching project from database")?
+            .request_context_with(|| {
                 "the specified project does not exist!".to_string()
             })?;
 
@@ -1142,7 +1163,7 @@ pub async fn organization_projects_remove(
         .organization_id
         .eq(&Some(organization.id))
     {
-        return Err(ApiError::Request(eyre::eyre!(
+        return Err(ApiError::Request(anyhow!(
             "The specified project is not owned by this organization!",
         )));
     }
@@ -1150,18 +1171,18 @@ pub async fn organization_projects_remove(
     let organization_team_member =
         database::models::DBTeamMember::get_from_user_id_organization(
             organization.id,
-            current_user.id.into(),
+            current_user.user.id.into(),
             false,
             &**pool,
         )
         .await
-        .wrap_internal_err("fetching team member from database")?
-        .wrap_request_err_with(|| {
+        .internal_context("fetching team member from database")?
+        .request_context_with(|| {
             "you are not a member of this organization!".to_string()
         })?;
 
-    let permissions = OrganizationPermissions::get_permissions_by_role(
-        &current_user.role,
+    let permissions = OrganizationPermissions::get_permissions_by_scopes(
+        current_user.scopes,
         &Some(organization_team_member),
     )
     .unwrap_or_default();
@@ -1174,8 +1195,8 @@ pub async fn organization_projects_remove(
             &**pool,
         )
         .await
-        .wrap_internal_err("deleting team member from database")?
-        .wrap_request_err_with(|| {
+        .internal_context("deleting team member from database")?
+        .request_context_with(|| {
             "the specified user is not a member of this organization!"
                 .to_string()
         })?;
@@ -1190,12 +1211,12 @@ pub async fn organization_projects_remove(
                 &**pool,
             )
             .await
-            .wrap_internal_err("fetching team member from database")?;
+            .internal_context("fetching team member from database")?;
 
         let mut transaction = pool
             .begin()
             .await
-            .wrap_internal_err("starting database transaction")?;
+            .internal_context("starting database transaction")?;
 
         // If the user is not a member of the project, we add them
         let new_owner = match new_owner {
@@ -1206,7 +1227,7 @@ pub async fn organization_projects_remove(
                         &mut transaction,
                     )
                     .await
-                    .wrap_internal_err("generating team member ID")?;
+                    .internal_context("generating team member ID")?;
                 let member = DBTeamMember {
                     id: new_id,
                     team_id: project_item.inner.team_id,
@@ -1222,7 +1243,7 @@ pub async fn organization_projects_remove(
                 member
                     .insert(&mut transaction)
                     .await
-                    .wrap_internal_err("inserting database records for `organization_projects_remove`")?;
+                    .internal_context("inserting database records for `organization_projects_remove`")?;
                 member
             }
         };
@@ -1244,7 +1265,7 @@ pub async fn organization_projects_remove(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err(
+        .internal_context(
             "querying database for `organization_projects_remove`",
         )?;
 
@@ -1258,39 +1279,37 @@ pub async fn organization_projects_remove(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err(
+        .internal_context(
             "querying database for `organization_projects_remove`",
         )?;
 
-        transaction
-            .commit()
-            .await
-            .wrap_internal_err("committing database transaction")?;
+        super::projects::mutation::finalize_mutation(
+            project_item.inner.id,
+            transaction,
+            &pool,
+            &redis,
+            Some(&current_user),
+            &temporal,
+        )
+        .await?;
         database::models::DBUser::clear_project_cache(
-            &[current_user.id.into()],
+            &[current_user.user.id.into()],
             &redis,
         )
         .await
-        .wrap_internal_err("clearing cached user in Redis")?;
+        .internal_context("clearing cached user in Redis")?;
         database::models::DBTeamMember::clear_cache(
             project_item.inner.team_id,
             &redis,
         )
         .await
-        .wrap_internal_err("clearing cached data from Redis")?;
-        super::projects::clear_project_cache_and_queue_search(
-            &redis,
-            &search_state,
-            project_item.inner.id,
-            project_item.inner.slug,
-            None,
-        )
-        .await
-        .wrap_api_err(
-            "executing `projects::clear_project_cache_and_queue_search`",
-        )?;
+        .internal_context("clearing cached data from Redis")?;
+        search_state
+            .queue
+            .push_project_change(project_item.inner.id.into())
+            .await;
     } else {
-        return Err(ApiError::Auth(eyre::eyre!(
+        return Err(ApiError::Auth(anyhow!(
             "You do not have permission to add projects to this organization!",
         )));
     }
@@ -1328,35 +1347,34 @@ pub async fn organization_icon_edit(
         Scopes::ORGANIZATION_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
     let string = info.into_inner().0;
 
     let organization_item =
         database::models::DBOrganization::get(&string, &**pool, &redis)
             .await
-            .wrap_internal_err("fetching organization from database")?
-            .wrap_request_err_with(|| {
+            .internal_context("fetching organization from database")?
+            .request_context_with(|| {
                 "the specified organization does not exist!".to_string()
             })?;
 
-    if !user.role.is_mod() {
+    if !user.scopes.contains(Scopes::MODERATION_WRITE) {
         let team_member = database::models::DBTeamMember::get_from_user_id(
             organization_item.team_id,
-            user.id.into(),
+            user.user.id.into(),
             &**pool,
         )
         .await
-        .wrap_internal_err("fetching organization team member")?;
+        .internal_context("fetching organization team member")?;
 
-        let permissions = OrganizationPermissions::get_permissions_by_role(
-            &user.role,
+        let permissions = OrganizationPermissions::get_permissions_by_scopes(
+            user.scopes,
             &team_member,
         )
         .unwrap_or_default();
 
         if !permissions.contains(OrganizationPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You don't have permission to edit this organization's icon.",
             )));
         }
@@ -1369,15 +1387,20 @@ pub async fn organization_icon_edit(
         &**file_host,
     )
     .await
-    .wrap_api_err("deleting old images")?;
+    .api_context("deleting old images")?;
 
     let bytes = read_limited_from_payload(
         &mut payload,
-        262144,
-        "Icons must be smaller than 256KiB",
+        GLOBALS.max_organization_icon_size,
+        format!(
+            "icons must be smaller than {}",
+            humansize::format_size(
+                GLOBALS.max_organization_icon_size,
+                humansize::BINARY
+            )
+        ),
     )
-    .await
-    .wrap_api_err("executing `read_limited_from_payload`")?;
+    .await?;
 
     let organization_id: OrganizationId = organization_item.id.into();
     let upload_result = crate::util::img::upload_image_optimized(
@@ -1390,12 +1413,12 @@ pub async fn organization_icon_edit(
         &**file_host,
     )
     .await
-    .wrap_api_err("uploading image")?;
+    .api_context("uploading image")?;
 
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     sqlx::query!(
         "
@@ -1410,19 +1433,19 @@ pub async fn organization_icon_edit(
     )
     .execute(&mut transaction)
     .await
-    .wrap_internal_err("querying database for `organization_icon_edit`")?;
+    .internal_context("querying database for `organization_icon_edit`")?;
 
     transaction
         .commit()
         .await
-        .wrap_internal_err("committing database transaction")?;
+        .internal_context("committing database transaction")?;
     database::models::DBOrganization::clear_cache(
         organization_item.id,
         Some(organization_item.slug),
         &redis,
     )
     .await
-    .wrap_internal_err("clearing cached data from Redis")?;
+    .internal_context("clearing cached data from Redis")?;
 
     Ok(HttpResponse::NoContent().body(""))
 }
@@ -1445,35 +1468,34 @@ pub async fn delete_organization_icon(
         Scopes::ORGANIZATION_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
     let string = info.into_inner().0;
 
     let organization_item =
         database::models::DBOrganization::get(&string, &**pool, &redis)
             .await
-            .wrap_internal_err("fetching organization from database")?
-            .wrap_request_err_with(|| {
+            .internal_context("fetching organization from database")?
+            .request_context_with(|| {
                 "the specified organization does not exist!".to_string()
             })?;
 
-    if !user.role.is_mod() {
+    if !user.scopes.contains(Scopes::MODERATION_WRITE) {
         let team_member = database::models::DBTeamMember::get_from_user_id(
             organization_item.team_id,
-            user.id.into(),
+            user.user.id.into(),
             &**pool,
         )
         .await
-        .wrap_internal_err("fetching organization team member")?;
+        .internal_context("fetching organization team member")?;
 
-        let permissions = OrganizationPermissions::get_permissions_by_role(
-            &user.role,
+        let permissions = OrganizationPermissions::get_permissions_by_scopes(
+            user.scopes,
             &team_member,
         )
         .unwrap_or_default();
 
         if !permissions.contains(OrganizationPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You don't have permission to edit this organization's icon.",
             )));
         }
@@ -1486,12 +1508,12 @@ pub async fn delete_organization_icon(
         &**file_host,
     )
     .await
-    .wrap_api_err("deleting old images")?;
+    .api_context("deleting old images")?;
 
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     sqlx::query!(
         "
@@ -1503,12 +1525,12 @@ pub async fn delete_organization_icon(
     )
     .execute(&mut transaction)
     .await
-    .wrap_internal_err("querying database for `delete_organization_icon`")?;
+    .internal_context("querying database for `delete_organization_icon`")?;
 
     transaction
         .commit()
         .await
-        .wrap_internal_err("committing database transaction")?;
+        .internal_context("committing database transaction")?;
 
     database::models::DBOrganization::clear_cache(
         organization_item.id,
@@ -1516,7 +1538,7 @@ pub async fn delete_organization_icon(
         &redis,
     )
     .await
-    .wrap_internal_err("clearing cached data from Redis")?;
+    .internal_context("clearing cached data from Redis")?;
 
     Ok(HttpResponse::NoContent().body(""))
 }

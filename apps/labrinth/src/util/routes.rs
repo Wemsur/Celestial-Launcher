@@ -3,6 +3,7 @@ use crate::routes::v3::project_creation::CreateError;
 use crate::util::error::Context as _;
 use actix_multipart::Field;
 use actix_web::web::Payload;
+use anyhow::anyhow;
 use bytes::BytesMut;
 use futures::StreamExt;
 use serde::de::DeserializeOwned;
@@ -11,15 +12,17 @@ use validator::Validate;
 pub async fn read_limited_from_payload(
     payload: &mut Payload,
     cap: usize,
-    err_msg: &'static str,
+    err_msg: impl Into<String>,
 ) -> Result<BytesMut, ApiError> {
     let mut bytes = BytesMut::new();
     while let Some(item) = payload.next().await {
         if bytes.len() >= cap {
-            return Err(ApiError::Request(eyre::eyre!(String::from(err_msg))));
+            return Err(ApiError::Request(anyhow!(Into::<String>::into(
+                err_msg
+            ))));
         } else {
             bytes.extend_from_slice(
-                &item.map_err(|err| eyre::eyre!(err)).wrap_request_err(
+                &item.map_err(|err| anyhow!(err)).request_context(
                     "unable to parse bytes in payload sent!".to_string(),
                 )?,
             );
@@ -37,32 +40,32 @@ where
     let mut bytes = BytesMut::new();
     while let Some(item) = payload.next().await {
         bytes.extend_from_slice(
-            &item.map_err(|err| eyre::eyre!(err)).wrap_request_err(
+            &item.map_err(|err| anyhow!(err)).request_context(
                 "unable to parse bytes in payload sent!".to_string(),
             )?,
         );
     }
 
     let parsed: T = serde_json::from_slice(&bytes)
-        .wrap_request_err("deserializing JSON data")?;
+        .request_context("deserializing JSON data")?;
     parsed
         .validate()
-        .map_err(|err| eyre::eyre!(err))
-        .wrap_request_err("validating request")?;
+        .map_err(|err| anyhow!(err))
+        .request_context("validating request")?;
     Ok(parsed)
 }
 
 pub async fn read_from_field(
     field: &mut Field,
     cap: usize,
-    err_msg: &'static str,
+    err_msg: impl Into<String>,
 ) -> Result<BytesMut, CreateError> {
     let mut bytes = BytesMut::new();
     while let Some(chunk) = field.next().await {
         let chunk = chunk?;
 
         if bytes.len().saturating_add(chunk.len()) > cap {
-            return Err(CreateError::InvalidInput(String::from(err_msg)));
+            return Err(CreateError::InvalidInput(err_msg.into()));
         }
 
         bytes.extend_from_slice(&chunk);

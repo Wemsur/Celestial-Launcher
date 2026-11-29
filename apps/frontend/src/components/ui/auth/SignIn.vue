@@ -1,42 +1,16 @@
 <template>
-	<div v-if="subtleLauncherRedirectUri">
-		<iframe
-			:src="subtleLauncherRedirectUri"
-			class="hidden"
-			:title="formatMessage(messages.launcherCallbackTitle)"
-		></iframe>
-		<div
-			class="universal-card mx-auto flex w-full max-w-[27rem] flex-col gap-6 border border-solid border-surface-5 !p-6 text-center"
-		>
-			<div class="flex flex-col gap-2">
-				<h1 class="m-0 text-2xl font-semibold text-contrast">
-					{{ formatMessage(messages.openingLauncherTitle) }}
-				</h1>
-				<p class="m-0 text-left text-primary">
-					{{ formatMessage(messages.openingLauncherDescription) }}
-				</p>
-			</div>
-			<div class="flex flex-col gap-2">
-				<Button
-					type="colored"
-					color="brand"
-					class="!w-full !justify-center"
-					@click="sendLauncherCallback"
-				>
-					{{ formatMessage(messages.returnToLauncherButton) }}
-					<RightArrowIcon />
-				</Button>
-				<ButtonLink to="/" class="!w-full !justify-center">
-					{{ formatMessage(messages.goToWebsiteButton) }}
-				</ButtonLink>
-			</div>
-		</div>
-	</div>
-	<div
-		v-else
-		class="universal-card mx-auto flex w-full max-w-[27rem] flex-col gap-6 border border-solid border-surface-5 !p-6"
-	>
-		<template v-if="flow && !subtleLauncherRedirectUri">
+	<LauncherOpening
+		v-if="launcherHandoff"
+		:localhost-url="launcherHandoff.localhostUrl ?? undefined"
+		:deeplink-url="launcherHandoff.deeplinkUrl ?? undefined"
+	/>
+	<AuthCard v-else>
+		<OpeningAuthProvider
+			v-if="openingProviderName"
+			:provider="openingProviderName"
+			@cancel="cancelProviderOpening"
+		/>
+		<template v-else-if="flow">
 			<div class="flex flex-col gap-4" :aria-busy="twoFactorPending">
 				<div class="flex w-full flex-col gap-1.5">
 					<label for="two-factor-code">
@@ -50,7 +24,7 @@
 					<TwoFactorAuthCodeInput
 						id="two-factor-code"
 						ref="twoFactorInput"
-						v-model="twoFactorCodeModel"
+						v-model="twoFactorCode"
 						class="mx-auto mt-3"
 						allow-backup-code
 						autofocus
@@ -60,7 +34,7 @@
 						:aria-describedby="
 							twoFactorError ? 'two-factor-description two-factor-error' : 'two-factor-description'
 						"
-						@complete="onTwoFactorSignIn"
+						@complete="begin2FASignIn"
 					/>
 				</div>
 				<Admonition v-if="twoFactorError" id="two-factor-error" type="critical" role="alert">
@@ -78,14 +52,89 @@
 						<AccountChoiceList
 							:accounts="accounts"
 							:add-account-label="formatMessage(messages.addAccountLabel)"
-							@select="emit('select', $event)"
+							@select="onSelectLauncherAccount"
 							@add="addingAccount = true"
 						/>
 					</div>
 				</template>
+				<template v-else-if="focusedReauthAccount">
+					<div class="text-center text-2xl font-semibold text-contrast">
+						{{ formatMessage(messages.launcherReauthTitle) }}
+					</div>
+					<div class="flex items-center justify-center gap-2 text-center">
+						<Avatar :src="focusedReauthAccount.avatarUrl" size="36px" circle alt="" />
+						<div class="text-lg font-medium text-contrast">
+							{{ focusedReauthAccount.username }}
+						</div>
+					</div>
+
+					<div class="flex flex-col gap-3">
+						<ButtonLink
+							v-if="focusedOauthProvider"
+							type="colored"
+							color="brand"
+							class="!w-full !justify-center"
+							:disabled="!oauthCodeChallenge"
+							:href="providerAuthUrl(focusedOauthProvider.id)"
+							:aria-label="
+								formatMessage(messages.continueWithProvider, {
+									provider: focusedOauthProvider.name,
+								})
+							"
+							@click="onOAuthProviderClick(focusedOauthProvider.id, $event)"
+						>
+							<component :is="focusedOauthProvider.icon" />
+							{{
+								formatMessage(messages.continueWithProvider, {
+									provider: focusedOauthProvider.name,
+								})
+							}}
+						</ButtonLink>
+						<Button
+							v-else-if="focusedReauthAccount.authMethod === 'passkey'"
+							type="colored"
+							color="brand"
+							class="!w-full !justify-center"
+							@click="beginPasskeySignin"
+						>
+							<UserKeyIcon />
+							{{ formatMessage(messages.continueWithPasskey) }}
+						</Button>
+						<section v-else class="mx-auto flex w-full flex-col gap-2.5">
+							<label for="launcher-reauth-username" class="sr-only">
+								{{ formatMessage(commonMessages.emailUsernameLabel) }}
+							</label>
+							<input
+								id="launcher-reauth-username"
+								class="sr-only"
+								type="text"
+								autocomplete="username"
+								:value="email"
+								tabindex="-1"
+							/>
+
+							<PasswordSignInForm
+								v-model:password="password"
+								v-model:token="token"
+								input-id="launcher-reauth-password"
+								:submit-label="formatMessage(commonMessages.continueButton)"
+								:captcha-enabled="globals?.captcha_enabled"
+								:show-captcha="Boolean(password)"
+								:on-submit="beginPasswordSignIn"
+								:on-set-captcha-ref="setCaptchaRef"
+							/>
+						</section>
+
+						<Button class="!w-full !justify-center" @click="cancelReauth">
+							{{ formatMessage(messages.useDifferentAccount) }}
+						</Button>
+					</div>
+				</template>
 				<template v-else>
 					<div class="text-center text-2xl font-semibold text-contrast">
-						{{ formatMessage(messages.signInWithLabel) }}
+						{{
+							formatMessage(addingAccount ? messages.launcherReauthTitle : messages.signInWithLabel)
+						}}
 					</div>
 
 					<section class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -96,11 +145,12 @@
 							:class="{
 								'!border !border-[var(--color-green)]': lastSignInOAuthProvider === provider.id,
 							}"
-							:href="getAuthUrl(provider.id, redirectTarget)"
+							:disabled="!oauthCodeChallenge"
+							:href="providerAuthUrl(provider.id, requestsAppSession)"
 							:aria-label="
 								formatMessage(messages.continueWithProvider, { provider: provider.name })
 							"
-							@click="onOAuthProviderClick(provider.id)"
+							@click="onOAuthProviderClick(provider.id, $event)"
 						>
 							<component :is="provider.icon" />
 							<span>{{ provider.name }}</span>
@@ -118,8 +168,8 @@
 							}"
 							role="button"
 							tabindex="0"
-							@click="onPasskeySignIn"
-							@keydown.enter="onPasskeySignIn"
+							@click="beginPasskeySignin"
+							@keydown.enter="beginPasskeySignin"
 						>
 							<UserKeyIcon />
 							<span class="ml-1">{{ formatMessage(messages.continueWithPasskey) }}</span>
@@ -138,7 +188,7 @@
 						<label for="email" hidden>{{ formatMessage(commonMessages.emailUsernameLabel) }}</label>
 						<Input
 							id="email"
-							v-model="emailModel"
+							v-model="email"
 							:icon="MailIcon"
 							type="text"
 							inputmode="email"
@@ -147,32 +197,16 @@
 							wrapper-class="w-full"
 						/>
 
-						<label for="password" hidden>{{ formatMessage(commonMessages.passwordLabel) }}</label>
-						<Input
-							id="password"
-							v-model="passwordModel"
-							:icon="KeyIcon"
-							type="password"
-							autocomplete="current-password"
-							:placeholder="formatMessage(commonMessages.passwordLabel)"
-							wrapper-class="w-full"
+						<PasswordSignInForm
+							v-model:password="password"
+							v-model:token="token"
+							input-id="password"
+							:submit-label="formatMessage(messages.continueWithEmail)"
+							:captcha-enabled="globals?.captcha_enabled"
+							:show-captcha="Boolean(email && password)"
+							:on-submit="beginPasswordSignIn"
+							:on-set-captcha-ref="setCaptchaRef"
 						/>
-
-						<HCaptcha
-							v-if="globals?.captcha_enabled && emailModel && passwordModel"
-							:ref="onSetCaptchaRef"
-							v-model="tokenModel"
-						/>
-
-						<Button
-							type="colored"
-							color="brand"
-							class="!w-full"
-							:disabled="globals?.captcha_enabled ? !tokenModel : false"
-							@click="onPasswordSignIn()"
-						>
-							{{ formatMessage(messages.continueWithEmail) }} <RightArrowIcon />
-						</Button>
 
 						<div class="flex flex-wrap items-center justify-center gap-2.5 !text-base">
 							<NuxtLink
@@ -185,7 +219,11 @@
 								{{ formatMessage(messages.forgotPasswordLabel) }}
 							</NuxtLink>
 							<div class="h-1.5 w-1.5 rounded-full bg-surface-5" />
+							<button v-if="embedded" type="button" class="inline text-link" @click="openSignUp">
+								{{ formatMessage(messages.createAccountLabel) }}
+							</button>
 							<NuxtLink
+								v-else
 								class="inline text-link"
 								:to="{
 									path: '/auth/sign-up',
@@ -196,29 +234,26 @@
 							</NuxtLink>
 						</div>
 					</section>
+
+					<Button
+						v-if="addingAccount && accounts.length"
+						class="!w-full !justify-center"
+						@click="cancelAddAccount"
+					>
+						{{ formatMessage(messages.useExistingAccount) }}
+					</Button>
 				</template>
 			</div>
 		</template>
-	</div>
+	</AuthCard>
 </template>
 
 <script setup lang="ts">
+import { MailIcon, UserKeyIcon } from '@modrinth/assets'
 import {
-	DiscordColorIcon,
-	GitHubColorIcon,
-	GitLabColorIcon,
-	GoogleColorIcon,
-	KeyIcon,
-	MailIcon,
-	MicrosoftColorIcon,
-	RightArrowIcon,
-	SteamColorIcon,
-	UserKeyIcon,
-} from '@modrinth/assets'
-import {
-	type AccountChoice,
 	AccountChoiceList,
 	Admonition,
+	Avatar,
 	Button,
 	ButtonLink,
 	commonMessages,
@@ -226,104 +261,123 @@ import {
 	Input,
 	useVIntl,
 } from '@modrinth/ui'
-import { useStorage } from '@vueuse/core'
-import { nextTick, ref, watch } from 'vue'
-import type { LocationQuery } from 'vue-router'
+import { computed, nextTick, ref, watch } from 'vue'
 
-import HCaptcha from '@/components/ui/auth/HCaptcha.vue'
+import AuthCard from '@/components/ui/auth/AuthCard.vue'
+import LauncherOpening from '@/components/ui/auth/LauncherOpening.vue'
+import OpeningAuthProvider from '@/components/ui/auth/OpeningAuthProvider.vue'
+import PasswordSignInForm from '@/components/ui/auth/PasswordSignInForm.vue'
 import TwoFactorAuthCodeInput from '@/components/ui/auth/TwoFactorAuthCodeInput.vue'
-import {
-	LAST_SIGN_IN_OAUTH_PROVIDER_STORAGE_KEY,
-	PENDING_SIGN_IN_OAUTH_PROVIDER_STORAGE_KEY,
-} from '@/composables/accounts.ts'
+import { useLastSignInAuthMethod } from '@/composables/accounts.ts'
 import { getAuthUrl } from '@/composables/auth.ts'
-
-const oauthProviders = [
-	{ id: 'discord', name: 'Discord', icon: DiscordColorIcon },
-	{ id: 'github', name: 'GitHub', icon: GitHubColorIcon },
-	{ id: 'microsoft', name: 'Microsoft', icon: MicrosoftColorIcon },
-	{ id: 'google', name: 'Google', icon: GoogleColorIcon },
-	{ id: 'steam', name: 'Steam', icon: SteamColorIcon },
-	{ id: 'gitlab', name: 'GitLab', icon: GitLabColorIcon },
-] as const
-
-type AuthProvider = (typeof oauthProviders)[number]['id'] | 'passkey'
-
-interface AuthGlobals {
-	captcha_enabled?: boolean
-	[key: string]: unknown
-}
-
-interface Props {
-	subtleLauncherRedirectUri?: string
-	flow?: string
-	redirectTarget?: string
-	routeQuery?: LocationQuery
-	globals?: AuthGlobals | null
-	onPasswordSignIn?: () => void
-	onTwoFactorSignIn?: (code: string) => void
-	twoFactorPending?: boolean
-	twoFactorError?: boolean
-	onPasskeySignIn?: () => void
-	onSetCaptchaRef?: ((captchaRef: unknown) => void) | undefined
-	accounts?: AccountChoice[]
-}
+import { isAuthEmbedded, useAuthNavigation } from '@/composables/auth-modal.ts'
+import { useProviderOpening } from '@/composables/external-auth.ts'
+import {
+	isLauncherProtocolV2,
+	LAUNCHER_REAUTH_ACCOUNT_STORAGE_KEY,
+} from '@/composables/launcher-auth.ts'
+import { useOAuthCodeChallenge } from '@/composables/oauth-pkce.ts'
+import { type OAuthProviderId, oauthProviders } from '@/composables/oauth-providers.ts'
+import { useSignIn } from '@/composables/sign-in.ts'
 
 const {
-	subtleLauncherRedirectUri = '',
-	flow = '',
-	redirectTarget = '',
-	routeQuery = {},
-	globals = null,
-	onPasswordSignIn = () => {},
-	onTwoFactorSignIn = () => {},
-	twoFactorPending = false,
-	twoFactorError = false,
-	onPasskeySignIn = () => {},
-	onSetCaptchaRef = undefined,
-	accounts = [],
-} = defineProps<Props>()
+	launcherHandoff,
+	flow,
+	twoFactorCode,
+	twoFactorPending,
+	twoFactorError,
+	accounts,
+	reauthAccount,
+	redirectTarget,
+	routeQuery,
+	globals,
+	email,
+	password,
+	token,
+	beginPasswordSignIn,
+	begin2FASignIn,
+	beginPasskeySignin,
+	setCaptchaRef,
+	cancelReauth,
+	onSelectLauncherAccount,
+} = useSignIn()
 
 const addingAccount = ref(false)
 
-const emit = defineEmits<{
-	select: [account: AccountChoice]
-}>()
-
-const emailModel = defineModel<string>('email', { default: '' })
-const passwordModel = defineModel<string>('password', { default: '' })
-const tokenModel = defineModel<string>('token', { default: '' })
-const twoFactorCodeModel = defineModel<string>('twoFactorCode', { default: '' })
-const twoFactorInput = ref<InstanceType<typeof TwoFactorAuthCodeInput>>()
-
-watch(
-	() => twoFactorPending,
-	async (pending) => {
-		if (!pending && twoFactorError) {
-			await nextTick()
-			twoFactorInput.value?.focus()
-		}
-	},
-)
-
-const lastSignInOAuthProvider = useStorage<AuthProvider | null>(
-	LAST_SIGN_IN_OAUTH_PROVIDER_STORAGE_KEY,
-	null,
-	undefined,
-	{ initOnMounted: true },
-)
-const pendingSignInOAuthProvider = useStorage<AuthProvider | null>(
-	PENDING_SIGN_IN_OAUTH_PROVIDER_STORAGE_KEY,
-	null,
-	undefined,
-	{ initOnMounted: true },
-)
-const onOAuthProviderClick = (provider: AuthProvider) => {
-	pendingSignInOAuthProvider.value = provider
+function cancelAddAccount() {
+	addingAccount.value = false
+	email.value = ''
+	password.value = ''
+	token.value = ''
 }
 
-async function sendLauncherCallback() {
-	await fetch(subtleLauncherRedirectUri, { mode: 'no-cors' }).catch(() => undefined)
+const twoFactorInput = ref<InstanceType<typeof TwoFactorAuthCodeInput>>()
+
+watch(twoFactorPending, async (pending) => {
+	if (!pending && twoFactorError.value) {
+		await nextTick()
+		twoFactorInput.value?.focus()
+	}
+})
+
+const lastSignInOAuthProvider = useLastSignInAuthMethod()
+const focusedOauthProvider = computed(() =>
+	oauthProviders.find((provider) => provider.id === reauthAccount.value?.authMethod),
+)
+const focusedReauthAccount = computed(() => {
+	const account = reauthAccount.value
+	if (!account?.authMethod) {
+		return null
+	}
+	if (
+		account.authMethod === 'password' ||
+		account.authMethod === 'passkey' ||
+		focusedOauthProvider.value
+	) {
+		return account
+	}
+	return null
+})
+const requestsAppSession = computed(
+	() => isLauncherProtocolV2({ query: routeQuery.value }) && !reauthAccount.value,
+)
+const { openingProviderName, beginProviderHandoff, cancelProviderOpening } = useProviderOpening()
+const { go } = useAuthNavigation()
+const embedded = isAuthEmbedded()
+
+function openSignUp() {
+	void go({
+		path: '/auth/sign-up',
+		query: routeQuery.value,
+	})
+}
+
+const oauthCodeChallenge = useOAuthCodeChallenge()
+
+function providerAuthUrl(provider: string, includeAppSession = false) {
+	const challenge = oauthCodeChallenge.value
+	if (!challenge) {
+		return undefined
+	}
+	return getAuthUrl(provider, redirectTarget, includeAppSession, challenge)
+}
+
+const onOAuthProviderClick = (provider: OAuthProviderId, event: MouseEvent) => {
+	const url = providerAuthUrl(provider, requestsAppSession.value)
+	if (!url) {
+		event.preventDefault()
+		return
+	}
+	beginProviderHandoff(provider, event, url, {
+		skip: Boolean(routeQuery.value.launcher || requestsAppSession.value),
+		prepare() {
+			const account = reauthAccount.value
+			if (!account || !import.meta.client) {
+				return
+			}
+			window.sessionStorage.setItem(LAUNCHER_REAUTH_ACCOUNT_STORAGE_KEY, account.id)
+		},
+	})
 }
 
 const { formatMessage } = useVIntl()
@@ -332,18 +386,6 @@ const messages = defineMessages({
 	twoFactorIncorrect: {
 		id: 'auth.two-factor.incorrect-code',
 		defaultMessage: 'The two-factor code is incorrect. Try again or use a backup code.',
-	},
-	launcherCallbackTitle: {
-		id: 'auth.sign-in.launcher.callback.title',
-		defaultMessage: 'Modrinth App sign-in callback',
-	},
-	openingLauncherTitle: {
-		id: 'auth.sign-in.launcher.opening.title',
-		defaultMessage: 'Opening Modrinth App...',
-	},
-	openingLauncherDescription: {
-		id: 'auth.sign-in.launcher.opening.description',
-		defaultMessage: 'If the app doesn’t open, use the button below to finish signing in.',
 	},
 	forgotPasswordLabel: {
 		id: 'auth.sign-in.forgot-password',
@@ -361,6 +403,14 @@ const messages = defineMessages({
 		id: 'auth.sign-in.sign-in-with',
 		defaultMessage: 'Sign into Modrinth',
 	},
+	launcherReauthTitle: {
+		id: 'auth.sign-in.launcher.reauthenticate.title',
+		defaultMessage: 'Sign into Modrinth App',
+	},
+	useDifferentAccount: {
+		id: 'auth.sign-in.reauthenticate.use-different-account',
+		defaultMessage: 'Use a different account',
+	},
 	chooseAccountLabel: {
 		id: 'auth.sign-in.choose-account',
 		defaultMessage: 'Choose an account to use in Modrinth App',
@@ -368,6 +418,10 @@ const messages = defineMessages({
 	addAccountLabel: {
 		id: 'auth.sign-in.add-account',
 		defaultMessage: 'Add account',
+	},
+	useExistingAccount: {
+		id: 'auth.sign-in.choose-existing-account',
+		defaultMessage: 'Use an existing account',
 	},
 	twoFactorCodeLabel: {
 		id: 'auth.sign-in.2fa.label',
@@ -393,23 +447,6 @@ const messages = defineMessages({
 	continueWithPasskey: {
 		id: 'auth.sign-in.continue-with-passkey',
 		defaultMessage: 'Continue with passkey',
-	},
-	launcherSignInCompleteTitle: {
-		id: 'auth.sign-in.launcher.complete.title',
-		defaultMessage: 'You’re signed in',
-	},
-	launcherSignInCompleteDescription: {
-		id: 'auth.sign-in.launcher.complete.description',
-		defaultMessage:
-			'We’re returning you to the Modrinth App. If nothing happens, use the button below.',
-	},
-	returnToLauncherButton: {
-		id: 'auth.sign-in.launcher.complete.return-button',
-		defaultMessage: 'Open Modrinth App',
-	},
-	goToWebsiteButton: {
-		id: 'auth.sign-in.launcher.complete.go-to-website',
-		defaultMessage: 'Go to Modrinth.com',
 	},
 })
 </script>

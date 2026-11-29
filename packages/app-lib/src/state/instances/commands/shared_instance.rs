@@ -16,15 +16,15 @@ pub(crate) async fn attach_shared_instance(
     let metadata =
         instance_rows::get_instance_metadata_by_id(instance_id, pool)
             .await?
-            .ok_or_else(|| {
-                crate::ErrorKind::InputError("Unknown instance".to_string())
-            })?;
+            .ok_or(crate::ErrorKind::InputError(
+                "unknown instance".to_string(),
+            ))?;
     let content_set_id = metadata.applied_content_set.id;
     let attachment = SharedInstanceAttachment::from(input);
     let sync_state =
         shared_sync_state(&content_set_id, &attachment, Some(Utc::now()));
 
-    let mut tx = pool.begin().await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     instance_rows::set_shared_instance_attachment(
         instance_id,
         Some(&attachment),
@@ -50,21 +50,6 @@ pub(crate) async fn clear_shared_instance(
     instance_id: &str,
     pool: &SqlitePool,
 ) -> crate::Result<()> {
-    detach_shared_instance(instance_id, false, pool).await
-}
-
-pub(crate) async fn quarantine_shared_instance(
-    instance_id: &str,
-    pool: &SqlitePool,
-) -> crate::Result<()> {
-    detach_shared_instance(instance_id, true, pool).await
-}
-
-async fn detach_shared_instance(
-    instance_id: &str,
-    quarantine: bool,
-    pool: &SqlitePool,
-) -> crate::Result<()> {
     let Some(metadata) =
         instance_rows::get_instance_metadata_by_id(instance_id, pool).await?
     else {
@@ -82,13 +67,9 @@ async fn detach_shared_instance(
         _ => None,
     };
 
-    let mut tx = pool.begin().await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     instance_rows::set_shared_instance_attachment(instance_id, None, &mut tx)
         .await?;
-    if quarantine {
-        instance_rows::set_instance_quarantined(instance_id, true, &mut tx)
-            .await?;
-    }
     if let Some(link) = retained_modpack_link.as_ref() {
         instance_rows::upsert_instance_link(instance_id, link, &mut tx).await?;
     }
@@ -105,6 +86,32 @@ async fn detach_shared_instance(
     Ok(())
 }
 
+pub(crate) async fn set_shared_instance_quarantined(
+    instance_id: &str,
+    quarantined: bool,
+    pool: &SqlitePool,
+) -> crate::Result<()> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    instance_rows::set_instance_quarantined(instance_id, quarantined, &mut tx)
+        .await?;
+    tx.commit().await?;
+
+    Ok(())
+}
+
+pub(crate) async fn set_shared_instance_restored_from_remote(
+    instance_id: &str,
+    restored_from_remote: bool,
+    pool: &SqlitePool,
+) -> crate::Result<()> {
+    instance_rows::set_shared_instance_restored_from_remote(
+        instance_id,
+        restored_from_remote,
+        pool,
+    )
+    .await
+}
+
 pub(crate) async fn set_shared_instance_sync_status(
     instance_id: &str,
     status: ContentSetSyncStatus,
@@ -115,9 +122,9 @@ pub(crate) async fn set_shared_instance_sync_status(
     let metadata =
         instance_rows::get_instance_metadata_by_id(instance_id, pool)
             .await?
-            .ok_or_else(|| {
-                crate::ErrorKind::InputError("Unknown instance".to_string())
-            })?;
+            .ok_or(crate::ErrorKind::InputError(
+                "unknown instance".to_string(),
+            ))?;
     let Some(mut attachment) = metadata.shared_instance else {
         return Ok(());
     };
@@ -131,7 +138,7 @@ pub(crate) async fn set_shared_instance_sync_status(
         &attachment,
         Some(Utc::now()),
     );
-    let mut tx = pool.begin().await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     content_rows::upsert_content_set_sync_state(&sync_state, &mut tx).await?;
     tx.commit().await?;
 
@@ -142,26 +149,36 @@ pub(crate) async fn mark_shared_instance_stale(
     instance_id: &str,
     pool: &SqlitePool,
 ) -> crate::Result<()> {
+    if let Some(sync_state) = stale_sync_state(instance_id, pool).await? {
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        content_rows::upsert_content_set_sync_state(&sync_state, &mut tx)
+            .await?;
+        tx.commit().await?;
+    }
+    Ok(())
+}
+
+pub(super) async fn stale_sync_state(
+    instance_id: &str,
+    pool: &SqlitePool,
+) -> crate::Result<Option<ContentSetSyncState>> {
     let Some(metadata) =
         instance_rows::get_instance_metadata_by_id(instance_id, pool).await?
     else {
-        return Ok(());
+        return Ok(None);
     };
-    let Some(attachment) = metadata.shared_instance else {
-        return Ok(());
+    let Some(mut attachment) = metadata.shared_instance else {
+        return Ok(None);
     };
     if attachment.role != SharedInstanceRole::Owner {
-        return Ok(());
+        return Ok(None);
     }
-
-    set_shared_instance_sync_status(
-        instance_id,
-        ContentSetSyncStatus::Stale,
-        attachment.applied_version,
-        attachment.latest_version,
-        pool,
-    )
-    .await
+    attachment.status = ContentSetSyncStatus::Stale;
+    Ok(Some(shared_sync_state(
+        &metadata.applied_content_set.id,
+        &attachment,
+        Some(Utc::now()),
+    )))
 }
 
 fn shared_sync_state(
@@ -175,6 +192,7 @@ fn shared_sync_state(
         applied_update_id: attachment
             .applied_version
             .map(|value| value.to_string()),
+        applied_backtrack_version: attachment.applied_backtrack_version.clone(),
         latest_available_update_id: attachment
             .latest_version
             .map(|value| value.to_string()),

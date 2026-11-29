@@ -581,17 +581,11 @@
   "app-marketing.download.windows": {
     "message": "Windows"
   },
-  "app-marketing.features.importing.description": {
-    "message": "Importa os teus perfis favoritos do launcher que utilizavas antes e começa a usar a Modrinth App em segundos!"
-  },
   "app-marketing.features.importing.gdlauncher-alt": {
     "message": "GDLauncher"
   },
   "app-marketing.features.importing.multimc-alt": {
     "message": "MultiMC"
-  },
-  "app-marketing.features.importing.title": {
-    "message": "Importação de perfis"
   },
   "app-marketing.features.mod-management.actions": {
     "message": "Ações"
@@ -617,9 +611,6 @@
   "app-marketing.features.mod-management.version": {
     "message": "Versão"
   },
-  "app-marketing.features.open-source.description": {
-    "message": "O launcher do Modrinth é totalmente código-aberto. Podes ver o código-fonte no nosso <github-link>GitHub</github-link>!"
-  },
   "app-marketing.features.open-source.title": {
     "message": "Código aberto"
   },
@@ -628,9 +619,6 @@
   },
   "app-marketing.features.performance.cpu-percent": {
     "message": "% CPU"
-  },
-  "app-marketing.features.performance.description": {
-    "message": "A Modrinth App tem um desempenho melhor do que muitos dos principais gestores de mods, usando apenas 150 MB de RAM!"
   },
   "app-marketing.features.performance.discord": {
     "message": "Discord"
@@ -932,20 +920,11 @@
   "collection.button.discover-mods": {
     "message": "Descobrir mods"
   },
-  "collection.button.edit-icon": {
-    "message": "Editar ícone"
-  },
   "collection.button.remove-icon": {
     "message": "Remover ícone"
   },
   "collection.button.remove-project": {
     "message": "Remover projeto"
-  },
-  "collection.button.replace-icon": {
-    "message": "Substituir ícone"
-  },
-  "collection.button.select-icon": {
-    "message": "Selecionar ícone"
   },
   "collection.button.unfollow-project": {
     "message": "Deixar de seguir projeto"
@@ -961,9 +940,6 @@
   },
   "collection.description.following": {
     "message": "Coleção gerada automaticamente de todos os projetos que segues."
-  },
-  "collection.editing": {
-    "message": "Editar coleção"
   },
   "collection.error.not-found": {
     "message": "Coleção não encontrada"
@@ -1237,27 +1213,6 @@
   },
   "create.project.visibility-unlisted": {
     "message": "Não listado"
-  },
-  "dashboard.affiliate-links.create.button": {
-    "message": "Criar link de afiliado"
-  },
-  "dashboard.affiliate-links.error.title": {
-    "message": "Erro a carregar links de afiliado"
-  },
-  "dashboard.affiliate-links.header": {
-    "message": "Os teus links de afiliado"
-  },
-  "dashboard.affiliate-links.revoke-confirm.body": {
-    "message": "Isto vai revogar permanentemente o código de afiliado \"{id}\" e quaisquer links partilhados com este código deixarão de ser válidos."
-  },
-  "dashboard.affiliate-links.revoke-confirm.button": {
-    "message": "Revogar"
-  },
-  "dashboard.affiliate-links.revoke-confirm.title": {
-    "message": "Tens a certeza que queres revogar o teu link de afiliado \"{title}\"?"
-  },
-  "dashboard.affiliate-links.search": {
-    "message": "Procurar links de afiliado..."
   },
   "dashboard.collections.button.create-new": {
     "message": "Criar nova"
@@ -1883,9 +1838,6 @@
   "error.generic.default.list_item.1": {
     "message": "Verifica se o Modrinth está em baixo na nossa <status-link>página de Status</status-link>."
   },
-  "error.generic.default.list_item.2": {
-    "message": "Se isto continuar a acontecer, podes informar a Equipa do Modrinth através do nosso <discord-link>servidor de Discord</discord-link>."
-  },
   "error.generic.default.list_title": {
     "message": "Por favor tenta novamente em alguns minutos."
   },
@@ -2291,9 +2243,6 @@
   "layout.action.file-lookup": {
     "message": "Pesquisa de ficheiros"
   },
-  "layout.action.manage-affiliates": {
-    "message": "Gerir links de afiliado"
-  },
   "layout.action.manage-server-notices": {
     "message": "Gerir notificações do servidor"
   },
@@ -2314,9 +2263,6 @@
   },
   "layout.action.review-projects": {
     "message": "Revisão do projeto"
-  },
-  "layout.action.tech-review": {
-    "message": "Revisão técnica"
   },
   "layout.avatar.alt": {
     "message": "O teu avatar"
@@ -2929,9 +2875,6 @@
   },
   "project.actions.dont-show-again": {
     "message": "Não mostrar novamente"
-  },
-  "project.actions.review-project": {
-    "message": "Rever projeto"
   },
   "project.actions.servers-promo.description": {
     "message": "O Modrinth Hosting é a maneira mais fácil de jogar com os teus amigos sem complicações!"
@@ -3641,9 +3584,6 @@
   "settings.account.two-factor.error.incorrect-code": {
     "message": "O código inserido está incorreto!"
   },
-  "settings.account.two-factor.field.code.description": {
-    "message": "Insere um código de dois fatores para continuar."
-  },
   "settings.account.two-factor.field.code.label": {
     "message": "Autenticação de dois fatores"
   },
@@ -3974,15 +3914,6 @@
   "settings.pats.modal.create.title": {
     "message": "Criar token de acesso pessoal"
   },
-  "settings.pats.modal.delete.action": {
-    "message": "Apagar este token"
-  },
-  "settings.pats.modal.delete.description": {
-    "message": "Isto vai remover este token para sempre (tipo, mesmo para sempre)."
-  },
-  "settings.pats.modal.delete.title": {
-    "message": "Tens a certeza que queres apagar este token?"
-  },
   "settings.pats.modal.edit.title": {
     "message": "Editar token de acesso pessoal"
   },
@@ -4007,14 +3938,8 @@
   "settings.sessions.action.revoke-session": {
     "message": "Revogar sessão"
   },
-  "settings.sessions.created-ago": {
-    "message": "Criada {ago}"
-  },
   "settings.sessions.current-session": {
     "message": "Sessão atual"
-  },
-  "settings.sessions.description": {
-    "message": "Aqui estão listados todos os dispositivos em que tens a sessão iniciada com a tua conta Modrinth. Podes terminar a sessão em cada um deles individualmente.\n\nSe não reconheceres alguma destas sessões, termina a sessão nesse dispositivo e altera a palavra-passe da tua conta Modrinth imediatamente."
   },
   "settings.sessions.last-accessed-ago": {
     "message": "Último acesso {ago}"

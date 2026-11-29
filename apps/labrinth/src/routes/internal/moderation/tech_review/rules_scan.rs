@@ -1,23 +1,29 @@
-use std::collections::{BTreeMap, HashMap};
+use crate::util::temporal::TemporalClient;
+use std::{
+    collections::{BTreeMap, HashMap},
+    time::Duration,
+};
 
-use actix_web::{HttpRequest, HttpResponse, get, post, web};
+use actix_web::{
+    HttpRequest, HttpResponse, get, http::header::ContentEncoding, post, web,
+};
+use anyhow::{Result, anyhow};
 use ariadne::ids::base62_impl::to_base62;
 use bytes::Bytes;
-use eyre::{Result, eyre};
-use futures_util::{StreamExt, TryStreamExt};
+use futures_util::TryStreamExt;
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json;
 use tokio::sync::mpsc;
-use tokio_stream::wrappers::UnboundedReceiverStream;
 use utoipa::{PartialSchema, ToSchema};
 use xredis::RedisPool;
 
 use super::rules::{DelphiRuleEffect, DelphiRuleOutput};
+use crate::models::projects::AutoApprovalCause;
 use crate::routes::internal::delphi::tech_review_queue::{
     self, TechReviewRemovalReason,
 };
 use crate::{
-    auth::check_is_moderator_from_headers,
+    auth::get_user_from_headers,
     database::{
         PgPool, PgTransaction, ReadOnlyPgPool,
         models::{
@@ -33,6 +39,7 @@ use crate::{
 
 const RULE_SCAN_LOCK_ID: i64 = 0x6465_6c70_6869_7275;
 const PROGRESS_INTERVAL: usize = 50;
+const SSE_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(5);
 pub fn config(cfg: &mut actix_web::web::ServiceConfig) {
     cfg.service(get_rule_schema)
         .service(get_detail_rule_input)
@@ -155,15 +162,15 @@ pub async fn get_rule_schema(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<web::Json<DelphiRuleSchemaResponse>, ApiError> {
-    check_is_moderator_from_headers(
+    get_user_from_headers(
         &req,
         &**pool,
         &redis,
         &session_queue,
-        Scopes::PROJECT_READ,
+        Scopes::MODERATION_READ,
     )
     .await
-    .wrap_auth_err("authenticating API request")?;
+    .auth_context("authenticating API request")?;
 
     let mut schemas = Vec::new();
     <RuleInput as ToSchema>::schemas(&mut schemas);
@@ -200,15 +207,15 @@ pub async fn get_detail_rule_input(
     session_queue: web::Data<AuthQueue>,
     path: web::Path<(DelphiReportIssueDetailsId,)>,
 ) -> Result<web::Json<RuleInput>, ApiError> {
-    check_is_moderator_from_headers(
+    get_user_from_headers(
         &req,
         &**pool,
         &redis,
         &session_queue,
-        Scopes::PROJECT_READ,
+        Scopes::MODERATION_READ,
     )
     .await
-    .wrap_auth_err("authenticating API request")?;
+    .auth_context("authenticating API request")?;
 
     let (detail_id,) = path.into_inner();
     let detail = sqlx::query!(
@@ -289,8 +296,8 @@ pub async fn get_detail_rule_input(
     )
     .fetch_optional(&***ro_pool)
     .await
-    .wrap_internal_err("failed to fetch delphi rule input")?
-    .wrap_not_found_err("delphi rule input not found")?;
+    .internal_context("failed to fetch delphi rule input")?
+    .not_found_context("delphi rule input not found")?;
 
     Ok(web::Json(RuleInput {
         schema_version: 1,
@@ -329,7 +336,7 @@ fn schema_to_value<T: Serialize>(
 ) -> Result<serde_json::Value, ApiError> {
     serde_json::to_value(schema).map_err(|error| {
         ApiError::Internal(
-            eyre!(error).wrap_err("failed to serialize Delphi rule schema"),
+            anyhow!(error).context("failed to serialize Delphi rule schema"),
         )
     })
 }
@@ -347,29 +354,30 @@ pub async fn scan_rules(
     pool: web::Data<PgPool>,
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
-    check_is_moderator_from_headers(
+    let user = get_user_from_headers(
         &req,
         &**pool,
         &redis,
         &session_queue,
-        Scopes::PROJECT_WRITE,
+        Scopes::MODERATION_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?;
+    .auth_context("authenticating API request")?;
 
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("failed to begin delphi rule scan")?;
+        .internal_context("failed to begin delphi rule scan")?;
 
     sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
         .execute(&mut transaction)
         .await
         .map_err(|error| {
             ApiError::Internal(
-                eyre!(error)
-                    .wrap_err("failed to set delphi rule scan isolation"),
+                anyhow!(error)
+                    .context("failed to set delphi rule scan isolation"),
             )
         })?;
 
@@ -381,20 +389,25 @@ pub async fn scan_rules(
     .await
     .map_err(|error| {
         ApiError::Internal(
-            eyre!(error).wrap_err("failed to acquire delphi rule scan lock"),
+            anyhow!(error).context("failed to acquire delphi rule scan lock"),
         )
     })?
     .unwrap_or(false);
 
     if !acquired {
-        return Err(ApiError::Conflict(eyre!(
+        return Err(ApiError::Conflict(anyhow!(
             "a delphi rule scan is already running"
         )));
     }
 
     let (sender, receiver) = mpsc::unbounded_channel();
+    let _ = sender.send(Bytes::from_static(b": connected\n\n"));
+
+    let user_id = user.user.id;
     actix_web::rt::spawn(async move {
-        match run_scan(transaction, &sender).await {
+        match run_scan(transaction, &sender, &pool, &redis, &temporal, user_id)
+            .await
+        {
             Ok(summary) => {
                 let event = RuleScanEvent {
                     phase: "complete",
@@ -422,12 +435,31 @@ pub async fn scan_rules(
         }
     });
 
-    let stream =
-        UnboundedReceiverStream::new(receiver).map(Ok::<_, std::io::Error>);
+    let mut heartbeat = tokio::time::interval_at(
+        tokio::time::Instant::now() + SSE_HEARTBEAT_INTERVAL,
+        SSE_HEARTBEAT_INTERVAL,
+    );
+    heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let stream = futures_util::stream::unfold(
+        (receiver, heartbeat),
+        |(mut receiver, mut heartbeat)| async move {
+            tokio::select! {
+                event = receiver.recv() => event.map(|event| (
+                    Ok::<_, std::io::Error>(event),
+                    (receiver, heartbeat),
+                )),
+                _ = heartbeat.tick() => Some((
+                    Ok(Bytes::from_static(b": keepalive\n\n")),
+                    (receiver, heartbeat),
+                )),
+            }
+        },
+    );
 
     Ok(HttpResponse::Ok()
         .insert_header(("Content-Type", "text/event-stream"))
-        .insert_header(("Cache-Control", "no-cache"))
+        .insert_header(ContentEncoding::Identity)
+        .insert_header(("Cache-Control", "no-cache, no-transform"))
         .insert_header(("X-Accel-Buffering", "no"))
         .streaming(stream))
 }
@@ -435,25 +467,43 @@ pub async fn scan_rules(
 async fn run_scan(
     mut transaction: PgTransaction<'static>,
     sender: &mpsc::UnboundedSender<Bytes>,
+    pool: &PgPool,
+    redis: &RedisPool,
+    temporal: &TemporalClient,
+    user_id: ariadne::ids::UserId,
 ) -> Result<ScanSummary> {
+    let project_ids = sqlx::query!(
+        r#"
+		SELECT DISTINCT project_id AS "project_id!: DBProjectId"
+		FROM delphi_issue_details_with_statuses
+		"#,
+    )
+    .fetch_all(&mut transaction)
+    .await
+    .context("fetching projects affected by delphi rule scan")?
+    .into_iter()
+    .map(|row| row.project_id)
+    .collect::<Vec<_>>();
+    tech_review_queue::lock_projects(&project_ids, &mut transaction).await?;
+
     sqlx::query!("LOCK TABLE delphi_rules IN SHARE MODE")
         .execute(&mut transaction)
         .await
-        .wrap_err("failed to lock delphi rules")?;
+        .context("failed to lock delphi rules")?;
     sqlx::query!("LOCK TABLE delphi_report_issue_details IN SHARE MODE")
         .execute(&mut transaction)
         .await
-        .wrap_err("failed to lock delphi issue details")?;
+        .context("failed to lock delphi issue details")?;
 
     let current_revision = sqlx::query_scalar!(
         "SELECT revision FROM delphi_rule_revisions LIMIT 1 FOR UPDATE",
     )
     .fetch_one(&mut transaction)
     .await
-    .wrap_err("failed to fetch the current delphi rule revision")?;
+    .context("failed to fetch the current delphi rule revision")?;
     let revision = current_revision
         .checked_add(1)
-        .ok_or_else(|| eyre!("delphi rule revision overflowed"))?;
+        .ok_or_else(|| anyhow!("delphi rule revision overflowed"))?;
 
     let rules = fetch_compiled_rules(&mut transaction).await?;
 
@@ -465,7 +515,7 @@ async fn run_scan(
     )
     .fetch_one(&mut transaction)
     .await
-    .wrap_err("failed to count delphi issue details")? as usize;
+    .context("failed to count delphi issue details")? as usize;
 
     let mut details = sqlx::query!(
         r#"
@@ -565,7 +615,7 @@ async fn run_scan(
     while let Some(detail) = details
         .try_next()
         .await
-        .wrap_err("failed to fetch a delphi issue detail")?
+        .context("failed to fetch a delphi issue detail")?
     {
         let detail_id = detail.id;
         let input = RuleInput {
@@ -599,22 +649,28 @@ async fn run_scan(
             },
         };
 
+        let context = build_rule_context(&input).with_context(|| {
+            format!(
+                "failed to build delphi rule context for detail {detail_id}"
+            )
+        })?;
         for rule in &rules {
             if !rule.applies_to_issue_type(&input.trace.issue_type) {
                 continue;
             }
 
-            let effect = evaluate_rule(
+            let effect = evaluate_rule_with_context(
                 &rule.program,
                 &rule.expression,
+                &context,
                 &input,
             )
-                .wrap_err_with(|| {
-                    format!(
-                        "failed to evaluate delphi rule '{}' for detail {detail_id}",
-                        rule.name
-                    )
-                })?;
+            .with_context(|| {
+                format!(
+                    "failed to evaluate delphi rule '{}' for detail {detail_id}",
+                    rule.name
+                )
+            })?;
             if let Some(effect) = effect {
                 effects.push(MaterializedEffect {
                     detail_id,
@@ -675,6 +731,16 @@ async fn run_scan(
                     ) != 'hidden'
                 ) AS new_needs_review
             FROM delphi_issue_details_with_statuses detail
+            INNER JOIN delphi_report_issues issue ON issue.id = detail.issue_id
+            INNER JOIN delphi_reports report
+                ON report.id = issue.report_id
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM delphi_reports newer_report
+                    WHERE
+                        newer_report.file_id = report.file_id
+                        AND newer_report.delphi_version > report.delphi_version
+                )
             LEFT JOIN delphi_rule_effects new_effect
                 ON new_effect.revision = $1
                 AND new_effect.detail_id = detail.id
@@ -690,7 +756,7 @@ async fn run_scan(
     )
     .fetch_all(&mut transaction)
     .await
-    .wrap_err("failed to fetch projects affected by delphi rule changes")?;
+    .context("failed to fetch projects affected by delphi rule changes")?;
 
     sqlx::query!(
         "UPDATE delphi_rules SET revision = $1 WHERE NOT delete_on_next_revision",
@@ -698,11 +764,11 @@ async fn run_scan(
     )
     .execute(&mut transaction)
     .await
-    .wrap_err("failed to update delphi rule revisions")?;
+    .context("failed to update delphi rule revisions")?;
     sqlx::query!("UPDATE delphi_rule_revisions SET revision = $1", revision)
         .execute(&mut transaction)
         .await
-        .wrap_err("failed to publish the delphi rule revision")?;
+        .context("failed to publish the delphi rule revision")?;
 
     tech_review_queue::add_projects(
         &affected_projects
@@ -713,7 +779,7 @@ async fn run_scan(
         &mut transaction,
     )
     .await?;
-    tech_review_queue::remove_projects(
+    let exited_projects = tech_review_queue::remove_projects(
         &affected_projects
             .iter()
             .filter(|project| !project.new_needs_review)
@@ -730,16 +796,22 @@ async fn run_scan(
     )
     .execute(&mut transaction)
     .await
-    .wrap_err("failed to delete old delphi rule effects")?;
+    .context("failed to delete old delphi rule effects")?;
     sqlx::query!("DELETE FROM delphi_rules WHERE delete_on_next_revision")
         .execute(&mut transaction)
         .await
-        .wrap_err("failed to delete retired delphi rules")?;
+        .context("failed to delete retired delphi rules")?;
 
-    transaction
-        .commit()
-        .await
-        .wrap_err("failed to commit the delphi rule scan")?;
+    let prepared =
+        crate::routes::v3::projects::mutation::prepare_technical_review_exits(
+            &exited_projects,
+            AutoApprovalCause::RulesChanged { revision, user_id },
+            &mut transaction,
+            pool,
+            redis,
+        )
+        .await?;
+    prepared.commit(transaction, redis, temporal).await?;
 
     Ok(ScanSummary {
         revision,
@@ -762,7 +834,7 @@ pub(crate) async fn materialize_current_rule_effects(
     )
     .fetch_one(&mut *transaction)
     .await
-    .wrap_err("failed to fetch the current delphi rule revision")?;
+    .context("failed to fetch the current delphi rule revision")?;
     let rules = fetch_compiled_rules(transaction).await?;
 
     if rules.is_empty() {
@@ -849,7 +921,7 @@ pub(crate) async fn materialize_current_rule_effects(
     )
     .fetch_all(&mut *transaction)
     .await
-    .wrap_err("failed to fetch new delphi issue details")?;
+    .context("failed to fetch new delphi issue details")?;
 
     let mut effects = Vec::new();
     for detail in details {
@@ -884,18 +956,29 @@ pub(crate) async fn materialize_current_rule_effects(
             },
         };
 
+        let context = build_rule_context(&input).with_context(|| {
+            format!(
+                "failed to build delphi rule context for detail {}",
+                detail.id
+            )
+        })?;
         for rule in &rules {
             if !rule.applies_to_issue_type(&input.trace.issue_type) {
                 continue;
             }
 
-            let effect = evaluate_rule(&rule.program, &rule.expression, &input)
-                .wrap_err_with(|| {
-                    format!(
-                        "failed to evaluate delphi rule '{}' for detail {}",
-                        rule.name, detail.id
-                    )
-                })?;
+            let effect = evaluate_rule_with_context(
+                &rule.program,
+                &rule.expression,
+                &context,
+                &input,
+            )
+            .with_context(|| {
+                format!(
+                    "failed to evaluate delphi rule '{}' for detail {}",
+                    rule.name, detail.id
+                )
+            })?;
             if let Some(effect) = effect {
                 effects.push(MaterializedEffect {
                     detail_id: detail.id,
@@ -923,7 +1006,7 @@ async fn fetch_compiled_rules(
     )
     .fetch_all(&mut *transaction)
     .await
-    .wrap_err("failed to fetch delphi rules")?;
+    .context("failed to fetch delphi rules")?;
 
     tokio::task::spawn_blocking(move || {
         rules
@@ -931,7 +1014,7 @@ async fn fetch_compiled_rules(
             .map(|rule| {
                 let program =
                     cel::Program::compile(&rule.rule).map_err(|error| {
-                        eyre!(
+                        anyhow!(
                             "failed to compile delphi rule '{}': {error}",
                             rule.name
                         )
@@ -947,7 +1030,7 @@ async fn fetch_compiled_rules(
             .collect()
     })
     .await
-    .wrap_err("failed to join cel compilation task")?
+    .context("failed to join cel compilation task")?
 }
 
 async fn insert_materialized_effects(
@@ -994,7 +1077,7 @@ async fn insert_materialized_effects(
     )
     .execute(&mut *transaction)
     .await
-    .wrap_err("failed to insert delphi rule effects")?;
+    .context("failed to insert delphi rule effects")?;
 
     Ok(())
 }
@@ -1004,51 +1087,65 @@ pub(super) fn evaluate_rule(
     expression: &str,
     input: &RuleInput,
 ) -> Result<Option<DelphiRuleEffect>> {
-    evaluate_rule_inner(program, input)
-        .wrap_err_with(|| {
+    let context = build_rule_context(input)?;
+    evaluate_rule_with_context(program, expression, &context, input)
+}
+
+fn build_rule_context(input: &RuleInput) -> Result<cel::Context<'_>> {
+    let mut context = cel::Context::default();
+    context
+        .add_variable("schema_version", input.schema_version)
+        .context("failed to add `schema_version` to cel context")?;
+    context
+        .add_variable("trace", &input.trace)
+        .context("failed to add `trace` to cel context")?;
+    context
+        .add_variable("file_traces", &input.file_traces)
+        .context("failed to add `file_traces` to cel context")?;
+    context
+        .add_variable("scan", &input.scan)
+        .context("failed to add `scan` to cel context")?;
+    context
+        .add_variable("artifact", &input.artifact)
+        .context("failed to add `artifact` to cel context")?;
+    context
+        .add_variable("project", &input.project)
+        .context("failed to add `project` to cel context")?;
+    context
+        .add_variable("version", &input.version)
+        .context("failed to add `version` to cel context")?;
+    context
+        .add_variable("file", &input.file)
+        .context("failed to add `file` to cel context")?;
+
+    Ok(context)
+}
+
+fn evaluate_rule_with_context(
+    program: &cel::Program,
+    expression: &str,
+    context: &cel::Context<'_>,
+    input: &RuleInput,
+) -> Result<Option<DelphiRuleEffect>> {
+    evaluate_rule_inner(program, context)
+        .with_context(|| {
             let input = serde_json::to_string(input).unwrap_or_else(|error| {
                 format!("<failed to serialize CEL input: {error}>")
             });
             format!("CEL input: {input}")
         })
-        .wrap_err_with(|| format!("CEL expression: {expression}"))
+        .with_context(|| format!("CEL expression: {expression}"))
 }
 
 fn evaluate_rule_inner(
     program: &cel::Program,
-    input: &RuleInput,
+    context: &cel::Context<'_>,
 ) -> Result<Option<DelphiRuleEffect>> {
-    let mut context = cel::Context::default();
-    context
-        .add_variable("schema_version", input.schema_version)
-        .wrap_err("failed to add `schema_version` to cel context")?;
-    context
-        .add_variable("trace", &input.trace)
-        .wrap_err("failed to add `trace` to cel context")?;
-    context
-        .add_variable("file_traces", &input.file_traces)
-        .wrap_err("failed to add `file_traces` to cel context")?;
-    context
-        .add_variable("scan", &input.scan)
-        .wrap_err("failed to add `scan` to cel context")?;
-    context
-        .add_variable("artifact", &input.artifact)
-        .wrap_err("failed to add `artifact` to cel context")?;
-    context
-        .add_variable("project", &input.project)
-        .wrap_err("failed to add `project` to cel context")?;
-    context
-        .add_variable("version", &input.version)
-        .wrap_err("failed to add `version` to cel context")?;
-    context
-        .add_variable("file", &input.file)
-        .wrap_err("failed to add `file` to cel context")?;
-
     let value = program
-        .execute(&context)
-        .wrap_err("failed to execute cel expression")?;
+        .execute(context)
+        .context("failed to execute cel expression")?;
     let value = value.json().map_err(|error| {
-        eyre!("failed to convert cel result to json: {error}")
+        anyhow!("failed to convert cel result to json: {error}")
     })?;
 
     match value {
@@ -1056,11 +1153,11 @@ fn evaluate_rule_inner(
         serde_json::Value::String(severity) => {
             let severity =
                 serde_json::from_value(serde_json::Value::String(severity))
-                    .wrap_err("cel expression returned an invalid severity")?;
+                    .context("cel expression returned an invalid severity")?;
             Ok(Some(DelphiRuleEffect { severity }))
         }
         value => serde_json::from_value(value)
             .map(Some)
-            .wrap_err("cel expression returned an invalid rule effect"),
+            .context("cel expression returned an invalid rule effect"),
     }
 }

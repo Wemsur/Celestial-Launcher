@@ -1,9 +1,13 @@
 //! Authentication flow interface
 
+use anyhow::Context;
 use reqwest::StatusCode;
 
 use crate::State;
-use crate::state::{Credentials, MinecraftLoginFlow};
+use crate::analytics::{self, AppEventType, MicrosoftSignInFailureReason};
+use crate::state::{
+    Credentials, MinecraftAuthenticationError, MinecraftLoginFlow,
+};
 use crate::util::fetch::INSECURE_REQWEST_CLIENT;
 
 #[tracing::instrument]
@@ -58,12 +62,9 @@ pub async fn get_default_user() -> crate::Result<Option<uuid::Uuid>> {
 pub async fn set_default_user(user: uuid::Uuid) -> crate::Result<()> {
     let state = State::get().await?;
     let users = Credentials::get_all(&state.pool).await?;
-    let (_, mut user) = users.remove(&user).ok_or_else(|| {
-        crate::ErrorKind::OtherError(format!(
-            "Tried to get nonexistent user with ID {user}"
-        ))
-        .as_error()
-    })?;
+    let (_, mut user) = users
+        .remove(&user)
+        .context(format!("tried to get nonexistent user with ID {user}"))?;
 
     user.active = true;
     user.upsert(&state.pool).await?;
@@ -80,6 +81,15 @@ pub async fn remove_user(uuid: uuid::Uuid) -> crate::Result<()> {
 
     if let Some((uuid, user)) = users.remove(&uuid) {
         Credentials::remove(uuid, &state.pool).await?;
+
+        analytics::add_event(
+            "Generic",
+            AppEventType::MicrosoftSignOut {
+                num_accounts_left: u32::try_from(users.len())
+                    .unwrap_or(u32::MAX),
+                was_active_account: user.active,
+            },
+        );
 
         if user.active
             && let Some((_, mut user)) = users.into_iter().next()
@@ -111,4 +121,26 @@ pub async fn create_offline_user(username: &str) -> crate::Result<Credentials> {
     credentials.upsert(&state.pool).await?;
 
     Ok(credentials)
+}
+/// Classifies why signing in to a Microsoft account failed with `error`.
+#[must_use]
+pub fn sign_in_failure_reason(
+    error: &crate::Error,
+) -> MicrosoftSignInFailureReason {
+    if crate::error_kinds(error)
+        .any(|kind| matches!(kind, crate::ErrorKind::NoMinecraftProfile))
+    {
+        return MicrosoftSignInFailureReason::NoMinecraftProfile;
+    }
+
+    match error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<MinecraftAuthenticationError>())
+    {
+        Some(error) => MicrosoftSignInFailureReason::Auth {
+            code: error.error_code(),
+            step: error.related_authentication_flow_step().map(Into::into),
+        },
+        None => MicrosoftSignInFailureReason::Other,
+    }
 }

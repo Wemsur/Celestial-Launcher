@@ -9,6 +9,8 @@ pub(crate) struct ScannedContentFile {
     pub enabled: bool,
     pub size: u64,
     pub hash_cache_key: String,
+    pub is_symlink: bool,
+    pub has_linked_parent: bool,
 }
 
 /// List the content files in one instance directory.
@@ -23,21 +25,27 @@ pub(crate) struct ScannedContentFile {
 pub(crate) fn scan_content_files(
     instance_dir: &Path,
 ) -> crate::Result<Vec<ScannedContentFile>> {
+    let original_dir = instance_dir.to_path_buf();
     let instance_dir = io::canonicalize(instance_dir)?;
+    let linked_instance = original_dir != instance_dir;
     let mut files = Vec::new();
 
-    scan_instance_dir(&instance_dir, &mut files)?;
+    scan_instance_dir(&instance_dir, linked_instance, &mut files)?;
 
     Ok(files)
 }
 
 fn scan_instance_dir(
-    dir: &Path,
+    instance_dir: &Path,
+    linked_instance: bool,
     files: &mut Vec<ScannedContentFile>,
 ) -> crate::Result<()> {
     for project_type in ProjectType::iterator() {
         let folder = project_type.get_folder();
-        let folder_path = dir.join(folder);
+        let folder_path = instance_dir.join(folder);
+        let has_linked_parent = linked_instance
+            || std::fs::symlink_metadata(&folder_path)
+                .is_ok_and(|metadata| metadata.file_type().is_symlink());
 
         if !folder_path.exists() {
             continue;
@@ -73,11 +81,17 @@ fn scan_instance_dir(
             );
 
             files.push(ScannedContentFile {
+                has_linked_parent,
                 relative_path,
                 file_name: file_name.to_string(),
                 enabled: !file_name.ends_with(".disabled"),
                 size,
                 hash_cache_key,
+                is_symlink: path
+                    .symlink_metadata()
+                    .map_err(IOError::from)?
+                    .file_type()
+                    .is_symlink(),
             });
         }
     }

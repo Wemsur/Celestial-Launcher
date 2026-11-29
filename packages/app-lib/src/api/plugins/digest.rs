@@ -68,7 +68,7 @@ fn digest_from_entries(entries: &[(String, String)]) -> String {
         hasher.update(marker.as_bytes());
         hasher.update(b"\n");
     }
-    format!("sha256:{:x}", hasher.finalize())
+    format!("sha256:{}", hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect::<String>())
 }
 
 fn collect_entries(
@@ -100,7 +100,7 @@ fn collect_entries(
             collect_entries(root, &path, entries)?;
         } else if file_type.is_file() {
             let bytes = std::fs::read(&path)?;
-            entries.push((relative, format!("f:{:x}", Sha256::digest(&bytes))));
+            entries.push((relative, format!("f:{}", Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect::<String>())));
         } else {
             // A socket, FIFO or device node: it has no contents to hash, so the
             // entry records that something of that shape sits at this path.

@@ -9,7 +9,9 @@ use clap::Parser;
 use labrinth::background_task::BackgroundTask;
 use labrinth::database::redis;
 use labrinth::env::ENV;
-use labrinth::file_hosting::{FileHost, FileHostKind, S3BucketConfig, S3Host};
+use labrinth::file_hosting::{
+    FileHost, FileHostKind, KafkaFileHost, S3BucketConfig, S3Host,
+};
 use labrinth::queue::email::EmailQueue;
 use labrinth::search;
 use labrinth::util::anrok;
@@ -21,7 +23,8 @@ use scalar_api_reference::actix_web::config as scalar_config;
 use serde_json::json;
 use std::ffi::CStr;
 use std::sync::Arc;
-use tracing::{Instrument, info, info_span};
+use std::time::{Duration, Instant};
+use tracing::{Instrument, info, info_span, warn};
 use tracing_actix_web::TracingLogger;
 use utoipa::OpenApi;
 use utoipa::PartialSchema;
@@ -35,6 +38,9 @@ static ALLOC: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 #[unsafe(export_name = "malloc_conf")]
 pub static MALLOC_CONF: &CStr = c"prof:true,prof_active:true,lg_prof_sample:19";
+
+/// Matches the Kubernetes default probe `timeoutSeconds`.
+const HEALTH_PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 
 #[derive(Clone)]
 pub struct Pepper {
@@ -59,20 +65,20 @@ struct Args {
 }
 
 fn main() -> std::io::Result<()> {
-    color_eyre::install().expect("failed to install `color-eyre`");
     modrinth_util::log::init().expect("failed to initialize logging");
     env::init().expect("failed to initialize environment variables");
+    let config = env::Config::load()
+        .expect("failed to initialize application configuration");
 
     // Sentry must be set up before the async runtime is started
     // <https://docs.sentry.io/platforms/rust/guides/actix-web/>
     // DSN is from SENTRY_DSN env variable.
     // Has no effect if not set.
-    let sentry = sentry::init(sentry::ClientOptions {
-        release: sentry::release_name!(),
-        traces_sample_rate: ENV.SENTRY_TRACES_SAMPLE_RATE,
-        environment: Some((&ENV.SENTRY_ENVIRONMENT).into()),
-        ..Default::default()
-    });
+    let mut sentry_options = sentry::ClientOptions::new()
+        .traces_sample_rate(ENV.SENTRY_TRACES_SAMPLE_RATE)
+        .environment(ENV.SENTRY_ENVIRONMENT.as_str());
+    sentry_options.release = sentry::release_name!();
+    let sentry = sentry::init(sentry_options);
     if sentry.is_enabled() {
         info!("Enabled Sentry integration");
         unsafe {
@@ -80,14 +86,23 @@ fn main() -> std::io::Result<()> {
         }
     }
 
-    actix_rt::System::new().block_on(app())?;
+    let system = actix_rt::System::new();
+    let app_result = system.block_on(app(config));
+
+    // actix-rt drops its LocalSet before the Tokio runtime, outside any runtime
+    // context. Tasks still holding a sqlx PoolConnection then panic on drop,
+    // since returning the connection needs to spawn onto a runtime.
+    let tokio_handle = system.runtime().tokio_runtime().handle().clone();
+    let _tokio_context = tokio_handle.enter();
+    drop(system);
+    app_result?;
 
     // Sentry guard must live until the end of the app
     drop(sentry);
     Ok(())
 }
 
-async fn app() -> std::io::Result<()> {
+async fn app(config: env::Config) -> std::io::Result<()> {
     let args = Args::parse();
 
     rustls::crypto::aws_lc_rs::default_provider()
@@ -110,9 +125,23 @@ async fn app() -> std::io::Result<()> {
     let (pool, ro_pool) = database::connect_all()
         .await
         .expect("Database connection failed");
+    let minecraft_meta_db = database::MinecraftMetaDb::connect()
+        .await
+        .expect("Minecraft metadata database connection failed");
+    let minecraft_meta = web::Data::new(
+        labrinth::util::MinecraftMeta::new(minecraft_meta_db)
+            .await
+            .expect("Minecraft metadata initialization failed"),
+    );
 
     // Redis connector
     let redis_pool = redis::from_env("").await;
+
+    let kafka_client = actix_web::web::Data::new(
+        labrinth::util::kafka::KafkaClientState::new()
+            .await
+            .expect("Kafka connection failed"),
+    );
 
     let storage_backend = ENV.STORAGE_BACKEND;
     let file_host: Arc<dyn FileHost> = match storage_backend {
@@ -146,6 +175,8 @@ async fn app() -> std::io::Result<()> {
         }
         FileHostKind::Local => Arc::new(file_hosting::MockHost::new()),
     };
+    let file_host: Arc<dyn FileHost> =
+        Arc::new(KafkaFileHost::new(file_host, kafka_client.clone()));
     let file_host = web::Data::<dyn FileHost>::from(file_host);
 
     info!("Initializing clickhouse connection");
@@ -162,12 +193,6 @@ async fn app() -> std::io::Result<()> {
 
     let gotenberg_client = GotenbergClient::from_env(redis_pool.clone())
         .expect("Failed to create Gotenberg client");
-    let muralpay = labrinth::queue::payouts::create_muralpay_client()
-        .expect("Failed to create MuralPay client");
-    let kafka_client = actix_web::web::Data::new(
-        labrinth::util::kafka::KafkaClientState::new()
-            .expect("Kafka connection failed"),
-    );
 
     if let Some(task) = args.run_background_task {
         info!("Running task {task:?} and exiting");
@@ -182,7 +207,7 @@ async fn app() -> std::io::Result<()> {
             stripe_client,
             anrok_client.clone(),
             email_queue,
-            muralpay,
+            config,
         )
         .await
         .map_err(std::io::Error::other)?;
@@ -198,7 +223,7 @@ async fn app() -> std::io::Result<()> {
         .build()
         .expect("Failed to create prometheus metrics middleware");
 
-    database::register_and_set_metrics(&pool, &prometheus.registry)
+    database::register_and_set_metrics(&pool, &ro_pool, &prometheus.registry)
         .await
         .expect("Failed to register database metrics");
     redis_pool
@@ -209,9 +234,16 @@ async fn app() -> std::io::Result<()> {
     labrinth::routes::debug::register_and_set_metrics(&prometheus.registry)
         .expect("Failed to register debug metrics");
 
+    let temporal_client = web::Data::new(
+        labrinth::util::temporal::TemporalClient::from_env()
+            .await
+            .expect("temporal connection failed"),
+    );
+
     let labrinth_config = labrinth::app_setup(
         pool.clone(),
         ro_pool.clone(),
+        minecraft_meta,
         redis_pool.clone(),
         search_backend.clone(),
         &mut clickhouse,
@@ -221,8 +253,14 @@ async fn app() -> std::io::Result<()> {
         email_queue,
         gotenberg_client,
         kafka_client,
+        temporal_client,
         !args.no_background_tasks,
     );
+
+    labrinth_config
+        .active_sockets
+        .register_and_set_metrics(&prometheus.registry)
+        .expect("Failed to register socket metrics");
 
     info!("Starting Actix HTTP server!");
 
@@ -250,9 +288,17 @@ async fn app() -> std::io::Result<()> {
                     http.authenticated = %req.headers().get("Authorization").is_some()
                 );
 
+                let is_health_probe = req
+                    .headers()
+                    .get("User-Agent")
+                    .and_then(|h| h.to_str().ok())
+                    .is_some_and(|ua| ua.starts_with("kube-probe"));
+                let path = req.path().to_string();
+                let started_at = Instant::now();
+
                 let fut = srv.call(req);
                 async move {
-                    fut.await.inspect(|resp| {
+                    let result = fut.await.inspect(|resp| {
                         let _span = info_span!(
                             "HTTP response",
                             http.status = %resp.response().status().as_u16(),
@@ -261,7 +307,33 @@ async fn app() -> std::io::Result<()> {
                         resp.response()
                             .error()
                             .inspect(|err| log_error(err));
-                    })
+                    });
+
+                    if is_health_probe {
+                        let elapsed = started_at.elapsed();
+                        let elapsed_ms = elapsed.as_millis() as u64;
+                        match &result {
+                            Ok(resp)
+                                if !resp.status().is_success()
+                                    || elapsed > HEALTH_PROBE_TIMEOUT =>
+                            {
+                                warn!(
+                                    path,
+                                    elapsed_ms,
+                                    status = resp.status().as_u16(),
+                                    "Health probe failed"
+                                )
+                            }
+                            Ok(_) => {}
+                            Err(err) => warn!(
+                                path,
+                                elapsed_ms,
+                                "Health probe failed: {err:#}"
+                            ),
+                        }
+                    }
+
+                    result
                 }
                 .instrument(span)
             })
@@ -343,6 +415,8 @@ async fn app() -> std::io::Result<()> {
     .bind(&ENV.BIND_ADDR)?
     .run()
     .await
+    .inspect(|()| info!("Actix HTTP server stopped"))
+    .inspect_err(|err| tracing::error!("Actix HTTP server failed: {err:#}"))
 }
 
 fn openapi_json_service(
@@ -425,7 +499,8 @@ fn add_error_content(response: &mut Response) {
             "application/json".to_string(),
             Content::new(Some(utoipa::openapi::Ref::from_schema_name(
                 "ApiError",
-            ))),
+            )))
+            .into(),
         );
     }
 }

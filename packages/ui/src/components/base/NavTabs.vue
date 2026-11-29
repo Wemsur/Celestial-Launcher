@@ -1,82 +1,86 @@
 <template>
-	<div
-		v-if="filteredLinks.length > 1"
-		:class="pageNav ? '-mx-6 -mt-2 mb-1 overflow-x-auto px-6 py-2' : 'contents'"
-		v-bind="pageNav ? $attrs : {}"
-	>
-		<nav
-			ref="scrollContainer"
-			class="relative flex w-fit rounded-full bg-bg-raised p-1 text-xs sm:text-sm font-bold light-sense"
-			:class="{
-				'card-shadow border border-solid border-surface-4': mode === 'navigation',
-				'tab-color-delayed': colorChangeDelayed,
-			}"
-			v-bind="pageNav ? {} : $attrs"
+	<Transition :css="false" @enter="onCollapseEnter" @leave="onCollapseLeave">
+		<div
+			v-if="filteredLinks.length > 1"
+			:class="
+				pageNav ? '-mx-6 -mt-2 mb-1 overflow-x-auto px-6 py-2' : animateCollapse ? '' : 'contents'
+			"
+			v-bind="pageNav ? $attrs : {}"
 		>
-			<template v-if="mode === 'navigation'">
-				<RouterLink
-					v-for="(link, index) in filteredLinks"
-					v-show="link.shown ?? true"
-					:key="link.href"
-					ref="tabLinkElements"
-					:replace="replace"
-					:to="query ? (link.href ? `?${query}=${link.href}` : '?') : link.href"
-					class="button-animation z-[1] flex flex-row items-center gap-2 px-4 py-2 focus:rounded-full"
-					:class="getSSRFallbackClasses(index)"
-					@mouseenter="link.onHover?.()"
-					@focus="link.onHover?.()"
-				>
-					<component
-						:is="link.icon"
-						v-if="link.icon"
-						class="tab-color hidden sm:block size-5"
-						:class="getIconClasses(index)"
-					/>
-					<span class="tab-color text-nowrap" :class="getLabelClasses(index)">
-						{{ link.label }}
-					</span>
-				</RouterLink>
-			</template>
+			<nav
+				ref="scrollContainer"
+				class="relative flex w-fit rounded-full bg-bg-raised p-1 text-xs sm:text-sm font-bold light-sense"
+				:class="{
+					'card-shadow border border-solid border-surface-4': mode === 'navigation',
+					'tab-color-delayed': colorChangeDelayed,
+				}"
+				v-bind="pageNav ? {} : $attrs"
+			>
+				<template v-if="mode === 'navigation'">
+					<RouterLink
+						v-for="(link, index) in filteredLinks"
+						v-show="link.shown ?? true"
+						:key="link.href"
+						ref="tabLinkElements"
+						:replace="replace"
+						:to="query ? (link.href ? `?${query}=${link.href}` : '?') : link.href"
+						class="button-animation z-[1] flex flex-row items-center gap-2 px-4 py-2 focus:rounded-full"
+						:class="getSSRFallbackClasses(index)"
+						@mouseenter="link.onHover?.()"
+						@focus="link.onHover?.()"
+					>
+						<component
+							:is="link.icon"
+							v-if="link.icon"
+							class="tab-color hidden sm:block size-5"
+							:class="getIconClasses(index)"
+						/>
+						<span class="tab-color text-nowrap" :class="getLabelClasses(index)">
+							{{ link.label }}
+						</span>
+					</RouterLink>
+				</template>
 
-			<template v-else>
+				<template v-else>
+					<div
+						v-for="(link, index) in filteredLinks"
+						v-show="link.shown ?? true"
+						:key="link.href"
+						ref="tabLinkElements"
+						class="button-animation z-[1] flex flex-row items-center gap-2 px-4 py-2 hover:cursor-pointer focus:rounded-full"
+						:class="[getSSRFallbackClasses(index), getDragClasses(index)]"
+						:draggable="isTabDraggable(index)"
+						@click="emit('tabClick', index, link)"
+						@dragstart="onDragStart(index, $event)"
+						@dragover="onDragOver(index, $event)"
+						@drop="onDrop(index, $event)"
+						@dragend="onDragEnd"
+					>
+						<component
+							:is="link.icon"
+							v-if="link.icon"
+							class="tab-color size-5"
+							:class="getIconClasses(index)"
+						/>
+						<span class="tab-color text-nowrap" :class="getLabelClasses(index)">
+							{{ link.label }}
+						</span>
+					</div>
+				</template>
+
 				<div
-					v-for="(link, index) in filteredLinks"
-					v-show="link.shown ?? true"
-					:key="link.href"
-					ref="tabLinkElements"
-					class="button-animation z-[1] flex flex-row items-center gap-2 px-4 py-2 hover:cursor-pointer focus:rounded-full"
-					:class="[getSSRFallbackClasses(index), getDragClasses(index)]"
-					:draggable="isTabDraggable(index)"
-					@click="emit('tabClick', index, link)"
-					@dragstart="onDragStart(index, $event)"
-					@dragover="onDragOver(index, $event)"
-					@drop="onDrop(index, $event)"
-					@dragend="onDragEnd"
-				>
-					<component
-						:is="link.icon"
-						v-if="link.icon"
-						class="tab-color size-5"
-						:class="getIconClasses(index)"
-					/>
-					<span class="tab-color text-nowrap" :class="getLabelClasses(index)">
-						{{ link.label }}
-					</span>
-				</div>
-			</template>
-
-			<div
-				v-if="sliderReady && currentActiveIndex !== -1"
-				class="pointer-events-none absolute rounded-full"
-				:class="[
-					subpageSelected ? 'bg-button-bg' : 'bg-button-bgSelected',
-					{ 'navtabs-transition': transitionsEnabled },
-				]"
-				:style="sliderStyle"
-				aria-hidden="true"
-			/>
-		</nav>
-	</div>
+					v-if="sliderReady && currentActiveIndex !== -1"
+					class="pointer-events-none absolute rounded-full"
+					:class="[
+						subpageSelected ? 'bg-button-bg' : 'bg-button-bgSelected',
+						{ 'navtabs-transition': transitionsEnabled },
+					]"
+					:style="sliderStyle"
+					aria-hidden="true"
+				/>
+			</nav>
+		</div>
+	</Transition>
 </template>
 
 <script setup lang="ts">
@@ -112,6 +116,8 @@ const props = withDefaults(
 		 * nothing can be dropped before them.
 		 */
 		pinnedCount?: number
+		/** Collapses the tabs in and out instead of jumping when filtering leaves a single tab. */
+		animateCollapse?: boolean
 	}>(),
 	{
 		mode: 'navigation',
@@ -120,6 +126,7 @@ const props = withDefaults(
 		pageNav: false,
 		reorderable: false,
 		pinnedCount: 0,
+		animateCollapse: false,
 	},
 )
 
@@ -248,6 +255,8 @@ function computeActiveIndex(): { index: number; isSubpage: boolean } {
 		}
 	}
 
+	let subpageIndex = -1
+
 	for (let i = filteredLinks.value.length - 1; i >= 0; i--) {
 		const link = filteredLinks.value[i]
 		const decodedPath = decodeURIComponent(route.path)
@@ -270,12 +279,12 @@ function computeActiveIndex(): { index: number; isSubpage: boolean } {
 				(decodedPath.length === decodedHref.length || decodedPath[decodedHref.length] === '/')) ||
 			link.subpages?.some((subpage) => decodedPath.includes(subpage))
 
-		if (isSubpageMatch) {
-			return { index: i, isSubpage: true }
+		if (isSubpageMatch && subpageIndex === -1) {
+			subpageIndex = i
 		}
 	}
 
-	return { index: -1, isSubpage: false }
+	return { index: subpageIndex, isSubpage: subpageIndex !== -1 }
 }
 
 function getTabElement(index: number): HTMLElement | null {
@@ -387,6 +396,38 @@ const initialActive = computeActiveIndex()
 currentActiveIndex.value = initialActive.index
 subpageSelected.value = initialActive.isSubpage
 
+function runCollapseAnimation(el: Element, collapsing: boolean, done: () => void) {
+	if (!props.animateCollapse || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		done()
+		return
+	}
+
+	const element = el as HTMLElement
+	const parentGap = element.parentElement
+		? parseFloat(getComputedStyle(element.parentElement).rowGap) || 0
+		: 0
+	const expanded = { height: `${element.offsetHeight}px`, marginBottom: '0px', opacity: 1 }
+	const collapsed = { height: '0px', marginBottom: `-${parentGap}px`, opacity: 0 }
+
+	element.style.overflow = 'hidden'
+	const animation = element.animate(collapsing ? [expanded, collapsed] : [collapsed, expanded], {
+		duration: 200,
+		easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+	})
+	animation.onfinish = () => {
+		element.style.overflow = ''
+		done()
+	}
+}
+
+function onCollapseEnter(el: Element, done: () => void) {
+	runCollapseAnimation(el, false, done)
+}
+
+function onCollapseLeave(el: Element, done: () => void) {
+	runCollapseAnimation(el, true, done)
+}
+
 let resizeObserver: ResizeObserver | undefined
 
 onMounted(() => {
@@ -399,6 +440,11 @@ onMounted(() => {
 
 onUnmounted(() => {
 	resizeObserver?.disconnect()
+})
+
+watch(scrollContainer, (container, previousContainer) => {
+	if (previousContainer) resizeObserver?.unobserve(previousContainer)
+	if (container) resizeObserver?.observe(container)
 })
 
 watch(

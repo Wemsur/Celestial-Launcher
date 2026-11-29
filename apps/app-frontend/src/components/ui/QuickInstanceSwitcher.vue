@@ -5,7 +5,9 @@ import {
 	commonMessages,
 	ContextMenu,
 	defineMessages,
+	injectAuth,
 	injectNotificationManager,
+	injectUserPreferences,
 	useVIntl,
 } from '@modrinth/ui'
 import { useQuery } from '@tanstack/vue-query'
@@ -15,19 +17,24 @@ import { useRouter } from 'vue-router'
 
 import NavButton from '@/components/ui/NavButton.vue'
 import { useAppEvent } from '@/composables/use-app-event'
+import { useAppSettings } from '@/composables/use-app-settings.ts'
 import { handleSevereError } from '@/composables/use-error.js'
 import {
 	QUICK_INSTANCE_LIMIT_MAX,
 	useQuickInstanceLimit,
 } from '@/composables/use-quick-instance-limit.ts'
-import { trackEvent } from '@/helpers/analytics'
+import { useHiddenInstances } from '@/features/library/hidden-instances/use-hidden-instances'
 import { getInstanceIconUrl, kill, run } from '@/helpers/instance'
 import { get_all } from '@/helpers/process'
 import { showInstanceInFolder } from '@/helpers/utils'
 import { instanceListQueryOptions } from '@/pages/instance/query-options'
 
 const ITEM_SIZE = 52
+const SYNC_DEBOUNCE_MS = 1000
 const { handleError } = injectNotificationManager()
+const auth = injectAuth()
+const { updatePreferences } = injectUserPreferences()
+const appSettings = useAppSettings()
 const instancesQuery = useQuery(instanceListQueryOptions())
 const router = useRouter()
 const instanceOptions = ref()
@@ -36,25 +43,29 @@ const runningInstances = ref([])
 const { formatMessage } = useVIntl()
 
 const container = ref()
+const footer = ref()
 let resizeObserver
 const maxAuto = ref(0)
+const { hiddenIds } = useHiddenInstances()
 const allInstances = computed(() =>
-	(instancesQuery.data.value ?? []).slice().sort((a, b) => {
-		const dateACreated = dayjs(a.created)
-		const dateAPlayed = a.last_played ? dayjs(a.last_played) : dayjs(0)
+	(instancesQuery.data.value ?? [])
+		.filter((instance) => !hiddenIds.value.has(instance.id))
+		.sort((a, b) => {
+			const dateACreated = dayjs(a.created)
+			const dateAPlayed = a.last_played ? dayjs(a.last_played) : dayjs(0)
 
-		const dateBCreated = dayjs(b.created)
-		const dateBPlayed = b.last_played ? dayjs(b.last_played) : dayjs(0)
+			const dateBCreated = dayjs(b.created)
+			const dateBPlayed = b.last_played ? dayjs(b.last_played) : dayjs(0)
 
-		const dateA = dateACreated.isAfter(dateAPlayed) ? dateACreated : dateAPlayed
-		const dateB = dateBCreated.isAfter(dateBPlayed) ? dateBCreated : dateBPlayed
+			const dateA = dateACreated.isAfter(dateAPlayed) ? dateACreated : dateAPlayed
+			const dateB = dateBCreated.isAfter(dateBPlayed) ? dateBCreated : dateBPlayed
 
-		if (dateA.isSame(dateB)) {
-			return a.name.localeCompare(b.name)
-		}
+			if (dateA.isSame(dateB)) {
+				return a.name.localeCompare(b.name)
+			}
 
-		return dateB - dateA
-	}),
+			return dateB - dateA
+		}),
 )
 const dragging = ref(false)
 const quickInstances = useQuickInstanceLimit()
@@ -74,9 +85,12 @@ const updateMaxAuto = () => {
 	const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
 	const dividerHeight = rem + 1
 	const gap = rem / 4
+	const footerHeight = (footer.value?.clientHeight ?? 0) + gap
 	maxAuto.value = Math.max(
 		0,
-		Math.floor((container.value.clientHeight - 2 * dividerHeight - gap) / (3 * rem + gap)),
+		Math.floor(
+			(container.value.clientHeight - footerHeight - 2 * dividerHeight - gap) / (3 * rem + gap),
+		),
 	)
 }
 
@@ -89,8 +103,60 @@ const setLimit = (count) => {
 	}
 }
 
+const syncLimitToAccount = () => {
+	if (!appSettings.syncFeaturesAcrossDevices || !auth.user.value) {
+		return
+	}
+	updatePreferences({
+		behavior: {
+			quick_instance_count: quickInstances.limit.value ?? QUICK_INSTANCE_LIMIT_MAX,
+		},
+	}).catch(() => undefined)
+}
+
+let syncTimeout = null
+
+const cancelScheduledSync = () => {
+	if (syncTimeout !== null) {
+		clearTimeout(syncTimeout)
+		syncTimeout = null
+	}
+}
+
+const scheduleSync = () => {
+	cancelScheduledSync()
+	syncTimeout = setTimeout(() => {
+		syncTimeout = null
+		syncLimitToAccount()
+	}, SYNC_DEBOUNCE_MS)
+}
+
+const flushScheduledSync = () => {
+	if (syncTimeout !== null) {
+		cancelScheduledSync()
+		syncLimitToAccount()
+	}
+}
+
+const nudgeLimit = (delta) => {
+	if (!canDrag.value) {
+		return
+	}
+	const target = visibleCount.value + delta
+	if (target < 0 || target > maxVisible.value) {
+		flashOverdrag()
+	}
+	const previousLimit = quickInstances.limit.value
+	setLimit(target)
+	if (quickInstances.limit.value !== previousLimit) {
+		scheduleSync()
+	}
+}
+
 let dragStartY = 0
 let dragStartCount = 0
+let dragStartLimit = null
+let dragHadPendingSync = false
 let wasOverdragging = false
 let overdragTimeout = null
 
@@ -123,6 +189,9 @@ const onDividerPointerDown = (event) => {
 	clearOverdragFlash()
 	dragStartY = event.clientY
 	dragStartCount = visibleCount.value
+	dragStartLimit = quickInstances.limit.value
+	dragHadPendingSync = syncTimeout !== null
+	cancelScheduledSync()
 	document.body.classList.add('quick-instance-dragging')
 	event.currentTarget.setPointerCapture(event.pointerId)
 }
@@ -152,6 +221,9 @@ const endDrag = (event) => {
 	if (event?.currentTarget?.hasPointerCapture?.(event.pointerId)) {
 		event.currentTarget.releasePointerCapture(event.pointerId)
 	}
+	if (dragHadPendingSync || quickInstances.limit.value !== dragStartLimit) {
+		syncLimitToAccount()
+	}
 }
 
 const onDividerPointerUp = (event) => {
@@ -165,12 +237,14 @@ useAppEvent('process', checkProcesses)
 onMounted(() => {
 	resizeObserver = new ResizeObserver(updateMaxAuto)
 	resizeObserver.observe(container.value)
+	resizeObserver.observe(footer.value)
 	updateMaxAuto()
 	checkProcesses()
 })
 
 onUnmounted(() => {
 	resizeObserver?.disconnect()
+	flushScheduledSync()
 	document.body.classList.remove('quick-instance-dragging')
 	clearOverdragFlash()
 })
@@ -196,6 +270,10 @@ const messages = defineMessages({
 		id: 'app.quick-instance-switcher.instance-locked',
 		defaultMessage: 'This instance has been locked',
 	},
+	title: {
+		id: 'app.quick-instance-switcher.title',
+		defaultMessage: 'Recent instances',
+	},
 })
 
 const dividerTooltip = computed(() => {
@@ -211,25 +289,12 @@ async function checkProcesses() {
 }
 
 async function playInstance(instance) {
-	if (instance.quarantined || instance.install_stage !== 'installed') return
-	await run(instance.id)
-		.catch((err) => handleSevereError(err, { instanceId: instance.id }))
-		.finally(() => {
-			trackEvent('InstanceStart', {
-				loader: instance.loader,
-				game_version: instance.game_version,
-				source: 'QuickInstanceSwitcher',
-			})
-		})
+	if (instance.launch_blocked || instance.install_stage !== 'installed') return
+	await run(instance.id).catch((err) => handleSevereError(err, { instanceId: instance.id }))
 }
 
 async function stopInstance(instance) {
 	await kill(instance.id).catch(handleError)
-	trackEvent('InstanceStop', {
-		loader: instance.loader,
-		game_version: instance.game_version,
-		source: 'QuickInstanceSwitcher',
-	})
 }
 
 function openContextMenu(event, instance) {
@@ -248,8 +313,8 @@ function openContextMenu(event, instance) {
 					label: formatMessage(commonMessages.playButton),
 					icon: PlayIcon,
 					tone: 'brand',
-					disabled: instance.quarantined || instance.install_stage !== 'installed',
-					tooltip: instance.quarantined ? formatMessage(messages.instanceLocked) : undefined,
+					disabled: instance.launch_blocked || instance.install_stage !== 'installed',
+					tooltip: instance.launch_blocked ? formatMessage(messages.instanceLocked) : undefined,
 					action: () => playInstance(instance),
 				},
 		{ type: 'divider' },
@@ -279,15 +344,16 @@ function openContextMenu(event, instance) {
 				<div class="h-px w-8 bg-surface-5 shrink-0"></div>
 			</div>
 		</Transition>
-		<TransitionGroup name="quick-instance" tag="div" class="flex shrink-0 flex-col items-center">
-			<div
-				v-for="instance in recentInstances"
-				:key="instance.id"
-				v-tooltip.right="instance.name"
-				class="quick-instance-item"
-				@contextmenu.prevent.stop="(event) => openContextMenu(event, instance)"
-			>
-				<NavButton :to="`/instance/${encodeURIComponent(instance.id)}`" class="relative">
+		<div :aria-label="formatMessage(messages.title)">
+			<TransitionGroup name="quick-instance" tag="div" class="flex shrink-0 flex-col items-center">
+				<NavButton
+					v-for="instance in recentInstances"
+					:key="instance.id"
+					v-tooltip.right="instance.name"
+					class="quick-instance-item relative"
+					:to="`/instance/${encodeURIComponent(instance.id)}`"
+					@contextmenu.prevent.stop="(event) => openContextMenu(event, instance)"
+				>
 					<Avatar
 						:src="getInstanceIconUrl(instance.icon_path)"
 						size="28px"
@@ -302,17 +368,25 @@ function openContextMenu(event, instance) {
 						<SpinnerIcon class="animate-spin w-4 h-4" />
 					</div>
 				</NavButton>
-			</div>
-		</TransitionGroup>
+			</TransitionGroup>
+		</div>
 		<ContextMenu ref="instanceOptions" :label="formatMessage(messages.instanceActions)" />
 		<div
 			v-tooltip.right="dividerTooltip"
+			role="separator"
+			aria-orientation="horizontal"
+			:tabindex="canDrag ? 0 : undefined"
+			:aria-valuemin="canDrag ? 0 : undefined"
+			:aria-valuemax="canDrag ? maxVisible : undefined"
+			:aria-valuenow="canDrag ? visibleCount : undefined"
 			class="flex shrink-0 items-center justify-center py-2 select-none"
 			:class="canDrag ? 'cursor-ns-resize touch-none group' : ''"
 			@pointerdown="onDividerPointerDown"
 			@pointermove="onDividerPointerMove"
 			@pointerup="onDividerPointerUp"
 			@pointercancel="onDividerPointerUp"
+			@keydown.up.prevent="nudgeLimit(-1)"
+			@keydown.down.prevent="nudgeLimit(1)"
 		>
 			<div
 				class="h-px w-8 transition-colors duration-200"
@@ -320,10 +394,13 @@ function openContextMenu(event, instance) {
 					showOverdrag
 						? 'bg-red'
 						: canDrag
-							? 'bg-surface-5 group-hover:bg-secondary'
+							? 'bg-surface-5 group-hover:bg-secondary group-focus-visible:bg-secondary'
 							: 'bg-surface-5'
 				"
 			></div>
+		</div>
+		<div ref="footer" class="flex shrink-0 flex-col items-center">
+			<slot />
 		</div>
 	</div>
 </template>

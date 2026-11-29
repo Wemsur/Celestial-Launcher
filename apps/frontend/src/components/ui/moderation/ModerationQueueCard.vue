@@ -37,11 +37,17 @@
 							</span>
 						</div>
 						<div
-							v-if="queueEntry.project.requested_status"
 							class="flex items-center gap-2 rounded-full border border-solid border-surface-5 bg-surface-4 px-2.5 py-1"
 						>
 							<span class="text-sm text-secondary">Requesting</span>
-							<Badge :type="queueEntry.project.requested_status" class="text-sm" />
+							<Badge
+								:type="
+									queueEntry.project.visibility === 'public'
+										? 'approved'
+										: queueEntry.project.visibility
+								"
+								class="text-sm"
+							/>
 						</div>
 						<div
 							v-if="showExternalDependencies"
@@ -54,52 +60,52 @@
 							</span>
 						</div>
 					</div>
-					<div v-if="queueEntry.ownership?.kind === 'user'">
+					<div v-if="queueEntry.ownership" ref="ownerRow" class="flex flex-wrap items-center gap-2">
 						<NuxtLink
-							:to="`/user/${queueEntry.ownership.id}`"
+							:to="`/${queueEntry.ownership.kind}/${queueEntry.ownership.id}`"
 							target="_blank"
-							class="flex w-fit min-w-40 items-center gap-1 text-sm font-medium text-secondary hover:underline"
+							class="flex w-fit items-center gap-1 text-sm font-medium text-secondary hover:underline"
 						>
 							<Avatar
 								:src="queueEntry.ownership.icon_url"
 								size="1.5rem"
-								circle
+								:circle="queueEntry.ownership.kind === 'user'"
 								class="border border-surface-5 bg-surface-4 !shadow-none"
 							/>
 							{{ queueEntry.ownership.name }}
 						</NuxtLink>
-					</div>
-					<div
-						v-else-if="queueEntry.ownership?.kind === 'organization'"
-						class="flex items-center gap-1"
-					>
-						<Avatar
-							:src="queueEntry.ownership.icon_url"
-							size="1.5rem"
-							class="border border-surface-5 bg-surface-4 !shadow-none"
+						<CreatorStatusStats
+							v-if="ownerStatsRequested"
+							:id="queueEntry.ownership.id"
+							:kind="queueEntry.ownership.kind"
+							:active="ownerRowVisible"
+							class="!mt-0"
 						/>
-						<NuxtLink
-							:to="`/organization/${queueEntry.ownership.id}`"
-							target="_blank"
-							class="text-sm font-medium text-secondary hover:underline"
-						>
-							{{ queueEntry.ownership.name }}
-						</NuxtLink>
 					</div>
 				</div>
 			</div>
 
 			<div class="flex items-center gap-3">
-				<span
-					v-tooltip="`Since ${formatDateTimeFull(queuedDate.toDate())}`"
-					class="text-base text-secondary"
-					:class="{
-						'text-red': daysInQueue > 4,
-						'text-orange': daysInQueue > 2 && daysInQueue <= 4,
-					}"
-				>
-					{{ formattedDate }}
-				</span>
+				<div class="flex flex-col items-end">
+					<span
+						v-tooltip="`Since ${formatDateTimeFull(queuedDate.toDate())}`"
+						class="text-base text-secondary"
+						:class="{
+							'text-red': daysInQueue > 4,
+							'text-orange': daysInQueue > 2 && daysInQueue <= 4,
+						}"
+					>
+						{{ formattedDate }}
+					</span>
+					<span
+						v-if="initialQueuedDate"
+						v-tooltip="`First submitted ${formatDateTimeFull(initialQueuedDate.toDate())}`"
+						class="text-sm text-secondary"
+					>
+						First submitted
+						{{ formatRelativeTime(initialQueuedDate.toISOString()) }}
+					</span>
+				</div>
 
 				<div class="flex items-center gap-2">
 					<CopyCode v-tooltip="'Copy project ID'" :text="queueEntry.project.id" />
@@ -145,9 +151,11 @@ import {
 	useRelativeTime,
 } from '@modrinth/ui'
 import { formatProjectType } from '@modrinth/utils'
+import { useIntersectionObserver } from '@vueuse/core'
 import dayjs from 'dayjs'
-import { computed } from 'vue'
+import { computed, ref, shallowRef, useTemplateRef } from 'vue'
 
+import CreatorStatusStats from '~/components/CreatorStatusStats.vue'
 import type { ModerationProject } from '~/helpers/moderation'
 
 const formatRelativeTime = useRelativeTime()
@@ -172,6 +180,17 @@ const emit = defineEmits<{
 	startFromProject: [projectId: string]
 }>()
 
+const ownerRow = useTemplateRef<HTMLDivElement>('ownerRow')
+const ownerStatsRequested = ref(false)
+const visibleOwnerRow = shallowRef<Element | null>(null)
+const ownerRowVisible = computed(() => !!ownerRow.value && ownerRow.value === visibleOwnerRow.value)
+useIntersectionObserver(ownerRow, (entries) => {
+	const entry = entries.at(-1)
+	if (!entry || entry.target !== ownerRow.value) return
+	visibleOwnerRow.value = entry.isIntersecting ? entry.target : null
+	if (entry.isIntersecting) ownerStatsRequested.value = true
+})
+
 function getDaysQueued(date: Date): number {
 	const now = new Date()
 	const diff = now.getTime() - date.getTime()
@@ -184,6 +203,14 @@ const queuedDate = computed(() => {
 			props.queueEntry.project.published ||
 			props.queueEntry.project.updated,
 	)
+})
+
+const initialQueuedDate = computed(() => {
+	const initialQueued = props.queueEntry.project.initial_queued
+	if (!initialQueued) return null
+
+	const date = dayjs(initialQueued)
+	return date.isBefore(queuedDate.value.subtract(1, 'minute')) ? date : null
 })
 
 const daysInQueue = computed(() => {

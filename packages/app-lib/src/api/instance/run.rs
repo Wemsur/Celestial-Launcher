@@ -1,4 +1,6 @@
 use super::content::get_projects;
+use crate::ErrorKind;
+use crate::analytics::{self, AppEventType};
 use crate::server_address::ServerAddress;
 use crate::state::{
     Credentials, InstanceLink, ProcessMetadata, Settings, State,
@@ -6,6 +8,7 @@ use crate::state::{
 };
 use crate::util::fetch;
 use crate::util::io::IOError;
+use anyhow::{Context, bail};
 use serde_json::json;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -17,6 +20,22 @@ pub enum QuickPlayType {
     None,
     Singleplayer(String),
     Server(ServerAddress),
+}
+
+async fn ensure_launch_allowed(
+    instance_id: &str,
+    state: &State,
+) -> crate::Result<()> {
+    if crate::state::get_instance(instance_id, &state.pool)
+        .await?
+        .is_some_and(|metadata| metadata.launch_blocked)
+    {
+        bail!(ErrorKind::InputError(
+            "this instance has been quarantined".to_string(),
+        ));
+    }
+
+    Ok(())
 }
 
 #[tracing::instrument]
@@ -41,10 +60,11 @@ pub async fn run(
         &state,
     )
     .await?;
+    ensure_launch_allowed(instance_id, &state).await?;
 
     let default_account = Credentials::get_default_credential(&state.pool)
         .await?
-        .ok_or_else(|| crate::ErrorKind::NoCredentialsError.as_error())?;
+        .ok_or(ErrorKind::NotLoggedIn)?;
 
     run_credentials(instance_id, &default_account, quick_play_type).await
 }
@@ -64,7 +84,7 @@ async fn run_credentials(
         )
         .await?
         .ok_or_else(|| {
-            crate::ErrorKind::OtherError(format!(
+            anyhow::anyhow!(format!(
                 "Tried to run a nonexistent instance {instance_id}!"
             ))
         })?;
@@ -82,17 +102,7 @@ async fn run_credentials(
             .await?
             .get("fullscreen")
             .is_some_and(|preference| preference.enabled);
-    if crate::state::libraries::is_instance_quarantined(
-        instance_id,
-        &state.pool,
-    )
-    .await?
-    {
-        return Err(crate::ErrorKind::InputError(
-            "This instance has been quarantined".to_string(),
-        )
-        .into());
-    }
+    ensure_launch_allowed(instance_id, &state).await?;
 
     let pre_launch_hook = context
         .launch_overrides
@@ -131,7 +141,7 @@ async fn run_credentials(
                     "Non-zero exit code for pre-launch hook: {}",
                     result.code().unwrap_or(-1)
                 ))
-                .as_error());
+                .into());
             }
         }
     }
@@ -193,7 +203,7 @@ async fn run_credentials(
             .as_ref()
             .expect("hooked launches always resolve their instance path");
         let java_version =
-            crate::launcher::resolve_java_for_launch(&context).await?;
+            crate::launcher::resolve_java_for_launch(&context, &state).await?;
 
         Some(crate::launcher::hooks::HookEnvironment::from_current_env(
             &env_args,
@@ -223,11 +233,9 @@ async fn run_credentials(
     ) {
         let expanded_hook = hook_environment.expand(hook);
         let mut cmd = shlex::split(&expanded_hook)
-            .ok_or_else(|| {
-                crate::ErrorKind::LauncherError(format!(
-                    "Invalid pre-launch command: {hook}",
-                ))
-            })?
+            .ok_or(ErrorKind::LauncherError(format!(
+                "invalid pre-launch command {hook}",
+            )))?
             .into_iter();
 
         if let Some(command) = cmd.next() {
@@ -242,11 +250,10 @@ async fn run_credentials(
                 .map_err(IOError::from)?;
 
             if !result.success() {
-                return Err(crate::ErrorKind::LauncherError(format!(
-                    "Non-zero exit code for pre-launch hook: {}",
+                bail!(ErrorKind::LauncherError(format!(
+                    "non-zero exit code for pre-launch hook ({})",
                     result.code().unwrap_or(-1)
-                ))
-                .as_error());
+                )));
             }
         }
     }
@@ -322,8 +329,14 @@ async fn run_credentials(
         }
     }
 
+    let analytics_source = match quick_play_type {
+        QuickPlayType::None => "Instance",
+        QuickPlayType::Singleplayer(_) => "QuickPlaySingleplayer",
+        QuickPlayType::Server(_) => "QuickPlayServer",
+    };
+
     crate::minecraft_skins::flush_pending_skin_change().await?;
-    crate::launcher::launch_minecraft(
+    let process = crate::launcher::launch_minecraft(
         &java_args,
         &launch_env_args,
         &mc_set_options,
@@ -334,8 +347,18 @@ async fn run_credentials(
         post_exit_hook,
         &context,
         quick_play_type,
+        &state,
     )
-    .await
+    .await?;
+
+    analytics::add_event(
+        analytics_source,
+        AppEventType::InstanceStart {
+            info: context.applied_content_set.to_analytics_instance_info(),
+        },
+    );
+
+    Ok(process)
 }
 
 fn server_play_project_id(link: &InstanceLink) -> Option<&String> {
@@ -376,11 +399,9 @@ pub async fn try_update_playtime_by_instance_id(
             &state.pool,
         )
         .await?
-        .ok_or_else(|| {
-            crate::ErrorKind::OtherError(format!(
-                "Tried to update playtime for nonexistent instance {instance_id}!"
-            ))
-        })?;
+        .context(format!(
+            "tried to update playtime for nonexistent instance {instance_id}"
+        ))?;
     let updated_recent_playtime = context.instance.recent_time_played;
     let res = if updated_recent_playtime > 0 {
         let modrinth_pack_version_id = match &context.link {

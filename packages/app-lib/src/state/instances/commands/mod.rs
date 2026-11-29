@@ -23,6 +23,7 @@ pub(crate) use self::list_content::{
     get_installed_project_ids_for_instance, get_instance_install_candidates,
     get_linked_modpack_info, list_content, list_content_sets,
     list_content_skeleton, list_linked_modpack_content, list_pack_content,
+    list_indexed_content,
 };
 
 mod embedded_content_metadata;
@@ -36,6 +37,7 @@ pub(crate) use self::refresh_instances::*;
 mod sync_content_files;
 pub(crate) use self::sync_content_files::{
     invalidate_content_cache, resync_content_files, sync_content_files,
+    reconcile_instance_renames,
 };
 
 mod launch_context;
@@ -43,6 +45,12 @@ pub(crate) use self::launch_context::*;
 
 mod apply_content_install;
 pub(crate) use self::apply_content_install::*;
+
+mod content_mutation;
+pub(crate) use self::content_mutation::{
+    ContentOrigin, InstallContent, install_stored_file, remove_project,
+    toggle_disable_project,
+};
 
 mod check_content_updates;
 pub use self::check_content_updates::ContentUpdate;
@@ -54,5 +62,6 @@ pub(crate) use self::apply_content_update::*;
 mod shared_instance;
 pub(crate) use self::shared_instance::{
     attach_shared_instance, clear_shared_instance, mark_shared_instance_stale,
-    quarantine_shared_instance, set_shared_instance_sync_status,
+    set_shared_instance_quarantined, set_shared_instance_restored_from_remote,
+    set_shared_instance_sync_status,
 };

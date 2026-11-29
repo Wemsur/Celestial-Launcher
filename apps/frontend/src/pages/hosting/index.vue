@@ -20,11 +20,9 @@
 			:return-url="`${config.public.siteUrl}/hosting/manage`"
 			:server-name="`${auth?.user?.username}'s server`"
 			:out-of-stock-url="outOfStockUrl"
-			:fetch-capacity-statuses="fetchCapacityStatuses"
 			:regions="regions"
 			:refresh-payment-methods="fetchPaymentData"
 			:fetch-stock="fetchStock"
-			:affiliate-code="affiliateCode"
 		/>
 
 		<section
@@ -72,10 +70,10 @@
 			</div>
 
 			<div
-				class="absolute left-[55%] top-56 z-[5] hidden h-full max-h-[calc(100vh-10rem)] w-full rotate-1 xl:block"
+				class="top-70 absolute left-[55%] z-[5] hidden h-full max-h-[calc(100vh-25rem)] w-full xl:block"
 			>
 				<img
-					src="https://cdn.modrinth.com/servers/panel-right-dark.webp"
+					src="https://cdn.modrinth.com/hosting-landing/hosting-panel.webp"
 					alt=""
 					aria-hidden="true"
 					class="pointer-events-none h-full w-auto select-none"
@@ -163,7 +161,7 @@
 				</div>
 				<div class="relative">
 					<img
-						src="https://cdn.modrinth.com/servers/installation-dark.webp"
+						src="https://cdn.modrinth.com/hosting-landing/hosting-content.webp"
 						alt=""
 						class="hidden w-full rounded-2xl sm:block"
 					/>
@@ -323,17 +321,19 @@
 							border: 1px solid rgba(12, 107, 52, 0.55);
 							box-shadow: 0px 12px 38.1px rgba(27, 217, 106, 0.13);
 						"
-						class="relative flex flex-col gap-4 overflow-hidden rounded-2xl p-6 text-left sm:backdrop-blur-xl md:p-12"
+						class="relative flex flex-col gap-4 overflow-hidden rounded-2xl text-left sm:backdrop-blur-xl"
 					>
-						<h2 class="m-0 text-lg font-bold">{{ formatMessage(messages.fileManager) }}</h2>
-						<h3 class="m-0 text-base font-normal">
-							{{ formatMessage(messages.fileManagerDescription) }}
-						</h3>
+						<div class="flex flex-col gap-4 p-6 pb-0 md:p-12 md:pb-0">
+							<h2 class="m-0 text-lg font-bold">{{ formatMessage(messages.fileManager) }}</h2>
+							<h3 class="m-0 text-base font-normal">
+								{{ formatMessage(messages.fileManagerDescription) }}
+							</h3>
+						</div>
 
 						<img
-							src="https://cdn.modrinth.com/servers/content-dark.webp"
+							src="https://cdn.modrinth.com/hosting-landing/hosting-files.webp"
 							alt=""
-							class="absolute -bottom-12 -right-[15%] hidden max-w-2xl rounded-2xl bg-brand p-4 lg:block"
+							class="ml-6"
 						/>
 					</div>
 				</div>
@@ -540,9 +540,6 @@
 					</template>
 					<span v-else></span>
 				</div>
-
-				<MedalPlanPromotion v-if="flags.enableMedalPromotion" />
-
 				<ul class="m-0 flex w-full grid-cols-3 flex-col gap-8 p-0 lg:grid">
 					<ServerPlanSelector
 						:capacity="capacityStatuses?.small?.available"
@@ -652,35 +649,17 @@ import { monthsInInterval } from '@modrinth/ui/src/utils/billing.ts'
 import { useQuery } from '@tanstack/vue-query'
 import { computed } from 'vue'
 
-import MedalPlanPromotion from '~/components/ui/servers/marketing/MedalPlanPromotion.vue'
 import ServerPlanSelector from '~/components/ui/servers/marketing/ServerPlanSelector.vue'
+import { promptAuth } from '~/composables/auth-modal.ts'
 import { products } from '~/generated/state.json'
 
 const route = useRoute()
-const router = useRouter()
 const client = injectModrinthClient()
 const debug = useDebugLogger('Hosting')
-
-const { setAffiliateCode, getAffiliateCode } = useAffiliates()
-
-const affiliateCode = ref(route.query.afl ?? null)
-
-if (affiliateCode.value) {
-	router.replace({
-		query: {
-			...route.query,
-			afl: undefined,
-		},
-	})
-	setAffiliateCode(affiliateCode.value)
-} else {
-	affiliateCode.value = getAffiliateCode()
-}
 
 const { addNotification } = injectNotificationManager()
 const { formatMessage } = useVIntl()
 const formatPrice = useFormatPrice()
-const flags = useFeatureFlags()
 
 const messages = defineMessages({
 	errorFetchingPaymentDataTitle: {
@@ -1014,7 +993,6 @@ useSeoMeta({
 })
 
 const auth = await useAuth()
-const data = useNuxtApp()
 const config = useRuntimeConfig()
 const purchaseModal = ref(null)
 const country = useUserCountry()
@@ -1051,44 +1029,30 @@ const { data: hasServers } = useQuery({
 	enabled: computed(() => !!auth.value?.user),
 })
 
-function fetchStock(region, request) {
-	return client.archon.servers_v0.checkStock(region.shortcode, request).then((res) => res.available)
+function fetchStock(memoryMb) {
+	return client.archon.servers_v1.getStock(memoryMb)
 }
 
-async function fetchCapacityStatuses(customProduct = null) {
+async function fetchCapacityStatuses() {
 	try {
-		const productsToCheck = customProduct?.metadata
-			? [customProduct]
-			: [
-					...pyroPlanProducts,
-					pyroProducts.reduce((min, product) =>
-						product.metadata.ram < min.metadata.ram ? product : min,
-					),
-				]
-		const capacityChecks = []
-		for (const product of productsToCheck) {
-			capacityChecks.push(
-				client.archon.servers_v0.checkStockGlobal({
-					cpu: product.metadata.cpu,
-					memory_mb: product.metadata.ram,
-					swap_mb: product.metadata.swap,
-					storage_mb: product.metadata.storage,
-				}),
-			)
+		const productsToCheck = {
+			small: pyroPlanProducts[0],
+			medium: pyroPlanProducts[1],
+			large: pyroPlanProducts[2],
+			custom: pyroProducts.reduce((min, product) =>
+				product.metadata.ram < min.metadata.ram ? product : min,
+			),
 		}
+		const stock = await client.archon.servers_v1.getStock(
+			Object.values(productsToCheck).map((product) => product.metadata.ram),
+		)
 
-		if (customProduct?.metadata) {
-			return {
-				custom: await capacityChecks[0],
-			}
-		} else {
-			return {
-				small: await capacityChecks[0],
-				medium: await capacityChecks[1],
-				large: await capacityChecks[2],
-				custom: await capacityChecks[3],
-			}
-		}
+		return Object.fromEntries(
+			Object.entries(productsToCheck).map(([plan, product]) => [
+				plan,
+				{ available: stock.total[product.metadata.ram] ?? 0 },
+			]),
+		)
 	} catch (error) {
 		console.error('Error checking server capacities:', error)
 		return {
@@ -1196,7 +1160,10 @@ const plans = {
 
 const selectProduct = async (product) => {
 	if (loggedOut.value) {
-		data.$router.push(`/auth/sign-in?redirect=${encodeURIComponent('/servers?plan=' + product)}`)
+		void promptAuth({
+			path: '/auth/sign-in',
+			query: { redirect: `/servers?plan=${product}` },
+		})
 		return
 	}
 

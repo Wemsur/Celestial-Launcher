@@ -1,11 +1,63 @@
 <template>
 	<div v-if="data">
+		<Teleport v-if="!splitViewActive" to="#sidebar-teleport-target">
+			<GameAwardsNomineeCard
+				v-if="gameAwardsNominee"
+				v-bind="gameAwardsNominee"
+				:dismissed="gameAwardsDismissed"
+				class="!mb-0 border-x-0 border-t-0 !rounded-none pr-6"
+				@dismiss="dismissGameAwardsVotingDetails"
+			/>
+			<ProjectSidebarCompatibility
+				v-if="!isServerProject"
+				:project="data"
+				:tags="{ loaders: allLoaders, gameVersions: allGameVersions }"
+				:project-v3="projectV3"
+				class="project-sidebar-section"
+			/>
+			<ProjectSidebarServerInfo
+				v-if="isServerProject"
+				:project-v3="projectV3"
+				:tags="{ loaders: allLoaders, gameVersions: allGameVersions }"
+				:required-content="serverRequiredContent"
+				:recommended-version="serverRecommendedVersion"
+				:supported-versions="serverSupportedVersions"
+				:loaders="serverModpackLoaders"
+				:ping="serverPing"
+				:status-online="serverStatusOnline"
+				class="project-sidebar-section"
+			/>
+			<ProjectSidebarLinks
+				link-target="_blank"
+				:project="data"
+				:project-v3="projectV3"
+				class="project-sidebar-section"
+			/>
+			<ProjectSidebarTags :project="data" class="project-sidebar-section" />
+			<ProjectSidebarCreators
+				:organization="organization"
+				:members="members"
+				:org-link="(slug) => `https://modrinth.com/organization/${slug}`"
+				:user-link="(username) => `/user/${encodeURIComponent(username)}`"
+				link-target="_blank"
+				:user-link-target="null"
+				class="project-sidebar-section"
+			/>
+			<ProjectSidebarDetails
+				:project="data"
+				:has-versions="versions.length > 0"
+				:link-target="`_blank`"
+				:hide-license="isServerProject"
+				:show-followers="isServerProject"
+				class="project-sidebar-section"
+			/>
+		</Teleport>
 		<div class="flex flex-col gap-4 p-6">
 			<div
 				v-if="projectInstallContext && !splitViewActive"
-				class="sticky top-0 z-20 -mx-6 -mt-6 rounded-tl-[--radius-xl] border-0 border-b border-solid bg-surface-1 px-3 py-4 border-surface-5"
+				class="sticky top-0 z-20 -mx-6 -mt-6 rounded-tl-[--radius-xl] border-0 border-b border-solid bg-surface-1 px-6 py-4 border-surface-5"
 			>
-				<BrowseInstallHeader :install-context="projectInstallContext" />
+				<BrowseInstallHeader :install-context="projectHeaderInstallContext" />
 			</div>
 			<InstanceIndicator
 				v-if="instance && !projectInstallContext && !splitViewActive"
@@ -151,6 +203,7 @@
 				/>
 				<RouterView
 					v-if="isProjectDetailRoute(route)"
+					:route="displayedProjectRoute"
 					:project="data"
 					:versions="versions"
 					:members="members"
@@ -159,6 +212,11 @@
 					:installed="installed"
 					:installing="installing"
 					:installed-version="installedVersion"
+					:server-install-context="serverProjectInstallContext"
+					:server-installed="serverProjectInstalled"
+					:server-selected-version-id="serverSelectedVersionId"
+					:loader-tags="allLoaders ?? []"
+					:game-version-tags="allGameVersions ?? []"
 				/>
 			</template>
 			<template v-else>{{ formatMessage(messages.loadError) }}</template>
@@ -225,7 +283,10 @@
 			</template>
 		</ContextMenu>
 		<CreationFlowModal
-			v-if="serverInstallContent.isServerContext.value && data?.project_type === 'modpack'"
+			v-if="
+				serverInstallContent.isServerContext.value &&
+				serverInstallContent.serverFlowFrom.value !== 'onboarding'
+			"
 			ref="serverSetupModalRef"
 			:type="
 				serverInstallContent.serverFlowFrom.value === 'reset-server'
@@ -235,10 +296,9 @@
 			:available-loaders="['vanilla', 'fabric', 'neoforge', 'forge', 'quilt', 'paper', 'purpur']"
 			:show-snapshot-toggle="true"
 			:on-back="serverInstallContent.onServerFlowBack"
-			:search-modpacks="serverInstallContent.searchServerModpacks"
 			:get-project-versions="serverInstallContent.getServerProjectVersions"
 			:get-loader-manifest="getLoaderManifest"
-			@hide="() => {}"
+			@hide="serverInstallContent.onServerFlowHide"
 			@browse-modpacks="() => {}"
 			@create="serverInstallContent.handleServerModpackFlowCreate"
 		/>
@@ -268,6 +328,8 @@ import {
 	ContextMenu,
 	CreationFlowModal,
 	defineMessages,
+	GameAwardsNomineeCard,
+	getGameAwardsNominee,
 	getTargetInstallPreferences,
 	IconButton,
 	injectNotificationManager,
@@ -298,7 +360,7 @@ import { MODRINTH_COLOR } from '@/content-sources/catalog'
 import {
 	fetchCachedServerStatus,
 	getFreshCachedServerStatus,
-} from '@/composables/instances/use-server-status-query'
+} from '@/features/servers/queries'
 import { useAppEvent } from '@/composables/use-app-event'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
 import { useContentTranslation } from '@/composables/use-content-translation.ts'
@@ -332,10 +394,10 @@ import { get_loader_versions as getLoaderManifest } from '@/helpers/metadata'
 import { get_by_instance_id } from '@/helpers/process'
 import { get_categories, get_game_versions, get_loaders } from '@/helpers/tags'
 import { getServerAddress } from '@/helpers/worlds'
-import { provideBreadcrumbParent, useBreadcrumb } from '@/providers/breadcrumbs'
+import { useServerInstallContent } from '@/platform/adapters/browse/server-install-content'
 import { injectContentInstall } from '@/providers/content-install'
 import { injectServerInstall } from '@/providers/server-install'
-import { createServerInstallContent } from '@/providers/setup/server-install-content'
+import { provideBreadcrumbParent, useBreadcrumb } from '@/shared/breadcrumbs'
 
 dayjs.extend(relativeTime)
 
@@ -343,6 +405,7 @@ const { handleError } = injectNotificationManager()
 const { install: installVersion } = injectContentInstall()
 const route = useRoute()
 const router = useRouter()
+
 const displayedProjectRoute = shallowRef(router.currentRoute.value)
 watch(
 	() => router.currentRoute.value,
@@ -426,6 +489,16 @@ const headerProject = computed(() =>
  */
 watchEffect(() => setSplitDetailColor(MODRINTH_COLOR))
 onScopeDispose(() => setSplitDetailColor(null))
+const GAME_AWARDS_VOTING_DETAILS_DISMISSED_KEY = 'game-awards-voting-details-dismissed'
+const gameAwardsDismissed = ref(
+	localStorage.getItem(GAME_AWARDS_VOTING_DETAILS_DISMISSED_KEY) === 'true',
+)
+const gameAwardsNominee = computed(() => getGameAwardsNominee(data.value))
+
+function dismissGameAwardsVotingDetails() {
+	gameAwardsDismissed.value = true
+	localStorage.setItem(GAME_AWARDS_VOTING_DETAILS_DISMISSED_KEY, 'true')
+}
 
 function getProjectBreadcrumbSummary(projectId) {
 	const identifier = Array.isArray(projectId) ? projectId[0] : projectId
@@ -480,7 +553,10 @@ const serverStatusOnline = ref(false)
 const serverInstancePath = ref(null)
 const serverPlaying = ref(false)
 const serverSetupModalRef = ref(null)
-const serverInstallContent = createServerInstallContent({ serverSetupModalRef })
+const serverInstallContent = useServerInstallContent({
+	serverSetupModalRef,
+	inheritBreadcrumbServer: true,
+})
 
 serverInstallContent.watchServerContextChanges()
 await serverInstallContent.initServerContext()
@@ -519,7 +595,7 @@ function buildProjectHref(path, extraQuery = {}) {
 function buildBrowseHref(path) {
 	const params = new URLSearchParams()
 	for (const [key, val] of Object.entries(route.query)) {
-		if (key === 'b') continue
+		if (key === 'b' || key === 'g' || key === 'l') continue
 		if (Array.isArray(val)) {
 			for (const v of val) params.append(key, v)
 		} else if (val) {
@@ -541,6 +617,7 @@ const projectGalleryHref = computed(() => buildProjectHref(`${projectBasePath.va
 const projectBrowseBackUrl = computed(() => {
 	const browsePath = route.query.b
 	if (typeof browsePath === 'string' && browsePath.startsWith('/browse/')) return browsePath
+	if (serverInstallContent.isServerContext.value) return serverInstallContent.serverBackUrl.value
 	const instanceId = route.query.i
 	if (typeof instanceId === 'string' && instanceId) {
 		return `/instance/${encodeURIComponent(instanceId)}`
@@ -548,19 +625,21 @@ const projectBrowseBackUrl = computed(() => {
 	const type = data.value?.project_type ? `${data.value.project_type}` : 'mod'
 	return buildBrowseHref(`/browse/${type}`)
 })
-const projectBackLabel = computed(() =>
-	typeof route.query.i === 'string' && typeof route.query.b !== 'string'
+const projectBackLabel = computed(() => {
+	if (typeof route.query.b === 'string') return formatMessage(messages.backToBrowse)
+	if (serverInstallContent.isServerContext.value) return serverInstallContent.serverBackLabel.value
+	return typeof route.query.i === 'string'
 		? formatMessage(messages.backToInstance)
-		: formatMessage(messages.backToBrowse),
-)
+		: formatMessage(messages.backToBrowse)
+})
 
 const projectInstallContext = computed(() => {
 	const serverData = serverInstallContent.serverContextServerData.value
 	if (serverData) {
 		return {
 			name: serverData.name,
-			loader: serverData.loader ?? '',
-			gameVersion: serverData.mc_version ?? '',
+			loader: serverInstallContent.serverContextPlatform.value.loader ?? '',
+			gameVersion: serverInstallContent.serverContextPlatform.value.gameVersion ?? '',
 			serverId: serverInstallContent.serverIdQuery.value,
 			upstream: serverData.upstream,
 			iconSrc: null,
@@ -594,22 +673,50 @@ const projectInstallContext = computed(() => {
 	return null
 })
 
+/**
+ * Going back from a project returns to browse, where the selection is still shown, so the header
+ * skips the "selected projects not installed yet" prompt that would otherwise leave to the server.
+ */
+const projectHeaderInstallContext = computed(() => {
+	const context = projectInstallContext.value
+	if (!context) return null
+	return {
+		...context,
+		selectedProjects: [],
+		isInstallingSelected: false,
+	}
+})
+
 const serverProjectInstallContext = computed(
 	() =>
 		!!serverInstallContent.serverContextServerData.value &&
-		['modpack', 'mod', 'plugin', 'datapack'].includes(data.value?.project_type),
+		['modpack', 'mod', 'plugin', 'datapack', 'resourcepack', 'shader'].includes(
+			data.value?.project_type,
+		),
 )
 const serverProjectSelected = computed(
-	() => !!data.value && serverInstallContent.queuedServerInstallProjectIds.value.has(data.value.id),
+	() =>
+		!serverInstallContent.isSetupServerContext.value &&
+		!!data.value &&
+		serverInstallContent.queuedServerInstallProjectIds.value.has(data.value.id),
 )
 const serverProjectInstalled = computed(
 	() =>
+		!serverInstallContent.isSetupServerContext.value &&
 		!!data.value &&
 		(serverInstallContent.serverContentProjectIds.value.has(data.value.id) ||
 			serverInstallContent.serverContextServerData.value?.upstream?.project_id === data.value.id),
 )
+const serverSelectedVersionId = computed(() =>
+	serverProjectInstallContext.value && serverProjectSelected.value
+		? (serverInstallContent.getQueuedServerInstallPlans().get(data.value.id)?.versionId ?? null)
+		: null,
+)
 const installButtonLoading = computed(
-	() => installing.value || serverInstallContent.isInstallingQueuedServerInstalls.value,
+	() =>
+		installing.value ||
+		serverInstallContent.isInstallingQueuedServerInstalls.value ||
+		serverInstallContent.activeServerModpackInstallProjectId.value === data.value?.id,
 )
 const installButtonValidating = computed(
 	() =>
@@ -924,18 +1031,25 @@ async function install(version) {
 					icon_url: data.value.icon_url,
 				},
 				contentType,
-				mode: contentType === 'modpack' ? 'immediate' : 'queue',
+				mode:
+					contentType === 'modpack' || serverInstallContent.isSetupServerContext.value
+						? 'immediate'
+						: 'queue',
 				selectedFilters: [],
 				providedFilters: [],
 				overriddenProvidedFilterTypes: [],
-				targetPreferences: getTargetInstallPreferences(
-					{
-						gameVersion: serverInstallContent.serverContextServerData.value?.mc_version,
-						loader: serverInstallContent.serverContextServerData.value?.loader,
-					},
-					contentType,
-				),
-				getProjectVersions: async () => versions.value,
+				targetPreferences: serverInstallContent.isSetupServerContext.value
+					? {}
+					: getTargetInstallPreferences(
+							{
+								gameVersion: serverInstallContent.serverContextPlatform.value.gameVersion,
+								loader: serverInstallContent.serverContextPlatform.value.loader,
+							},
+							contentType,
+						),
+				updateChannel: version ? undefined : await serverInstallContent.getServerUpdateChannel(),
+				getProjectVersions: async () =>
+					version ? versions.value.filter((candidate) => candidate.id === version) : versions.value,
 				queue: {
 					get: serverInstallContent.getQueuedServerInstallPlans,
 					set: serverInstallContent.setQueuedServerInstallPlans,
@@ -943,6 +1057,7 @@ async function install(version) {
 				install: (plan) =>
 					serverInstallContent.openServerModpackInstallFlow({
 						projectId: plan.projectId,
+						contentType: plan.contentType,
 						versionId: plan.versionId,
 						name: plan.project.title ?? plan.project.name ?? data.value.title,
 						iconUrl: plan.project.icon_url ?? undefined,

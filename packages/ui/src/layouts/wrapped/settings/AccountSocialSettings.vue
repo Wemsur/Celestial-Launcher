@@ -10,7 +10,7 @@
 			<div class="relative mb-4 h-[200px]">
 				<img :src="ThinkingRinthbot" alt="" class="h-full w-auto object-contain" />
 				<div
-					class="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-bg-raised to-transparent"
+					class="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-surface-2 to-transparent"
 				/>
 			</div>
 		</template>
@@ -515,7 +515,7 @@ const messages = defineMessages({
 	},
 	hostingRestriction: {
 		id: 'settings.social.blocked-users.restriction.hosting',
-		defaultMessage: 'Invite you to manage a Modrinth Hosting server.',
+		defaultMessage: 'Invite you to manage a Modrinth Hosting server',
 	},
 	userColumn: {
 		id: 'settings.social.blocked-users.column.user',

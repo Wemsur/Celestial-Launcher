@@ -23,8 +23,8 @@ pub use error::*;
 #[cfg(feature = "export-ts")]
 pub use event::export_app_event_bindings;
 pub use event::{
-    AppEvent, EventState, LoadingBar, LoadingBarType,
-    emit::{emit_loading, init_loading},
+    AppEvent, EventState, LoadingBar, LoadingBarType, emit::emit_loading,
+    emit::emit_warning, emit::init_loading,
 };
 #[cfg(feature = "tauri")]
 pub use event::emit::emit_library_changed;
@@ -34,6 +34,14 @@ pub use state::celestial_db;
 pub use state::libraries;
 pub use state::libraries::{LibrariesConfig, LibraryInfo};
 pub use util::fetch::DownloadReason;
+
+/// Installs `ring` as the process-wide rustls crypto provider.
+///
+/// Must be called before any TLS connection is made: reqwest is built with
+/// `rustls-no-provider` and the friends socket relies on the process default.
+pub fn install_crypto_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
 
 pub fn launcher_user_agent() -> String {
     const LAUNCHER_BASE_USER_AGENT: &str =

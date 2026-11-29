@@ -6,6 +6,33 @@ export class LabrinthModerationInternalModule extends AbstractModule {
 		return 'labrinth_moderation_internal'
 	}
 
+	public async cancelProjectAutoApprove(
+		projectId: string,
+	): Promise<Labrinth.Moderation.Internal.AutoApprovalStatus> {
+		return this.client.request<Labrinth.Moderation.Internal.AutoApprovalStatus>(
+			`/moderation/project-auto-approve/${projectId}/cancel`,
+			{ api: 'labrinth', version: 'internal', method: 'POST', timeout: 65 * 1000, retry: false },
+		)
+	}
+
+	public async getAutoApproveQueue(): Promise<
+		Labrinth.Moderation.Internal.AutoApprovalQueueEntry[]
+	> {
+		return this.client.request<Labrinth.Moderation.Internal.AutoApprovalQueueEntry[]>(
+			'/moderation/project-auto-approve',
+			{ api: 'labrinth', version: 'internal', method: 'GET' },
+		)
+	}
+
+	public async getProjectAutoApprove(
+		projectId: string,
+	): Promise<Labrinth.Moderation.Internal.AutoApprovalDiagnostics> {
+		return this.client.request<Labrinth.Moderation.Internal.AutoApprovalDiagnostics>(
+			`/moderation/project-auto-approve/${projectId}`,
+			{ api: 'labrinth', version: 'internal', method: 'GET' },
+		)
+	}
+
 	public async getProjects(
 		params: Labrinth.Moderation.Internal.ProjectsRequest = {},
 	): Promise<Labrinth.Moderation.Internal.ProjectsResponse> {
@@ -16,6 +43,7 @@ export class LabrinthModerationInternalModule extends AbstractModule {
 				version: 'internal',
 				method: 'GET',
 				params,
+				timeout: 20 * 1000,
 			},
 		)
 	}
@@ -62,6 +90,7 @@ export class LabrinthModerationInternalModule extends AbstractModule {
 
 	public async releaseLock(
 		projectId: string,
+		token?: string,
 	): Promise<Labrinth.Moderation.Internal.ReleaseLockResponse> {
 		return this.client.request<Labrinth.Moderation.Internal.ReleaseLockResponse>(
 			`/moderation/lock/${projectId}`,
@@ -69,6 +98,7 @@ export class LabrinthModerationInternalModule extends AbstractModule {
 				api: 'labrinth',
 				version: 'internal',
 				method: 'DELETE',
+				headers: token ? { Authorization: `Bearer ${token}` } : undefined,
 			},
 		)
 	}
@@ -84,6 +114,80 @@ export class LabrinthModerationInternalModule extends AbstractModule {
 				method: 'GET',
 			},
 		)
+	}
+
+	/** Lists all existing locks, including expired records, keyed by canonical project ID. */
+	public async checkLocks(): Promise<Labrinth.Moderation.Internal.LocksStatusResponse> {
+		return this.client.request<Labrinth.Moderation.Internal.LocksStatusResponse>(
+			'/moderation/locks',
+			{
+				api: 'labrinth',
+				version: 'internal',
+				method: 'GET',
+			},
+		)
+	}
+
+	public async lockUser(userId: string, reason: string): Promise<void> {
+		return this.client.request<void>(`/admin/user/${userId}/lock`, {
+			api: 'labrinth',
+			version: 'internal',
+			method: 'PUT',
+			body: { reason },
+		})
+	}
+
+	public async unlockUser(userId: string): Promise<void> {
+		return this.client.request<void>(`/admin/user/${userId}/lock`, {
+			api: 'labrinth',
+			version: 'internal',
+			method: 'DELETE',
+		})
+	}
+
+	public async setUserRestrictions(
+		userId: string,
+		restriction: Labrinth.Moderation.Internal.RestrictUserRequest,
+	): Promise<void> {
+		return this.client.request<void>(`/moderation/user/${userId}/restrictions`, {
+			api: 'labrinth',
+			version: 'internal',
+			method: 'PUT',
+			body: restriction,
+		})
+	}
+
+	public async clearUserRestrictions(userId: string): Promise<void> {
+		return this.client.request<void>(`/moderation/user/${userId}/restrictions`, {
+			api: 'labrinth',
+			version: 'internal',
+			method: 'DELETE',
+		})
+	}
+
+	public async revokeUserSessions(userId: string): Promise<void> {
+		return this.client.request<void>(`/admin/user/${userId}/sessions`, {
+			api: 'labrinth',
+			version: 'internal',
+			method: 'DELETE',
+		})
+	}
+
+	public async forceUserPasswordReset(userId: string, email?: string): Promise<void> {
+		return this.client.request<void>(`/admin/user/${userId}/password-reset`, {
+			api: 'labrinth',
+			version: 'internal',
+			method: 'POST',
+			body: { email },
+		})
+	}
+
+	public async resetUser2fa(userId: string): Promise<void> {
+		return this.client.request<void>(`/admin/user/${userId}/2fa`, {
+			api: 'labrinth',
+			version: 'internal',
+			method: 'DELETE',
+		})
 	}
 
 	public async setProjectJudgements(

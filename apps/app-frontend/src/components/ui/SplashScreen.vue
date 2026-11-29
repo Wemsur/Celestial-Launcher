@@ -54,7 +54,7 @@
                     </svg>
                     <span class="inline text-contrast font-semibold text-xl tracking-wide select-none" style="font-size: 25px;translateY(-90px); margin-top: -10px; margin-right: 15px;">Celestial Launcher</span>
                 </div>
-                <ProgressBar class="loading-bar" :progress="Math.min(loadingProgress, 100)" />
+                <ProgressBar class="loading-bar" :progress="progress" />
 				<span v-if="message">{{ message }}</span>
 			</div>
 			<div class="gradient-bg" data-tauri-drag-region></div>
@@ -65,8 +65,8 @@
 </template>
 
 <script setup>
-import { injectLoadingState } from '@modrinth/ui'
-import { onMounted, ref, watch } from 'vue'
+import { defineMessages, injectLoadingState, useVIntl } from '@modrinth/ui'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import ProgressBar from '@/components/ui/ProgressBar.vue'
 import { useAppEvent } from '@/composables/use-app-event'
@@ -74,10 +74,27 @@ import { useTheme } from '@/composables/use-theme.ts'
 import { debugStartup } from '@/helpers/startup-debug'
 
 const theme = useTheme()
+const { formatMessage } = useVIntl()
+
+const messages = defineMessages({
+	movingAppDirectory: {
+		id: 'app.splash.moving-app-directory',
+		defaultMessage: 'Moving your app directory...',
+	},
+})
 
 const doneLoading = ref(false)
 const loadingProgress = ref(0)
-const message = ref()
+const directoryMoveFraction = ref(null)
+
+const progress = computed(() =>
+	directoryMoveFraction.value === null
+		? Math.min(loadingProgress.value, 100)
+		: directoryMoveFraction.value * 100,
+)
+const message = computed(() =>
+	directoryMoveFraction.value === null ? null : formatMessage(messages.movingAppDirectory),
+)
 
 const MIN_DISPLAY_MS = 500
 const mountedAt = Date.now()
@@ -131,8 +148,7 @@ function fakeLoadingIncrease() {
 
 useAppEvent('loading', (e) => {
 	if (e.event.type === 'directory_move') {
-		loadingProgress.value = 100 * (e.fraction ?? 1)
-		message.value = '正在更新应用目录...'
+		directoryMoveFraction.value = e.fraction ?? null
 	}
 })
 </script>
@@ -177,8 +193,8 @@ useAppEvent('loading', (e) => {
 .app-logo {
 	height: 6rem;
 	width: fit-content;
-    margin-top: -5rem;
-    transform: translateY(-80px);
+	margin-top: -5rem;
+	transform: translateY(-80px);
 }
 
 .loading-bar {
@@ -190,7 +206,7 @@ useAppEvent('loading', (e) => {
 	height: 100vh;
 	width: 100vw;
 	background:
-		linear-gradient(180deg, rgb(225 173 96 / 0.27) 0%, rgb(43 34 17 / 0.5) 97.29%),
+		linear-gradient(180deg, hsl(var(--brand-hue, 38) 68% 63% / 0.27) 0%, hsl(var(--brand-hue, 38) 43% 12% / 0.5) 97.29%),
 		linear-gradient(0deg, rgb(22 28 26 / 0.64), rgb(22 28 26 / 0.64));
 	z-index: 9997;
 }

@@ -133,6 +133,7 @@ import {
 	type WithdrawStage,
 } from '@/providers/creator-withdraw.ts'
 import { useGeneratedState } from '~/composables/generated'
+import { isReauthCancelled } from '~/composables/reauth.ts'
 
 import CreatorTaxFormModal from './CreatorTaxFormModal.vue'
 import CompletionStage from './withdraw-stages/CompletionStage.vue'
@@ -387,6 +388,18 @@ function getWithdrawalError(
 	const description = error?.data?.description?.toLowerCase() || ''
 	const supportData = buildSupportData(error)
 
+	if (
+		error?.data?.error === 'request_error' &&
+		typeof error.data.description === 'string' &&
+		error.data.description.length > 0
+	) {
+		return {
+			title: formatMessage(messages.errorGenericTitle),
+			text: error.data.description,
+			supportData,
+		}
+	}
+
 	// === Common patterns (all providers) ===
 	// Tax form error
 	if (description.includes('tax form')) {
@@ -528,6 +541,9 @@ async function handleWithdraw() {
 		await submitWithdrawal()
 		setStage('completion')
 	} catch (error) {
+		if (isReauthCancelled(error)) {
+			return
+		}
 		console.error('Withdrawal failed:', error)
 
 		const { title, text, supportData } = getWithdrawalError(

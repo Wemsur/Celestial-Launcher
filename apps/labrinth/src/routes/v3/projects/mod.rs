@@ -1,4 +1,6 @@
+use crate::util::MinecraftMeta;
 use crate::util::error::ApiContext as _;
+use crate::util::temporal::TemporalClient;
 use std::any::type_name;
 use std::cmp::Reverse;
 use std::collections::HashMap;
@@ -17,23 +19,25 @@ use crate::database::{self, models as db_models};
 use crate::database::{PgPool, PgTransaction, ReadOnlyPgPool};
 use crate::env::ENV;
 use crate::file_hosting::{FileHost, FileHostPublicity};
-use crate::models::disclosures::{
-    DisclosureLockStatus, ProjectDisclosure, ProjectDisclosureType,
-};
+use crate::models::disclosures::{ProjectDisclosure, ProjectDisclosureType};
 use crate::models::ids::{ProjectId, VersionId};
 use crate::models::images::ImageContext;
+use crate::models::link_platform::LinkPlatform;
 use crate::models::notifications::NotificationBody;
 use crate::models::pats::Scopes;
 use crate::models::projects::{
-    MonetizationStatus, Project, ProjectStatus, SideTypesMigrationReviewStatus,
+    ApprovalReason, LegacyProjectStatus, MonetizationStatus, Project,
+    ProjectDelta, ProjectHistoryEntry, ProjectReviewOutcome, ProjectVisibility,
+    ReviewOutcomeReason, SideTypesMigrationReviewStatus,
 };
 use crate::models::teams::{DEFAULT_ROLE, ProjectPermissions};
 use crate::models::threads::MessageBody;
-use crate::models::users::{DELETED_USER, User};
+use crate::models::users::DELETED_USER;
 use crate::models::{self, exp};
 use crate::queue::session::AuthQueue;
 use crate::routes::ApiError;
 use crate::routes::internal::delphi;
+use crate::routes::internal::globals::GLOBALS;
 use crate::search::{
     SearchBackend, SearchQuery, SearchRequest, SearchResults, SearchState,
 };
@@ -42,8 +46,9 @@ use crate::util::img;
 use crate::util::img::{delete_old_images, upload_image_optimized};
 use crate::util::routes::read_limited_from_payload;
 use actix_web::{HttpRequest, HttpResponse, delete, get, patch, post, web};
+use anyhow::anyhow;
+use ariadne::ids::base62_impl::parse_base62;
 use chrono::Utc;
-use eyre::eyre;
 use futures::TryStreamExt;
 use itertools::Itertools;
 use rand::seq::SliceRandom;
@@ -52,6 +57,7 @@ use serde::{Deserialize, Serialize};
 use validator::Validate;
 use xredis::RedisPool;
 
+pub mod mutation;
 pub mod validate;
 
 pub fn config(cfg: &mut actix_web::web::ServiceConfig) {
@@ -59,19 +65,20 @@ pub fn config(cfg: &mut actix_web::web::ServiceConfig) {
         .service(project_search_post)
         .service(projects_get_route)
         .service(projects_edit_route)
-        .service(random_projects_get_route);
+        .service(random_projects_get_route)
+        .service(edit_gallery_item)
+        .service(delete_gallery_item);
 }
 
 pub fn project_config(cfg: &mut actix_web::web::ServiceConfig) {
     cfg.service(project_get)
+        .service(project_history_get)
         .service(project_get_check)
         .service(project_delete)
         .service(project_edit)
         .service(project_icon_edit)
         .service(delete_project_icon)
         .service(add_gallery_item)
-        .service(edit_gallery_item)
-        .service(delete_gallery_item)
         .service(project_follow)
         .service(project_unfollow)
         .service(project_get_organization)
@@ -89,6 +96,12 @@ pub async fn clear_project_cache_and_queue_search(
     slug: Option<String>,
     clear_dependencies: Option<bool>,
 ) -> Result<(), ApiError> {
+    let mut project_refs = vec![ProjectId::from(project_id).to_string()];
+    if let Some(slug) = &slug {
+        project_refs.push(slug.clone());
+    }
+    crate::routes::clear_project_redirect_cache(&project_refs, redis).await?;
+
     db_models::DBProject::clear_cache(
         project_id,
         slug,
@@ -96,7 +109,7 @@ pub async fn clear_project_cache_and_queue_search(
         redis,
     )
     .await
-    .wrap_internal_err("clearing cached data from Redis")?;
+    .internal_context("clearing cached data from Redis")?;
 
     search_state
         .queue
@@ -124,10 +137,10 @@ pub struct RandomProjects {
 #[get("/projects_random")]
 pub async fn random_projects_get_route(
     count: web::Query<RandomProjects>,
-    pool: web::Data<PgPool>,
+    ro_pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
 ) -> Result<HttpResponse, ApiError> {
-    random_projects_get(count, pool, redis).await
+    random_projects_get(count, ro_pool, redis).await
 }
 
 // Filtered candidates are sparser and unevenly spaced, so the nearest-point pick
@@ -136,18 +149,13 @@ const RANDOM_PROJECT_TYPE_OVERSAMPLE_FACTOR: u32 = 20;
 
 pub async fn random_projects_get(
     web::Query(params): web::Query<RandomProjects>,
-    pool: web::Data<PgPool>,
+    ro_pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
 ) -> Result<HttpResponse, ApiError> {
     params
         .validate()
-        .map_err(|err| eyre::eyre!(err))
-        .wrap_request_err("validating request")?;
-
-    let statuses = crate::models::projects::ProjectStatus::iterator()
-        .filter(|x| x.is_searchable())
-        .map(|x| x.to_string())
-        .collect::<Vec<String>>();
+        .map_err(|err| anyhow!(err))
+        .request_context("validating request")?;
 
     let mut project_ids = if let Some(project_type) = &params.project_type {
         let fetch_limit = params.count * RANDOM_PROJECT_TYPE_OVERSAMPLE_FACTOR;
@@ -160,28 +168,27 @@ pub async fn random_projects_get(
                 SELECT POINT(RANDOM() * ((SELECT MAX(id) FROM mods) - (SELECT MIN(id) FROM mods) + 1) + (SELECT MIN(id) FROM mods), 0) AS point
             )
             SELECT id FROM mods
-            WHERE status = ANY($1)
+            WHERE visibility = 'public' AND review_outcome = 'approved'
             AND EXISTS (
                 SELECT 1 FROM versions v
                 INNER JOIN loaders_versions lv ON v.id = lv.version_id
                 INNER JOIN loaders_project_types lpt ON lpt.joining_loader_id = lv.loader_id
                 INNER JOIN project_types pt ON pt.id = lpt.joining_project_type_id
-                WHERE v.mod_id = mods.id AND pt.name = $3
+                WHERE v.mod_id = mods.id AND pt.name = $2
                 -- prevents decorrelation, so this stops at the first match instead
                 -- of scanning all versions before the outer sort/limit applies
                 OFFSET 0
             )
             ORDER BY POINT(id, 0) <-> (SELECT point FROM random_id_point)
-            LIMIT $2",
-            &statuses,
+            LIMIT $1",
             fetch_limit as i32,
             project_type,
         )
-        .fetch(&**pool)
+        .fetch(&***ro_pool)
         .map_ok(|m| db_ids::DBProjectId(m.id))
         .try_collect::<Vec<_>>()
         .await
-        .wrap_internal_err("querying random project IDs")?
+        .internal_context("querying random project IDs")?
     } else {
         sqlx::query!(
             // IDs are randomly generated (see the `generate_ids` macro), so fetching a
@@ -191,28 +198,27 @@ pub async fn random_projects_get(
                 SELECT POINT(RANDOM() * ((SELECT MAX(id) FROM mods) - (SELECT MIN(id) FROM mods) + 1) + (SELECT MIN(id) FROM mods), 0) AS point
             )
             SELECT id FROM mods
-            WHERE status = ANY($1)
+            WHERE visibility = 'public' AND review_outcome = 'approved'
             ORDER BY POINT(id, 0) <-> (SELECT point FROM random_id_point)
-            LIMIT $2",
-            &statuses,
+            LIMIT $1",
             params.count as i32,
         )
-        .fetch(&**pool)
+        .fetch(&***ro_pool)
         .map_ok(|m| db_ids::DBProjectId(m.id))
         .try_collect::<Vec<_>>()
         .await
-        .wrap_internal_err("querying random project IDs")?
+        .internal_context("querying random project IDs")?
     };
 
     if params.project_type.is_some() {
-        project_ids.shuffle(&mut rand::thread_rng());
+        project_ids.shuffle(&mut rand::rng());
         project_ids.truncate(params.count as usize);
     }
 
     let projects_data =
-        db_models::DBProject::get_many_ids(&project_ids, &**pool, &redis)
+        db_models::DBProject::get_many_ids(&project_ids, &***ro_pool, &redis)
             .await
-            .wrap_api_err("fetching projects by ID")?
+            .internal_context("fetching projects by ID")?
             .into_iter()
             .map(Project::from)
             .collect::<Vec<_>>();
@@ -239,41 +245,57 @@ pub struct ProjectCheckResponse {
 pub async fn projects_get_route(
     req: HttpRequest,
     ids: web::Query<ProjectIds>,
-    pool: web::Data<PgPool>,
+    ro_pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
-    projects_get(req, ids, pool, redis, session_queue).await
+    let project_refs = serde_json::from_str::<Vec<String>>(&ids.ids)
+        .request_context("deserializing project references")?;
+    if let Some(response) = crate::routes::redirect_query_refs(
+        &req,
+        "ids",
+        &project_refs,
+        &ro_pool,
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_READ,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
+    projects_get(req, ids, ro_pool, redis, session_queue).await
 }
 
 pub async fn projects_get(
     req: HttpRequest,
     web::Query(ids): web::Query<ProjectIds>,
-    pool: web::Data<PgPool>,
+    ro_pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
     let ids = serde_json::from_str::<Vec<&str>>(&ids.ids)
-        .wrap_request_err("deserializing JSON data")?;
-    let projects_data = db_models::DBProject::get_many(&ids, &**pool, &redis)
-        .await
-        .wrap_api_err("fetching requested projects")?;
+        .request_context("deserializing JSON data")?;
+    let projects_data =
+        db_models::DBProject::get_many(&ids, &***ro_pool, &redis)
+            .await
+            .internal_context("fetching requested projects")?;
 
     let user_option = get_user_from_headers(
         &req,
-        &**pool,
+        &***ro_pool,
         &redis,
         &session_queue,
         Scopes::PROJECT_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     let projects =
-        filter_visible_projects(projects_data, &user_option, &pool, false)
+        filter_visible_projects(projects_data, &user_option, &ro_pool, false)
             .await
-            .wrap_api_err("filtering visible projects")?;
+            .api_context("filtering visible projects")?;
 
     Ok(HttpResponse::Ok().json(projects))
 }
@@ -287,44 +309,112 @@ pub async fn projects_get(
 pub async fn project_get(
     req: HttpRequest,
     info: web::Path<(String,)>,
-    pool: web::Data<PgPool>,
+    ro_pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
-) -> Result<web::Json<Project>, ApiError> {
-    project_get_internal(req, info, pool, redis, session_queue).await
+) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        &ro_pool,
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_READ,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
+    let project =
+        project_get_internal(req, info, ro_pool, redis, session_queue).await?;
+    Ok(HttpResponse::Ok().json(project.into_inner()))
+}
+
+/// Get a project's history, including retained history for deleted project IDs.
+#[utoipa::path(
+    context_path = "/project",
+    tag = "projects",
+    responses((status = OK, body = Vec<ProjectHistoryEntry>))
+)]
+#[get("/{id}/history")]
+pub async fn project_history_get(
+    req: HttpRequest,
+    info: web::Path<(String,)>,
+    pool: web::Data<PgPool>,
+    ro_pool: web::Data<ReadOnlyPgPool>,
+    redis: web::Data<RedisPool>,
+    session_queue: web::Data<AuthQueue>,
+) -> Result<web::Json<Vec<ProjectHistoryEntry>>, ApiError> {
+    let user = get_user_from_headers(
+        &req,
+        &**pool,
+        &redis,
+        &session_queue,
+        Scopes::MODERATION_READ,
+    )
+    .await
+    .auth_context("authenticating API request")?;
+
+    if !user.scopes.contains(Scopes::MODERATION_READ) {
+        return Err(ApiError::Auth(anyhow!(
+            "moderation read permission is required"
+        )));
+    }
+
+    let (string,) = info.into_inner();
+    let project = db_models::DBProject::get(&string, &***ro_pool, &redis)
+        .await
+        .internal_context("fetching project")?;
+    let id = if let Some(project) = &project {
+        project.inner.id
+    } else {
+        parse_base62(&string)
+            .map(ProjectId)
+            .map(DBProjectId::from)
+            .map_err(|_| ApiError::NotFound(anyhow!("resource not found")))?
+    };
+
+    let history = db_models::DBProject::get_history(id, &ro_pool)
+        .await
+        .internal_context("fetching project history")?;
+    if project.is_none() && history.is_empty() {
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
+    }
+
+    Ok(web::Json(history))
 }
 
 pub async fn project_get_internal(
     req: HttpRequest,
     info: web::Path<(String,)>,
-    pool: web::Data<PgPool>,
+    ro_pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<web::Json<Project>, ApiError> {
     let (string,) = info.into_inner();
 
-    let project_data = db_models::DBProject::get(&string, &**pool, &redis)
+    let project_data = db_models::DBProject::get(&string, &***ro_pool, &redis)
         .await
-        .wrap_internal_err("failed to fetch project")?;
+        .internal_context("failed to fetch project")?;
     let user_option = get_user_from_headers(
         &req,
-        &**pool,
+        &***ro_pool,
         &redis,
         &session_queue,
         Scopes::PROJECT_READ,
     )
     .await
-    .map(|(_, user)| user)
     .ok();
 
     if let Some(data) = project_data
-        && is_visible_project(&data.inner, &user_option, &pool, false)
+        && is_visible_project(&data.inner, &user_option, &ro_pool, false)
             .await
-            .wrap_internal_err("failed to check project visibility")?
+            .internal_context("failed to check project visibility")?
     {
         return Ok(web::Json(Project::from(data)));
     }
-    Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+    Err(ApiError::NotFound(anyhow!("resource not found")))
 }
 
 #[derive(Debug, Serialize, Deserialize, Validate, utoipa::ToSchema)]
@@ -334,7 +424,7 @@ pub struct EditProject {
         custom(function = "crate::util::validate::validate_name")
     )]
     pub name: Option<String>,
-    #[validate(length(min = 3, max = 256))]
+    #[validate(length(max = 256))]
     pub summary: Option<String>,
     #[validate(length(max = 65536))]
     pub description: Option<String>,
@@ -352,10 +442,10 @@ pub struct EditProject {
         length(max = 2048)
     )]
     pub license_url: Option<Option<String>>,
+    // <name, url> (leave url empty to delete)
     #[validate(custom(
         function = "crate::util::validate::validate_url_hashmap_optional_values"
     ))]
-    // <name, url> (leave url empty to delete)
     pub link_urls: Option<HashMap<String, Option<String>>>,
     pub license_id: Option<String>,
     #[validate(
@@ -363,13 +453,19 @@ pub struct EditProject {
         regex(path = *crate::util::validate::RE_URL_SAFE)
     )]
     pub slug: Option<String>,
-    pub status: Option<ProjectStatus>,
+    pub status: Option<crate::models::v2::projects::ProjectStatus>,
     #[serde(
         default,
-        skip_serializing_if = "Option::is_none",
-        with = "::serde_with::rust::double_option"
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
     )]
-    pub requested_status: Option<Option<ProjectStatus>>,
+    pub requested_status:
+        Option<Option<crate::models::v2::projects::ProjectStatus>>,
+    pub visibility: Option<ProjectVisibility>,
+    pub in_review: Option<bool>,
+    pub review_outcome: Option<ProjectReviewOutcome>,
+    #[validate(length(max = 65536))]
+    pub review_reason: Option<String>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -412,6 +508,68 @@ pub struct EditProject {
         Option<Option<exp::minecraft::BedrockServerProjectEdit>>,
 }
 
+impl EditProject {
+    fn apply_legacy_state(&mut self, moderator: bool) -> Result<(), ApiError> {
+        use crate::models::v2::projects::ProjectStatus;
+        if (self.status.is_some() || self.requested_status.is_some())
+            && (self.visibility.is_some()
+                || self.in_review.is_some()
+                || self.review_outcome.is_some())
+        {
+            return Err(ApiError::Request(anyhow!(
+                "legacy and canonical project state fields cannot be combined"
+            )));
+        }
+        if let Some(Some(status)) = self.requested_status {
+            let visibility = status.visibility().ok_or_else(|| {
+                ApiError::Request(anyhow!("invalid requested project status"))
+            })?;
+            self.visibility = Some(visibility);
+        }
+        if let Some(status) = self.status {
+            if let Some(visibility) = status.visibility() {
+                self.visibility = Some(visibility);
+                if moderator {
+                    self.in_review = Some(false);
+                    self.review_outcome = Some(ProjectReviewOutcome::Approved);
+                }
+            } else {
+                match status {
+                    ProjectStatus::Processing => {
+                        self.in_review = Some(true);
+                        if moderator {
+                            self.review_outcome =
+                                Some(ProjectReviewOutcome::NeverReviewed);
+                        }
+                    }
+                    ProjectStatus::Draft => {
+                        self.in_review = Some(false);
+                        if moderator {
+                            self.review_outcome =
+                                Some(ProjectReviewOutcome::NeverReviewed);
+                        }
+                    }
+                    ProjectStatus::Rejected | ProjectStatus::Withheld => {
+                        self.in_review = Some(false);
+                        self.review_outcome =
+                            Some(if status == ProjectStatus::Rejected {
+                                ProjectReviewOutcome::Rejected
+                            } else {
+                                ProjectReviewOutcome::Withheld
+                            });
+                    }
+                    _ => {
+                        return Err(ApiError::Request(anyhow!(
+                            "invalid project status"
+                        )));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 /// Update a project.
 #[utoipa::path(
@@ -420,6 +578,7 @@ pub struct EditProject {
 )]
 #[patch("/{id}")]
 pub async fn project_edit(
+    minecraft_meta: web::Data<MinecraftMeta>,
     req: HttpRequest,
     info: web::Path<(String,)>,
     pool: web::Data<PgPool>,
@@ -427,8 +586,23 @@ pub async fn project_edit(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     project_edit_internal(
+        minecraft_meta.clone(),
         req,
         info,
         pool,
@@ -437,11 +611,13 @@ pub async fn project_edit(
         session_queue,
         search_state,
         false,
+        &temporal,
     )
     .await
 }
 
 pub async fn project_edit_internal(
+    minecraft_meta: web::Data<MinecraftMeta>,
     req: HttpRequest,
     info: web::Path<(String,)>,
     pool: web::Data<PgPool>,
@@ -450,6 +626,7 @@ pub async fn project_edit_internal(
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
     sync_archival_disclosure: bool,
+    temporal: &TemporalClient,
 ) -> Result<HttpResponse, ApiError> {
     let user = get_user_from_headers(
         &req,
@@ -459,22 +636,22 @@ pub async fn project_edit_internal(
         Scopes::PROJECT_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
+    let mut new_project = new_project;
     new_project.validate().map_err(|err| {
         let message =
             crate::util::validate::validation_errors_to_string(err, None)
                 .replacen("Field ", "field ", 1);
-        ApiError::Request(eyre!(message))
+        ApiError::Request(anyhow!(message))
     })?;
 
     let Some(mut project_item) =
         db_models::DBProject::get(&info.into_inner().0, &**pool, &redis)
             .await
-            .wrap_api_err("fetching project")?
+            .internal_context("fetching project")?
     else {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     };
 
     let id = project_item.inner.id;
@@ -482,53 +659,73 @@ pub async fn project_edit_internal(
     let (team_member, organization_team_member) =
         db_models::DBTeamMember::get_for_project_permissions(
             &project_item.inner,
-            user.id.into(),
+            user.user.id.into(),
             &**pool,
         )
         .await
-        .wrap_internal_err("fetching team member from database")?;
+        .internal_context("fetching team member from database")?;
 
-    let Some(perms) = ProjectPermissions::get_permissions_by_role(
-        &user.role,
+    let Some(perms) = ProjectPermissions::get_permissions_by_scopes(
+        user.scopes,
         &team_member,
         &organization_team_member,
     ) else {
-        return Err(ApiError::Auth(eyre::eyre!(
+        return Err(ApiError::Auth(anyhow!(
             "You do not have permission to edit this project!",
         )));
     };
 
-    let submit_for_review = new_project.status
-        == Some(ProjectStatus::Processing)
-        && !user.role.is_mod();
-    let leave_review = matches!(
-        new_project.status,
-        Some(ProjectStatus::Draft | ProjectStatus::Rejected)
-    );
-    let validate_for_review = submit_for_review
-        || (project_item.inner.status == ProjectStatus::Processing
-            && !leave_review);
-    if submit_for_review {
-        if !perms.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre!(
-                "you do not have permission to submit this project for review"
-            )));
-        }
-        if project_item.inner.status.is_approved() {
-            return Err(ApiError::Auth(eyre!(
-                "you do not have permission to submit this project for review"
-            )));
-        }
+    let submit_for_review = new_project.in_review == Some(true)
+        || new_project.status
+            == Some(crate::models::v2::projects::ProjectStatus::Processing);
+
+    if submit_for_review && !perms.contains(ProjectPermissions::EDIT_DETAILS) {
+        return Err(ApiError::Auth(anyhow!(
+            "you do not have permission to submit this project for review"
+        )));
     }
 
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
+    let locked_project = sqlx::query!(
+        r#"
+        SELECT visibility, in_review, review_outcome, slug
+        FROM mods
+        WHERE id = $1
+        FOR UPDATE
+        "#,
+        id as db_ids::DBProjectId,
+    )
+    .fetch_one(&mut transaction)
+    .await
+    .internal_context("locking project for editing")?;
+    project_item.inner.visibility =
+        ProjectVisibility::from_string(&locked_project.visibility);
+    project_item.inner.in_review = locked_project.in_review;
+    project_item.inner.review_outcome =
+        ProjectReviewOutcome::from_string(&locked_project.review_outcome);
+    new_project
+        .apply_legacy_state(user.scopes.contains(Scopes::MODERATION_WRITE))?;
+    if new_project.review_reason.is_some()
+        && new_project.review_outcome.is_none()
+    {
+        return Err(ApiError::Request(anyhow!(
+            "review reason requires a review outcome change"
+        )));
+    }
+    let original_in_review = project_item.inner.in_review;
+    let original_review_outcome = project_item.inner.review_outcome;
+    let originally_searchable = project_item.inner.is_searchable();
+    project_item.inner.slug = locked_project.slug;
+
+    let validate_for_review =
+        submit_for_review && !user.scopes.contains(Scopes::MODERATION_WRITE);
 
     if let Some(name) = &new_project.name {
         if !perms.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You do not have the permissions to edit the name of this project!",
             )));
         }
@@ -544,12 +741,12 @@ pub async fn project_edit_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("querying database for `project_edit_internal`")?;
+        .internal_context("querying database for `project_edit_internal`")?;
     }
 
     if let Some(summary) = &new_project.summary {
         if !perms.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You do not have the permissions to edit the summary of this project!",
             )));
         }
@@ -565,148 +762,111 @@ pub async fn project_edit_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("querying database for `project_edit_internal`")?;
+        .internal_context("querying database for `project_edit_internal`")?;
     }
 
-    if let Some(status) = &new_project.status
-        && !submit_for_review
+    if (new_project.status.is_some()
+        || new_project.requested_status.is_some()
+        || new_project.visibility.is_some()
+        || new_project.in_review.is_some()
+        || new_project.review_outcome.is_some())
+        && !perms.contains(ProjectPermissions::EDIT_DETAILS)
     {
-        if !perms.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
-                "You do not have the permissions to edit the status of this project!",
-            )));
-        }
-
-        let archival_disclosure =
-            db_models::DBProjectDisclosure::get_many_for_project(
-                project_item.inner.id,
-                false,
+        return Err(ApiError::Auth(anyhow!(
+            "you do not have permission to edit project state"
+        )));
+    }
+    if new_project.review_outcome.is_some()
+        && !user.scopes.contains(Scopes::MODERATION_WRITE)
+    {
+        return Err(ApiError::Auth(anyhow!(
+            "only moderators may change review outcomes"
+        )));
+    }
+    if project_item.inner.in_review
+        && (new_project.review_outcome.is_some()
+            || new_project.in_review == Some(false))
+        && user.scopes.contains(Scopes::MODERATION_WRITE)
+        && !user.scopes.contains(Scopes::ADMIN_WRITE)
+        && let Some(lock) =
+            DBModerationLock::get_with_user(project_item.inner.id, &pool)
+                .await
+                .internal_context("fetching moderation lock from database")?
+        && lock.moderator_id != db_ids::DBUserId::from(user.user.id)
+        && !lock.expired
+    {
+        return Err(ApiError::Auth(anyhow!(
+            "project is currently being moderated by {}",
+            lock.moderator_username
+        )));
+    }
+    let old_status = mutation::legacy_status(
+        project_item.inner.visibility,
+        project_item.inner.in_review,
+        project_item.inner.review_outcome,
+    );
+    if let Some(visibility) = new_project.visibility {
+        sqlx::query!(
+            "UPDATE mods SET visibility = $1 WHERE id = $2",
+            visibility.as_str(),
+            id as db_ids::DBProjectId
+        )
+        .execute(&mut transaction)
+        .await
+        .internal_context("updating project visibility")?;
+        if project_item.inner.visibility != visibility {
+            db_models::DBProject::record_history(
+                id,
+                Some(user.user.id.into()),
+                ProjectDelta::ChangeVisibility {
+                    from: project_item.inner.visibility,
+                    to: visibility,
+                },
                 &mut transaction,
             )
             .await
-            .wrap_internal_err("failed to fetch project disclosures")?
-            .into_iter()
-            .find(|disclosure| {
-                matches!(
-                    disclosure.disclosure,
-                    ProjectDisclosure::Archived { .. }
-                )
-            });
-        let has_archived_disclosure = archival_disclosure.is_some();
-
-        if status == &ProjectStatus::Archived {
-            if !has_archived_disclosure {
-                db_models::DBProjectDisclosure {
-                    project_id: project_item.inner.id,
-                    disclosure: ProjectDisclosure::Archived { note: None },
-                    updated_at: Utc::now(),
-                    updated_by: user.id.into(),
-                    set_by_moderator: user.role.is_mod(),
-                    deleted_at: None,
-                    lock_status: DisclosureLockStatus::Unlocked,
-                }
-                .upsert(&mut transaction)
-                .await
-                .wrap_internal_err("failed to upsert archival disclosure")?;
-            }
-        } else {
-            if !(user.role.is_mod()
-                || !project_item.inner.status.is_approved()
-                    && status == &ProjectStatus::Processing
-                || project_item.inner.status.is_approved()
-                    && status.can_be_requested())
-            {
-                return Err(ApiError::Auth(eyre::eyre!(
-                    "You don't have permission to set this status!",
-                )));
-            }
-
-            // If a moderator (non-admin) is completing a review while another moderator holds an
-            // active checklist lock, block them from changing the project status.
-            if user.role.is_mod()
-                && !user.role.is_admin()
-                && project_item.inner.status == ProjectStatus::Processing
-                && status != &ProjectStatus::Processing
-                && let Some(lock) = DBModerationLock::get_with_user(
-                    project_item.inner.id,
-                    &pool,
-                )
-                .await
-                .wrap_internal_err("fetching moderation lock from database")?
-                && lock.moderator_id != db_ids::DBUserId::from(user.id)
-                && !lock.expired
-            {
-                return Err(ApiError::Auth(eyre::eyre!(format!(
-                    "This project is currently being moderated by @{}. Please wait for them to finish or for the lock to expire.",
-                    lock.moderator_username
-                ))));
-            }
-
-            if status == &ProjectStatus::Processing {
-                sqlx::query!(
-                    "
+            .internal_context("recording project visibility change")?;
+        }
+        project_item.inner.visibility = visibility;
+    }
+    if let Some(outcome) = new_project.review_outcome {
+        let new_status = mutation::legacy_status(
+            project_item.inner.visibility,
+            false,
+            outcome,
+        );
+        if outcome == ProjectReviewOutcome::Approved
+            && !project_item.inner.is_approved()
+        {
+            let reason =
+                serde_json::to_value(ApprovalReason::ByUser(user.user.id))
+                    .internal_context("serializing project approval reason")?;
+            sqlx::query!(
+                "
                     UPDATE mods
-                    SET moderation_message = NULL, moderation_message_body = NULL, queued = NOW()
-                    WHERE (id = $1)
-                    ",
-                    id as db_ids::DBProjectId,
-                )
-                .execute(&mut transaction)
-                .await
-                .wrap_internal_err(
-                    "querying database for `project_edit_internal`",
-                )?;
-            }
-
-            if status.is_approved() && !project_item.inner.status.is_approved()
-            {
-                sqlx::query!(
-                    "
-                    UPDATE mods
-                    SET approved = NOW()
-                    WHERE id = $1 AND approved IS NULL
-                    ",
-                    id as db_ids::DBProjectId,
-                )
-                .execute(&mut transaction)
-                .await
-                .wrap_internal_err(
-                    "querying database for `project_edit_internal`",
-                )?;
-            }
-
-            if status.is_searchable()
-                && !project_item.inner.webhook_sent
-                && !ENV.PUBLIC_DISCORD_WEBHOOK.is_empty()
-                && project_item.inner.components.minecraft_server.is_none()
-            {
-                crate::util::webhook::send_discord_webhook(
-                    project_item.inner.id.into(),
-                    &pool,
-                    &redis,
-                    &ENV.PUBLIC_DISCORD_WEBHOOK,
-                    None,
-                )
-                .await
-                .ok();
-
-                sqlx::query!(
-                    "
-                    UPDATE mods
-                    SET webhook_sent = TRUE
+                    SET approved_because = CASE
+                            WHEN approved IS NULL THEN $2::jsonb
+                            ELSE approved_because
+                        END,
+                        approved = COALESCE(approved, NOW()),
+                        initial_queued = NULL
                     WHERE id = $1
                     ",
-                    id as db_ids::DBProjectId,
-                )
-                .execute(&mut transaction)
-                .await
-                .wrap_internal_err(
-                    "querying database for `project_edit_internal`",
-                )?;
-            }
+                id as db_ids::DBProjectId,
+                reason,
+            )
+            .execute(&mut transaction)
+            .await
+            .internal_context(
+                "querying database for `project_edit_internal`",
+            )?;
+        }
 
-            if user.role.is_mod() && !ENV.MODERATION_SLACK_WEBHOOK.is_empty() {
-                crate::util::webhook::send_slack_project_webhook(
+        if user.scopes.contains(Scopes::MODERATION_WRITE)
+            && !ENV.MODERATION_SLACK_WEBHOOK.is_empty()
+        {
+            crate::util::webhook::send_slack_project_webhook(
+                    &minecraft_meta,
                     project_item.inner.id.into(),
                     &pool,
                     &redis,
@@ -715,143 +875,158 @@ pub async fn project_edit_internal(
                         format!(
                             "*<{}/user/{}|{}>* changed project status from *{}* to *{}*",
                             ENV.SITE_URL,
-                            user.username,
-                            user.username,
-                            &project_item.inner.status.as_friendly_str(),
-                            status.as_friendly_str(),
+                            user.user.username,
+                            user.user.username,
+                            old_status.as_friendly_str(),
+                            new_status.as_friendly_str(),
                         )
                         .to_string(),
                     ),
                 )
                 .await
                 .ok();
-            }
-
-            if team_member.as_ref().is_none_or(|x| !x.accepted) {
-                let notified_members = sqlx::query!(
-                    "
-                    SELECT tm.user_id id
-                    FROM team_members tm
-                    WHERE tm.team_id = $1 AND tm.accepted
-                    ",
-                    project_item.inner.team_id as db_ids::DBTeamId
-                )
-                .fetch(&mut transaction)
-                .map_ok(|c| db_models::DBUserId(c.id))
-                .try_collect::<Vec<_>>()
-                .await
-                .wrap_internal_err("fetching notified members from database")?;
-
-                NotificationBuilder {
-                    body: NotificationBody::StatusChange {
-                        project_id: project_item.inner.id.into(),
-                        old_status: project_item.inner.status,
-                        new_status: *status,
-                    },
-                }
-                .insert_many(notified_members.clone(), &mut transaction, &redis)
-                .await
-                .wrap_internal_err(
-                    "inserting database records for `project_edit_internal`",
-                )?;
-
-                NotificationBuilder {
-                    body: if status.is_approved() {
-                        NotificationBody::ProjectStatusApproved {
-                            project_id: project_item.inner.id.into(),
-                        }
-                    } else {
-                        NotificationBody::ProjectStatusNeutral {
-                            project_id: project_item.inner.id.into(),
-                            old_status: project_item.inner.status,
-                            new_status: *status,
-                        }
-                    },
-                }
-                .insert_many(notified_members, &mut transaction, &redis)
-                .await
-                .wrap_internal_err(
-                    "inserting database records for `project_edit_internal`",
-                )?;
-            }
-
-            ThreadMessageBuilder {
-                author_id: Some(user.id.into()),
-                body: MessageBody::StatusChange {
-                    new_status: *status,
-                    old_status: project_item.inner.status,
-                },
-                thread_id: project_item.thread_id,
-                hide_identity: user.role.is_mod(),
-            }
-            .insert(&mut transaction)
-            .await
-            .wrap_internal_err(
-                "inserting database records for `project_edit_internal`",
-            )?;
-
-            sqlx::query!(
-                "
-                UPDATE mods
-                SET status = $1
-                WHERE (id = $2)
-                ",
-                status.as_str(),
-                id as db_ids::DBProjectId,
-            )
-            .execute(&mut transaction)
-            .await
-            .wrap_internal_err(
-                "querying database for `project_edit_internal`",
-            )?;
-
-            if sync_archival_disclosure
-                && archival_disclosure.is_some_and(|disclosure| {
-                    user.role.is_mod()
-                        || disclosure.lock_status.allows_removal()
-                })
-            {
-                db_models::DBProjectDisclosure::remove(
-                    project_item.inner.id,
-                    ProjectDisclosureType::Archived,
-                    user.id.into(),
-                    user.role.is_mod(),
-                    &mut transaction,
-                )
-                .await
-                .wrap_internal_err("failed to remove archival disclosure")?;
-            }
-        }
-    }
-
-    if let Some(requested_status) = &new_project.requested_status {
-        if !perms.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
-                "You do not have the permissions to edit the requested status of this project!",
-            )));
-        }
-
-        if !requested_status
-            .map(|x| x.can_be_requested())
-            .unwrap_or(true)
-        {
-            return Err(ApiError::Request(eyre::eyre!(String::from(
-                "Specified status cannot be requested!",
-            ))));
         }
 
         sqlx::query!(
-            "
-            UPDATE mods
-            SET requested_status = $1
-            WHERE (id = $2)
-            ",
-            requested_status.map(|x| x.as_str()),
+            r#"UPDATE mods SET review_outcome = $1, in_review = FALSE WHERE id = $2"#,
+            outcome.as_str(),
             id as db_ids::DBProjectId,
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("querying database for `project_edit_internal`")?;
+        .internal_context("updating project review outcome")?;
+        if project_item.inner.review_outcome != outcome {
+            db_models::DBProject::record_history(
+                id,
+                Some(user.user.id.into()),
+                ProjectDelta::ChangeReviewOutcome {
+                    from: project_item.inner.review_outcome,
+                    to: outcome,
+                    reason: Some(ReviewOutcomeReason::ByUser {
+                        reason: new_project.review_reason.clone(),
+                    }),
+                },
+                &mut transaction,
+            )
+            .await
+            .internal_context("recording project review outcome change")?;
+        }
+        project_item.inner.review_outcome = outcome;
+        project_item.inner.in_review = false;
+    }
+    if new_project.in_review == Some(false)
+        && new_project.review_outcome.is_none()
+    {
+        sqlx::query!(
+            "UPDATE mods SET in_review = FALSE WHERE id = $1",
+            id as db_ids::DBProjectId
+        )
+        .execute(&mut transaction)
+        .await
+        .internal_context("canceling project review")?;
+        project_item.inner.in_review = false;
+    }
+
+    if project_item.inner.is_searchable()
+        && !originally_searchable
+        && !project_item.inner.webhook_sent
+        && !ENV.PUBLIC_DISCORD_WEBHOOK.is_empty()
+        && project_item.inner.components.minecraft_server.is_none()
+    {
+        crate::util::webhook::send_discord_webhook(
+            &minecraft_meta,
+            project_item.inner.id.into(),
+            &pool,
+            &redis,
+            &ENV.PUBLIC_DISCORD_WEBHOOK,
+            None,
+        )
+        .await
+        .ok();
+
+        sqlx::query!(
+            "
+                    UPDATE mods
+                    SET webhook_sent = TRUE
+                    WHERE id = $1
+                    ",
+            id as db_ids::DBProjectId,
+        )
+        .execute(&mut transaction)
+        .await
+        .internal_context("querying database for `project_edit_internal`")?;
+    }
+
+    let new_status = mutation::legacy_status(
+        project_item.inner.visibility,
+        project_item.inner.in_review,
+        project_item.inner.review_outcome,
+    );
+    if old_status != new_status && !submit_for_review {
+        if team_member.as_ref().is_none_or(|x| !x.accepted) {
+            let notified_members = sqlx::query!(
+                "
+                    SELECT tm.user_id id
+                    FROM team_members tm
+                    WHERE tm.team_id = $1 AND tm.accepted
+                    ",
+                project_item.inner.team_id as db_ids::DBTeamId
+            )
+            .fetch(&mut transaction)
+            .map_ok(|c| db_models::DBUserId(c.id))
+            .try_collect::<Vec<_>>()
+            .await
+            .internal_context("fetching notified members from database")?;
+
+            NotificationBuilder {
+                body: NotificationBody::StatusChange {
+                    project_id: project_item.inner.id.into(),
+                    old_status,
+                    new_status,
+                },
+            }
+            .insert_many(notified_members.clone(), &mut transaction, &redis)
+            .await
+            .internal_context(
+                "inserting database records for `project_edit_internal`",
+            )?;
+
+            NotificationBuilder {
+                body: if new_project.review_outcome
+                    == Some(ProjectReviewOutcome::Approved)
+                {
+                    NotificationBody::ProjectStatusApproved {
+                        project_id: project_item.inner.id.into(),
+                    }
+                } else {
+                    NotificationBody::ProjectStatusNeutral {
+                        project_id: project_item.inner.id.into(),
+                        old_status,
+                        new_status,
+                    }
+                },
+            }
+            .insert_many(notified_members, &mut transaction, &redis)
+            .await
+            .internal_context(
+                "inserting database records for `project_edit_internal`",
+            )?;
+        }
+
+        ThreadMessageBuilder {
+            author_id: Some(user.user.id.into()),
+            body: MessageBody::StatusChange {
+                new_status,
+                old_status,
+            },
+            thread_id: project_item.thread_id,
+            hide_identity: user.scopes.contains(Scopes::MODERATION_WRITE),
+        }
+        .insert(&mut transaction)
+        .await
+        .internal_context(
+            "inserting database records for `project_edit_internal`",
+        )?;
     }
 
     if perms.contains(ProjectPermissions::EDIT_DETAILS) {
@@ -865,7 +1040,7 @@ pub async fn project_edit_internal(
             )
             .execute(&mut transaction)
             .await
-            .wrap_internal_err(
+            .internal_context(
                 "updating database records for `project_edit_internal`",
             )?;
         }
@@ -880,7 +1055,7 @@ pub async fn project_edit_internal(
             )
             .execute(&mut transaction)
             .await
-            .wrap_internal_err(
+            .internal_context(
                 "querying database for `project_edit_internal`",
             )?;
         }
@@ -895,7 +1070,7 @@ pub async fn project_edit_internal(
             &mut transaction,
         )
         .await
-        .wrap_api_err("executing `edit_project_categories`")?;
+        .api_context("executing `edit_project_categories`")?;
     }
 
     if let Some(categories) = &new_project.additional_categories {
@@ -907,12 +1082,12 @@ pub async fn project_edit_internal(
             &mut transaction,
         )
         .await
-        .wrap_api_err("executing `edit_project_categories`")?;
+        .api_context("executing `edit_project_categories`")?;
     }
 
     if let Some(license_url) = &new_project.license_url {
         if !perms.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You do not have the permissions to edit the license URL of this project!",
             )));
         }
@@ -928,13 +1103,13 @@ pub async fn project_edit_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("querying database for `project_edit_internal`")?;
+        .internal_context("querying database for `project_edit_internal`")?;
     }
 
     if let Some(slug) = &new_project.slug {
         if !perms.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
-                "You do not have the permissions to edit the slug of this project!",
+            return Err(ApiError::Auth(anyhow!(
+                "You do not have the permissions to edit this project's URL!",
             )));
         }
 
@@ -944,10 +1119,10 @@ pub async fn project_edit_internal(
             &redis,
         )
         .await
-        .wrap_api_err("checking project slug availability")?;
+        .internal_context("checking project slug availability")?;
         if existing.is_some() {
-            return Err(ApiError::Request(eyre::eyre!(
-                "Slug collides with other project's id!",
+            return Err(ApiError::Request(anyhow!(
+                "Your URL is already being used by another project!",
             )));
         }
 
@@ -967,13 +1142,13 @@ pub async fn project_edit_internal(
             )
             .fetch_one(&mut transaction)
             .await
-            .wrap_internal_err(
+            .internal_context(
                 "querying database for `project_edit_internal`",
             )?;
 
             if results.exists.unwrap_or(true) {
-                return Err(ApiError::Request(eyre::eyre!(
-                    "Slug collides with other project's id!",
+                return Err(ApiError::Request(anyhow!(
+                    "Your URL is already being used by another project!",
                 )));
             }
         }
@@ -989,12 +1164,12 @@ pub async fn project_edit_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("querying database for `project_edit_internal`")?;
+        .internal_context("querying database for `project_edit_internal`")?;
     }
 
     if let Some(license) = &new_project.license_id {
         if !perms.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You do not have the permissions to edit the license of this project!",
             )));
         }
@@ -1006,8 +1181,8 @@ pub async fn project_edit_internal(
         }
 
         spdx::Expression::parse(&license)
-            .map_err(|err| eyre::eyre!(err))
-            .wrap_request_err("parsing request value")?;
+            .map_err(|err| anyhow!(err))
+            .request_context("parsing request value")?;
 
         sqlx::query!(
             "
@@ -1020,65 +1195,73 @@ pub async fn project_edit_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("querying database for `project_edit_internal`")?;
+        .internal_context("querying database for `project_edit_internal`")?;
     }
 
     if let Some(links) = &new_project.link_urls
         && !links.is_empty()
     {
         if !perms.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You do not have the permissions to edit the links of this project!",
             )));
         }
 
-        let ids_to_delete = links.keys().cloned().collect::<Vec<String>>();
+        let platforms_to_delete = links
+            .keys()
+            .map(|platform| {
+                platform
+                    .parse::<LinkPlatform>()
+                    .map(|platform| platform.to_string())
+                    .request_context_with(|| {
+                        format!("platform `{platform}` does not exist")
+                    })
+            })
+            .collect::<Result<Vec<_>, ApiError>>()?;
         // Deletes all links from hashmap- either will be deleted or be replaced
         sqlx::query!(
             "
                 DELETE FROM mods_links
-                WHERE joining_mod_id = $1 AND joining_platform_id IN (
-                    SELECT id FROM link_platforms WHERE name = ANY($2)
-                )
+                WHERE joining_mod_id = $1 AND platform = ANY($2)
                 ",
             id as db_ids::DBProjectId,
-            &ids_to_delete
+            &platforms_to_delete
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("querying database for `project_edit_internal`")?;
+        .internal_context("querying database for `project_edit_internal`")?;
 
         for (platform, url) in links {
             if let Some(url) = url {
-                let platform_id = db_models::categories::LinkPlatform::get_id(
-                    platform,
-                    &mut transaction,
-                )
-                .await
-                .wrap_internal_err("fetching link platform from database")?
-                .wrap_request_err_with(|| {
-                    format!("platform `{}` does not exist", platform.clone())
-                })?;
+                let platform = platform
+                    .parse::<LinkPlatform>()
+                    .request_context_with(|| {
+                        format!("platform `{platform}` does not exist")
+                    })?
+                    .to_string();
                 sqlx::query!(
-                        "
-                        INSERT INTO mods_links (joining_mod_id, joining_platform_id, url)
+                    "
+                        INSERT INTO mods_links (joining_mod_id, platform, url)
                         VALUES ($1, $2, $3)
                         ",
-                        id as db_ids::DBProjectId,
-                        platform_id as db_ids::LinkPlatformId,
-                        url
-                    )
-                    .execute(&mut transaction)
-                    .await.wrap_internal_err("querying database for `project_edit_internal`")?;
+                    id as db_ids::DBProjectId,
+                    platform,
+                    url
+                )
+                .execute(&mut transaction)
+                .await
+                .internal_context(
+                    "querying database for `project_edit_internal`",
+                )?;
             }
         }
     }
     if let Some(moderation_message) = &new_project.moderation_message {
-        if !user.role.is_mod()
-            && (!project_item.inner.status.is_approved()
+        if !user.scopes.contains(Scopes::MODERATION_WRITE)
+            && (!project_item.inner.is_approved()
                 || moderation_message.is_some())
         {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You do not have the permissions to edit the moderation message of this project!",
             )));
         }
@@ -1094,16 +1277,16 @@ pub async fn project_edit_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("querying database for `project_edit_internal`")?;
+        .internal_context("querying database for `project_edit_internal`")?;
     }
 
     if let Some(moderation_message_body) = &new_project.moderation_message_body
     {
-        if !user.role.is_mod()
-            && (!project_item.inner.status.is_approved()
+        if !user.scopes.contains(Scopes::MODERATION_WRITE)
+            && (!project_item.inner.is_approved()
                 || moderation_message_body.is_some())
         {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You do not have the permissions to edit the moderation message body of this project!",
             )));
         }
@@ -1119,12 +1302,12 @@ pub async fn project_edit_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("querying database for `project_edit_internal`")?;
+        .internal_context("querying database for `project_edit_internal`")?;
     }
 
     if let Some(description) = &new_project.description {
         if !perms.contains(ProjectPermissions::EDIT_BODY) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You do not have the permissions to edit the description (body) of this project!",
             )));
         }
@@ -1140,12 +1323,12 @@ pub async fn project_edit_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("querying database for `project_edit_internal`")?;
+        .internal_context("querying database for `project_edit_internal`")?;
     }
 
     if let Some(monetization_status) = &new_project.monetization_status {
         if !perms.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You do not have the permissions to edit the monetization status of this project!",
             )));
         }
@@ -1153,9 +1336,9 @@ pub async fn project_edit_internal(
         if (*monetization_status == MonetizationStatus::ForceDemonetized
             || project_item.inner.monetization_status
                 == MonetizationStatus::ForceDemonetized)
-            && !user.role.is_mod()
+            && !user.scopes.contains(Scopes::MODERATION_WRITE)
         {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You do not have the permissions to edit the monetization status of this project!",
             )));
         }
@@ -1171,14 +1354,14 @@ pub async fn project_edit_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("querying database for `project_edit_internal`")?;
+        .internal_context("querying database for `project_edit_internal`")?;
     }
 
     if let Some(side_types_migration_review_status) =
         &new_project.side_types_migration_review_status
     {
         if !perms.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You do not have the permissions to edit the side types migration review status of this project!",
             )));
         }
@@ -1194,9 +1377,10 @@ pub async fn project_edit_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("querying database for `project_edit_internal`")?;
+        .internal_context("querying database for `project_edit_internal`")?;
     }
 
+    let mut edited_versions = Vec::new();
     if !new_project.loader_fields.is_empty() {
         for version in db_models::DBVersion::get_many(
             &project_item.versions,
@@ -1204,9 +1388,13 @@ pub async fn project_edit_internal(
             &redis,
         )
         .await
-        .wrap_internal_err("fetching versions from database")?
+        .internal_context("fetching versions from database")?
         {
-            match super::versions::version_edit_helper(
+            let mut savepoint = sqlx_tracing::Acquire::begin(&mut transaction)
+                .await
+                .internal_context("starting version edit savepoint")?;
+            match super::versions::version_edit_in_transaction(
+                minecraft_meta.clone(),
                 req.clone(),
                 (VersionId::from(version.inner.id),),
                 pool.clone(),
@@ -1216,17 +1404,27 @@ pub async fn project_edit_internal(
                     ..Default::default()
                 },
                 session_queue.clone(),
-                search_state.clone(),
+                &mut savepoint,
             )
             .await
             {
-                // An `InvalidInput` error being returned from this route when only
+                // A `Request` error being returned from this route when only
                 // editing the loader fields means that such fields are not valid for
                 // the loaders defined for this version, which is a common case for
                 // projects with heterogeneous loaders across versions and is best
                 // handled with opportunistic update semantics
-                Ok(_) | Err(ApiError::Request(_)) => continue,
-                err => return err,
+                Ok((version, _)) => {
+                    savepoint.commit().await.internal_context(
+                        "committing version edit savepoint",
+                    )?;
+                    edited_versions.push(version);
+                }
+                Err(ApiError::Request(_)) => {
+                    savepoint.rollback().await.internal_context(
+                        "rolling back version edit savepoint",
+                    )?;
+                }
+                Err(err) => return Err(err),
             }
         }
     }
@@ -1246,7 +1444,7 @@ pub async fn project_edit_internal(
         };
 
         if !perms.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You do not have the permissions to edit the components of this project!",
             )));
         }
@@ -1260,8 +1458,8 @@ pub async fn project_edit_internal(
             (None, Some(edit)) => {
                 // component is specified in the JSON and is non-null - create new component
                 *component =
-                    Some(edit.create().wrap_request_err_with(|| {
-                        eyre!(
+                    Some(edit.create().request_context_with(|| {
+                        anyhow!(
                             "failed to create `{}` component",
                             type_name::<E::Component>()
                         )
@@ -1269,14 +1467,12 @@ pub async fn project_edit_internal(
             }
             (Some(component), Some(edit)) => {
                 // edit component
-                edit.apply_to(component).await.wrap_internal_err_with(
-                    || {
-                        eyre!(
-                            "failed to update `{}` component",
-                            type_name::<E::Component>()
-                        )
-                    },
-                )?;
+                edit.apply_to(component).await.internal_context_with(|| {
+                    anyhow!(
+                        "failed to update `{}` component",
+                        type_name::<E::Component>()
+                    )
+                })?;
             }
         }
 
@@ -1285,15 +1481,6 @@ pub async fn project_edit_internal(
 
     let mut reindex_versions = new_project.categories.is_some()
         || new_project.additional_categories.is_some();
-    let became_searchable = !project_item.inner.status.is_searchable()
-        && new_project
-            .status
-            .is_some_and(|status| status.is_searchable());
-    let became_unsearchable = project_item.inner.status.is_searchable()
-        && new_project
-            .status
-            .is_some_and(|status| !status.is_searchable());
-
     reindex_versions |= update(
         &mut transaction,
         id,
@@ -1302,7 +1489,7 @@ pub async fn project_edit_internal(
         perms,
     )
     .await
-    .wrap_api_err("updating Minecraft server component")?;
+    .api_context("updating Minecraft server component")?;
     reindex_versions |= update(
         &mut transaction,
         id,
@@ -1311,7 +1498,7 @@ pub async fn project_edit_internal(
         perms,
     )
     .await
-    .wrap_api_err("updating Minecraft Java server component")?;
+    .api_context("updating Minecraft Java server component")?;
     reindex_versions |= update(
         &mut transaction,
         id,
@@ -1320,7 +1507,7 @@ pub async fn project_edit_internal(
         perms,
     )
     .await
-    .wrap_api_err("updating Minecraft Bedrock server component")?;
+    .api_context("updating Minecraft Bedrock server component")?;
 
     let components_serial = project_item.inner.components.clone();
 
@@ -1328,7 +1515,7 @@ pub async fn project_edit_internal(
         &components_serial.component_kinds(),
         &exp::PROJECT_COMPONENT_RELATIONS,
     )
-    .wrap_request_err("invalid component kinds")?;
+    .request_context("invalid component kinds")?;
 
     sqlx::query!(
         "
@@ -1342,7 +1529,19 @@ pub async fn project_edit_internal(
     )
     .execute(&mut transaction)
     .await
-    .wrap_internal_err("failed to update components")?;
+    .internal_context("failed to update components")?;
+
+    let reloaded_project = if validate_for_review {
+        validate::ensure_project_is_valid_for_review(
+            id,
+            &pool,
+            &mut transaction,
+            &redis,
+        )
+        .await?
+    } else {
+        project_item.clone()
+    };
 
     // check new description and body for links to associated images
     // if they no longer exist in the description or body, delete them
@@ -1363,71 +1562,98 @@ pub async fn project_edit_internal(
         &redis,
     )
     .await
-    .wrap_api_err("deleting unused images")?;
+    .api_context("deleting unused images")?;
 
-    if validate_for_review {
-        let reloaded_project = validate::ensure_project_is_valid_for_review(
+    if original_in_review != project_item.inner.in_review {
+        db_models::DBProject::record_history(
             id,
-            &pool,
+            Some(user.user.id.into()),
+            ProjectDelta::ChangeInReview {
+                from: original_in_review,
+                to: project_item.inner.in_review,
+            },
             &mut transaction,
+        )
+        .await
+        .internal_context("recording project review queue change")?;
+    }
+
+    if submit_for_review {
+        reindex_versions |= submit_project_for_review(
+            &reloaded_project,
+            &user,
+            team_member.as_ref().is_none_or(|member| !member.accepted),
+            sync_archival_disclosure
+                || new_project.status
+                    == Some(
+                        crate::models::v2::projects::ProjectStatus::Processing,
+                    ),
+            &mut transaction,
+            &pool,
             &redis,
         )
         .await?;
-
-        if submit_for_review {
-            submit_project_for_review(
-                &reloaded_project,
-                &user,
-                team_member.as_ref().is_none_or(|member| !member.accepted),
-                sync_archival_disclosure,
-                &mut transaction,
-                &redis,
-            )
-            .await?;
-        }
     }
 
-    transaction
-        .commit()
-        .await
-        .wrap_internal_err("committing database transaction")?;
+    let finally_searchable = mutation::finalize_project_edit(
+        id,
+        original_in_review,
+        original_review_outcome,
+        project_item.inner.slug.clone(),
+        submit_for_review,
+        transaction,
+        &pool,
+        &redis,
+        Some(&user),
+        temporal,
+    )
+    .await?;
+
+    let became_searchable = !originally_searchable && finally_searchable;
+    let became_unsearchable = originally_searchable && !finally_searchable;
+
+    for version in &edited_versions {
+        db_models::DBVersion::clear_cache(version, &redis)
+            .await
+            .internal_context("clearing cached version data from Redis")?;
+    }
+    if !edited_versions.is_empty() {
+        search_state
+            .queue
+            .push_version_changes(
+                id.into(),
+                edited_versions
+                    .iter()
+                    .map(|version| VersionId::from(version.inner.id)),
+            )
+            .await;
+    }
+
+    let mut project_refs =
+        vec![ProjectId::from(project_item.inner.id).to_string()];
+    if let Some(slug) = &project_item.inner.slug {
+        project_refs.push(slug.clone());
+    }
+    if let Some(slug) = &new_project.slug {
+        project_refs.push(slug.to_lowercase());
+    }
+    crate::routes::clear_project_redirect_cache(&project_refs, &redis).await?;
 
     if became_unsearchable {
-        db_models::DBProject::clear_cache(
-            project_item.inner.id,
-            project_item.inner.slug,
-            None,
-            &redis,
-        )
-        .await
-        .wrap_internal_err("clearing cached data from Redis")?;
         search_state
             .queue
             .push_project_removal(project_item.inner.id.into())
             .await;
     } else if reindex_versions || became_searchable {
-        db_models::DBProject::clear_cache(
-            project_item.inner.id,
-            project_item.inner.slug,
-            None,
-            &redis,
-        )
-        .await
-        .wrap_internal_err("clearing cached data from Redis")?;
         search_state
             .queue
             .push_project_with_all_versions_change(project_item.inner.id.into())
             .await;
     } else {
-        clear_project_cache_and_queue_search(
-            &redis,
-            &search_state,
-            project_item.inner.id,
-            project_item.inner.slug,
-            None,
-        )
-        .await
-        .wrap_api_err("executing `clear_project_cache_and_queue_search`")?;
+        search_state
+            .queue
+            .push_project_change(project_item.inner.id.into())
+            .await;
     }
 
     Ok(HttpResponse::NoContent().body(""))
@@ -1435,12 +1661,13 @@ pub async fn project_edit_internal(
 
 async fn submit_project_for_review(
     project: &ProjectQueryResult,
-    user: &User,
+    user: &crate::auth::UserWithScopes,
     notify_team_members: bool,
     sync_archival_disclosure: bool,
     transaction: &mut PgTransaction<'_>,
+    pool: &PgPool,
     redis: &RedisPool,
-) -> Result<(), ApiError> {
+) -> Result<bool, ApiError> {
     let archival_disclosure =
         db_models::DBProjectDisclosure::get_many_for_project(
             project.inner.id,
@@ -1448,24 +1675,58 @@ async fn submit_project_for_review(
             &mut *transaction,
         )
         .await
-        .wrap_internal_err("failed to fetch project disclosures")?
+        .internal_context("failed to fetch project disclosures")?
         .into_iter()
         .find(|disclosure| {
             matches!(disclosure.disclosure, ProjectDisclosure::Archived { .. })
         });
 
+    if sync_archival_disclosure
+        && archival_disclosure
+            .is_some_and(|disclosure| disclosure.lock_status.allows_removal())
+    {
+        db_models::DBProjectDisclosure::remove(
+            project.inner.id,
+            ProjectDisclosureType::Archived,
+            user.user.id.into(),
+            false,
+            &mut *transaction,
+        )
+        .await
+        .internal_context("failed to remove archival disclosure")?;
+    }
+
+    let state = mutation::sync_project_state(
+        project.inner.id,
+        transaction,
+        pool,
+        redis,
+    )
+    .await?;
+
     sqlx::query!(
         "
                     UPDATE mods
-                    SET moderation_message = NULL, moderation_message_body = NULL, queued = NOW()
+                    SET
+                        moderation_message = NULL,
+                        moderation_message_body = NULL,
+                        queued = NOW(),
+                        initial_queued = COALESCE(initial_queued, NOW())
                     WHERE (id = $1)
                     ",
         project.inner.id as db_ids::DBProjectId,
     )
     .execute(&mut *transaction)
     .await
-    .wrap_internal_err("querying database for `project_edit_internal`")?;
+    .internal_context("querying database for `project_edit_internal`")?;
 
+    if state.review_outcome() == ProjectReviewOutcome::Approved
+        && project.inner.review_outcome != ProjectReviewOutcome::Approved
+    {
+        return Ok(true);
+    }
+
+    let new_status = LegacyProjectStatus::Processing;
     if notify_team_members {
         let notified_members = sqlx::query!(
             "
@@ -1479,79 +1740,89 @@ async fn submit_project_for_review(
         .map_ok(|row| db_models::DBUserId(row.id))
         .try_collect::<Vec<_>>()
         .await
-        .wrap_internal_err("fetching notified members from database")?;
+        .internal_context("fetching notified members from database")?;
 
         NotificationBuilder {
             body: NotificationBody::StatusChange {
                 project_id: project.inner.id.into(),
-                old_status: project.inner.status,
-                new_status: ProjectStatus::Processing,
+                old_status: mutation::legacy_status(
+                    project.inner.visibility,
+                    project.inner.in_review,
+                    project.inner.review_outcome,
+                ),
+                new_status,
             },
         }
         .insert_many(notified_members.clone(), &mut *transaction, redis)
         .await
-        .wrap_internal_err(
+        .internal_context(
             "inserting database records for `project_edit_internal`",
         )?;
 
         NotificationBuilder {
             body: NotificationBody::ProjectStatusNeutral {
                 project_id: project.inner.id.into(),
-                old_status: project.inner.status,
-                new_status: ProjectStatus::Processing,
+                old_status: mutation::legacy_status(
+                    project.inner.visibility,
+                    project.inner.in_review,
+                    project.inner.review_outcome,
+                ),
+                new_status,
             },
         }
         .insert_many(notified_members, &mut *transaction, redis)
         .await
-        .wrap_internal_err(
+        .internal_context(
             "inserting database records for `project_edit_internal`",
         )?;
     }
 
     ThreadMessageBuilder {
-        author_id: Some(user.id.into()),
+        author_id: Some(user.user.id.into()),
         body: MessageBody::StatusChange {
-            new_status: ProjectStatus::Processing,
-            old_status: project.inner.status,
+            new_status,
+            old_status: mutation::legacy_status(
+                project.inner.visibility,
+                project.inner.in_review,
+                project.inner.review_outcome,
+            ),
         },
         thread_id: project.thread_id,
         hide_identity: false,
     }
     .insert(&mut *transaction)
     .await
-    .wrap_internal_err(
+    .internal_context(
         "inserting database records for `project_edit_internal`",
     )?;
 
     sqlx::query!(
         "
                 UPDATE mods
-                SET status = $1
-                WHERE (id = $2)
+                SET in_review = TRUE
+                WHERE (id = $1)
                 ",
-        ProjectStatus::Processing.as_str(),
         project.inner.id as db_ids::DBProjectId,
     )
     .execute(&mut *transaction)
     .await
-    .wrap_internal_err("querying database for `project_edit_internal`")?;
+    .internal_context("querying database for `project_edit_internal`")?;
 
-    if sync_archival_disclosure
-        && archival_disclosure
-            .is_some_and(|disclosure| disclosure.lock_status.allows_removal())
-    {
-        db_models::DBProjectDisclosure::remove(
+    if !state.in_review() {
+        db_models::DBProject::record_history(
             project.inner.id,
-            ProjectDisclosureType::Archived,
-            user.id.into(),
-            false,
-            &mut *transaction,
+            Some(user.user.id.into()),
+            ProjectDelta::ChangeInReview {
+                from: false,
+                to: true,
+            },
+            transaction,
         )
         .await
-        .wrap_internal_err("failed to remove archival disclosure")?;
+        .internal_context("recording project review submission")?;
     }
 
-    Ok(())
+    Ok(false)
 }
 
 pub async fn edit_project_categories(
@@ -1563,7 +1834,7 @@ pub async fn edit_project_categories(
 ) -> Result<(), ApiError> {
     if !perms.contains(ProjectPermissions::EDIT_DETAILS) {
         let additional_str = if is_additional { "additional " } else { "" };
-        return Err(ApiError::Auth(eyre::eyre!(format!(
+        return Err(ApiError::Auth(anyhow!(format!(
             "You do not have the permissions to edit the {additional_str}categories of this project!"
         ))));
     }
@@ -1575,7 +1846,7 @@ pub async fn edit_project_categories(
             &mut *transaction,
         )
         .await
-        .wrap_internal_err("fetching category from Redis")?;
+        .internal_context("fetching category from Redis")?;
         // TODO: We should filter out categories that don't match the project type of any of the versions
         // ie: if mod and modpack both share a name this should only have modpack if it only has a modpack as a version
 
@@ -1591,7 +1862,7 @@ pub async fn edit_project_categories(
     }
     DBModCategory::insert_many(mod_categories, &mut *transaction)
         .await
-        .wrap_internal_err("inserting mod categories into database")?;
+        .internal_context("inserting mod categories into database")?;
 
     Ok(())
 }
@@ -1634,7 +1905,7 @@ pub async fn project_search(
     let results = search_backend
         .search_for_project(&SearchRequest::from(info), &redis)
         .await
-        .wrap_api_err("searching projects")?;
+        .api_context("searching projects")?;
 
     // TODO: add this back
     // let results = ReturnSearchResults {
@@ -1667,7 +1938,7 @@ pub async fn project_search_post(
     let results = search_backend
         .search_for_project(&info, &redis)
         .await
-        .wrap_api_err("searching projects")?;
+        .api_context("searching projects")?;
     Ok(web::Json(results))
 }
 
@@ -1679,10 +1950,25 @@ pub async fn project_search_post(
 )]
 #[get("/{id}/check")]
 pub async fn project_get_check(
+    req: HttpRequest,
     info: web::Path<(String,)>,
     pool: web::Data<PgPool>,
     redis: web::Data<RedisPool>,
+    session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_READ,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     project_get_check_internal(info, pool, redis).await
 }
 
@@ -1695,14 +1981,14 @@ pub async fn project_get_check_internal(
 
     let project_data = db_models::DBProject::get(&slug, &**pool, &redis)
         .await
-        .wrap_api_err("fetching project from database")?;
+        .internal_context("fetching project from database")?;
 
     if let Some(project) = project_data {
         Ok(HttpResponse::Ok().json(ProjectCheckResponse {
             id: models::ids::ProjectId::from(project.inner.id),
         }))
     } else {
-        Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+        Err(ApiError::NotFound(anyhow!("resource not found")))
     }
 }
 
@@ -1726,6 +2012,19 @@ pub async fn dependency_list(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "project_id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_READ,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     dependency_list_internal(req, info, pool, ro_pool, redis, session_queue)
         .await
 }
@@ -1742,7 +2041,7 @@ pub async fn dependency_list_internal(
 
     let result = db_models::DBProject::get(&string, &***ro_pool, &redis)
         .await
-        .wrap_api_err("fetching project from database")?;
+        .internal_context("fetching project from database")?;
 
     let user_option = get_user_from_headers(
         &req,
@@ -1752,15 +2051,14 @@ pub async fn dependency_list_internal(
         Scopes::PROJECT_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     if let Some(project) = result {
         if !is_visible_project(&project.inner, &user_option, &pool, false)
             .await
-            .wrap_api_err("checking project visibility")?
+            .api_context("checking project visibility")?
         {
-            return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+            return Err(ApiError::NotFound(anyhow!("resource not found")));
         }
 
         let dependencies = database::DBProject::get_dependencies(
@@ -1769,7 +2067,7 @@ pub async fn dependency_list_internal(
             &redis,
         )
         .await
-        .wrap_internal_err("fetching projects from database")?;
+        .internal_context("fetching projects from database")?;
         let project_ids = dependencies
             .iter()
             .filter_map(|x| {
@@ -1804,11 +2102,11 @@ pub async fn dependency_list_internal(
                     &redis,
                 )
                 .await
-                .wrap_internal_err("failed to fetch dependency versions")
+                .context("fetching dependency versions")
             },
         )
         .await
-        .wrap_api_err("fetching project dependencies")?;
+        .internal_context("fetching project dependencies")?;
 
         let mut projects = filter_visible_projects(
             projects_result,
@@ -1817,16 +2115,15 @@ pub async fn dependency_list_internal(
             false,
         )
         .await
-        .wrap_api_err("filtering visible projects")?;
+        .api_context("filtering visible projects")?;
         let mut versions = filter_visible_versions(
             versions_result,
             &user_option,
-            &pool,
             &ro_pool,
             &redis,
         )
         .await
-        .wrap_api_err("filtering visible versions")?;
+        .api_context("filtering visible versions")?;
 
         projects.sort_by_key(|b| Reverse(b.published));
         projects.dedup_by(|a, b| a.id == b.id);
@@ -1836,7 +2133,7 @@ pub async fn dependency_list_internal(
 
         Ok(HttpResponse::Ok().json(DependencyInfo { projects, versions }))
     } else {
-        Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+        Err(ApiError::NotFound(anyhow!("resource not found")))
     }
 }
 
@@ -1880,7 +2177,24 @@ pub async fn projects_edit_route(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
+    let project_refs = serde_json::from_str::<Vec<String>>(&ids.ids)
+        .request_context("deserializing project references")?;
+    if let Some(response) = crate::routes::redirect_query_refs(
+        &req,
+        "ids",
+        &project_refs,
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     projects_edit(
         req,
         ids,
@@ -1889,6 +2203,7 @@ pub async fn projects_edit_route(
         redis,
         session_queue,
         search_state,
+        &temporal,
     )
     .await
 }
@@ -1901,6 +2216,7 @@ pub async fn projects_edit(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: &TemporalClient,
 ) -> Result<HttpResponse, ApiError> {
     let user = get_user_from_headers(
         &req,
@@ -1910,17 +2226,16 @@ pub async fn projects_edit(
         Scopes::PROJECT_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     bulk_edit_project
         .validate()
-        .map_err(|err| eyre::eyre!(err))
-        .wrap_request_err("validating request")?;
+        .map_err(|err| anyhow!(err))
+        .request_context("validating request")?;
 
     let project_ids: Vec<db_ids::DBProjectId> =
         serde_json::from_str::<Vec<ProjectId>>(&ids.ids)
-            .wrap_request_err("deserializing JSON data")?
+            .request_context("deserializing JSON data")?
             .into_iter()
             .map(|x| x.into())
             .collect();
@@ -1928,13 +2243,13 @@ pub async fn projects_edit(
     let projects_data =
         db_models::DBProject::get_many_ids(&project_ids, &**pool, &redis)
             .await
-            .wrap_api_err("fetching projects to edit")?;
+            .internal_context("fetching projects to edit")?;
 
     if let Some(id) = project_ids
         .iter()
         .find(|x| !projects_data.iter().any(|y| x == &&y.inner.id))
     {
-        return Err(ApiError::Request(eyre::eyre!(format!(
+        return Err(ApiError::Request(anyhow!(format!(
             "Project {} not found",
             ProjectId(id.0 as u64)
         ))));
@@ -1948,7 +2263,7 @@ pub async fn projects_edit(
         &team_ids, &**pool, &redis,
     )
     .await
-    .wrap_internal_err("fetching team members from database")?;
+    .internal_context("fetching team members from database")?;
 
     let organization_ids = projects_data
         .iter()
@@ -1960,7 +2275,7 @@ pub async fn projects_edit(
         &redis,
     )
     .await
-    .wrap_internal_err("fetching organizations from database")?;
+    .internal_context("fetching organizations from database")?;
 
     let organization_team_ids = organizations
         .iter()
@@ -1973,27 +2288,23 @@ pub async fn projects_edit(
             &redis,
         )
         .await
-        .wrap_internal_err("fetching team members from database")?;
+        .internal_context("fetching team members from database")?;
 
     let categories = db_models::categories::Category::list(&**pool, &redis)
         .await
-        .wrap_internal_err("fetching category from Redis")?;
-    let link_platforms =
-        db_models::categories::LinkPlatform::list(&**pool, &redis)
-            .await
-            .wrap_internal_err("fetching link platform from Redis")?;
+        .internal_context("fetching category from Redis")?;
 
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
     let mut changed_projects = Vec::new();
 
     for project in projects_data {
-        if !user.role.is_mod() {
+        if !user.scopes.contains(Scopes::MODERATION_WRITE) {
             let team_member = team_members.iter().find(|x| {
                 x.team_id == project.inner.team_id
-                    && x.user_id == user.id.into()
+                    && x.user_id == user.user.id.into()
             });
 
             let organization = project
@@ -2005,14 +2316,14 @@ pub async fn projects_edit(
                 if let Some(organization) = organization {
                     organization_team_members.iter().find(|x| {
                         x.team_id == organization.team_id
-                            && x.user_id == user.id.into()
+                            && x.user_id == user.user.id.into()
                     })
                 } else {
                     None
                 };
 
-            let permissions = ProjectPermissions::get_permissions_by_role(
-                &user.role,
+            let permissions = ProjectPermissions::get_permissions_by_scopes(
+                user.scopes,
                 &team_member.cloned(),
                 &organization_team_member.cloned(),
             )
@@ -2020,24 +2331,36 @@ pub async fn projects_edit(
 
             if team_member.is_some() {
                 if !permissions.contains(ProjectPermissions::EDIT_DETAILS) {
-                    return Err(ApiError::Auth(eyre::eyre!(format!(
+                    return Err(ApiError::Auth(anyhow!(format!(
                         "You do not have the permissions to bulk edit project {}!",
                         project.inner.name
                     ))));
                 }
-            } else if project.inner.status.is_hidden() {
-                return Err(ApiError::Request(eyre::eyre!(format!(
+            } else if project.inner.is_hidden() {
+                return Err(ApiError::Request(anyhow!(format!(
                     "Project {} not found",
                     ProjectId(project.inner.id.0 as u64)
                 ))));
             } else {
-                return Err(ApiError::Auth(eyre::eyre!(format!(
+                return Err(ApiError::Auth(anyhow!(format!(
                     "You are not a member of project {}!",
                     project.inner.name
                 ))));
             };
         }
 
+        if let Some(links) = &bulk_edit_project.link_urls {
+            let mut candidate = Project::from(project.clone());
+            validate::apply_link_changes(&mut candidate, links);
+            let nags = crate::validate::project::validate_link_fields(
+                &candidate,
+                crate::validate::project::LinkValidationScope {
+                    external: true,
+                    ..Default::default()
+                },
+            );
+            validate::require_valid_project(nags)?;
+        }
         let mut reindex_versions = bulk_edit_project_categories(
             &categories,
             &project.categories,
@@ -2052,7 +2375,7 @@ pub async fn projects_edit(
             &mut transaction,
         )
         .await
-        .wrap_api_err("executing `bulk_edit_project_categories`")?;
+        .api_context("executing `bulk_edit_project_categories`")?;
 
         reindex_versions |= bulk_edit_project_categories(
             &categories,
@@ -2069,50 +2392,69 @@ pub async fn projects_edit(
             &mut transaction,
         )
         .await
-        .wrap_api_err("executing `bulk_edit_project_categories`")?;
+        .api_context("executing `bulk_edit_project_categories`")?;
 
         if let Some(links) = &bulk_edit_project.link_urls {
-            let ids_to_delete = links.keys().cloned().collect::<Vec<String>>();
+            let platforms_to_delete = links
+                .keys()
+                .map(|platform| {
+                    platform
+                        .parse::<LinkPlatform>()
+                        .map(|platform| platform.to_string())
+                        .request_context_with(|| {
+                            format!("platform `{platform}` does not exist")
+                        })
+                })
+                .collect::<Result<Vec<_>, ApiError>>()?;
             // Deletes all links from hashmap- either will be deleted or be replaced
             sqlx::query!(
                 "
                 DELETE FROM mods_links
-                WHERE joining_mod_id = $1 AND joining_platform_id IN (
-                    SELECT id FROM link_platforms WHERE name = ANY($2)
-                )
+                WHERE joining_mod_id = $1 AND platform = ANY($2)
                 ",
                 project.inner.id as db_ids::DBProjectId,
-                &ids_to_delete
+                &platforms_to_delete
             )
             .execute(&mut transaction)
             .await
-            .wrap_internal_err("querying database for `projects_edit`")?;
+            .internal_context("querying database for `projects_edit`")?;
 
             for (platform, url) in links {
                 if let Some(url) = url {
-                    let platform_id = link_platforms
-                        .iter()
-                        .find(|x| &x.name == platform)
-                        .wrap_request_err_with(|| {
-                            format!(
-                                "platform `{}` does not exist",
-                                platform.clone()
-                            )
+                    let platform = platform
+                        .parse::<LinkPlatform>()
+                        .request_context_with(|| {
+                            format!("platform `{platform}` does not exist")
                         })?
-                        .id;
+                        .to_string();
                     sqlx::query!(
                         "
-                        INSERT INTO mods_links (joining_mod_id, joining_platform_id, url)
+                        INSERT INTO mods_links (joining_mod_id, platform, url)
                         VALUES ($1, $2, $3)
                         ",
                         project.inner.id as db_ids::DBProjectId,
-                        platform_id as db_ids::LinkPlatformId,
+                        platform,
                         url
                     )
                     .execute(&mut transaction)
-                    .await.wrap_internal_err("querying database for `projects_edit`")?;
+                    .await
+                    .internal_context(
+                        "querying database for `projects_edit`",
+                    )?;
                 }
             }
+        }
+
+        if !user.scopes.contains(Scopes::MODERATION_WRITE)
+            && project.inner.in_review
+        {
+            validate::ensure_project_is_valid_for_review(
+                project.inner.id,
+                &pool,
+                &mut transaction,
+                &redis,
+            )
+            .await?;
         }
 
         changed_projects.push((
@@ -2122,30 +2464,31 @@ pub async fn projects_edit(
         ));
     }
 
-    transaction
-        .commit()
-        .await
-        .wrap_internal_err("committing database transaction")?;
+    let changed_project_ids = changed_projects
+        .iter()
+        .map(|(project_id, _, _)| *project_id)
+        .collect::<Vec<_>>();
+    mutation::finalize_mutations(
+        &changed_project_ids,
+        transaction,
+        &pool,
+        &redis,
+        Some(&user),
+        temporal,
+    )
+    .await?;
 
-    for (project_id, slug, reindex_versions) in changed_projects {
+    for (project_id, _, reindex_versions) in changed_projects {
         if reindex_versions {
-            db_models::DBProject::clear_cache(project_id, slug, None, &redis)
-                .await
-                .wrap_internal_err("clearing cached data from Redis")?;
             search_state
                 .queue
                 .push_project_with_all_versions_change(project_id.into())
                 .await;
         } else {
-            clear_project_cache_and_queue_search(
-                &redis,
-                &search_state,
-                project_id,
-                slug,
-                None,
-            )
-            .await
-            .wrap_api_err("executing `clear_project_cache_and_queue_search`")?;
+            search_state
+                .queue
+                .push_project_change(project_id.into())
+                .await;
         }
     }
 
@@ -2199,7 +2542,7 @@ pub async fn bulk_edit_project_categories(
         )
         .execute(&mut *transaction)
         .await
-        .wrap_internal_err(
+        .internal_context(
             "querying database for `bulk_edit_project_categories`",
         )?;
 
@@ -2208,7 +2551,7 @@ pub async fn bulk_edit_project_categories(
             let category_id = all_db_categories
                 .iter()
                 .find(|x| x.category == category)
-                .wrap_request_err_with(|| {
+                .request_context_with(|| {
                     format!("category `{}` does not exist", category.clone())
                 })?
                 .id;
@@ -2220,7 +2563,7 @@ pub async fn bulk_edit_project_categories(
         }
         DBModCategory::insert_many(mod_categories, &mut *transaction)
             .await
-            .wrap_internal_err("inserting mod categories into database")?;
+            .internal_context("inserting mod categories into database")?;
     }
 
     Ok(changed)
@@ -2253,7 +2596,21 @@ pub async fn project_icon_edit(
     payload: web::Payload,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     project_icon_edit_internal(
         web::Query(ext),
         req,
@@ -2264,6 +2621,7 @@ pub async fn project_icon_edit(
         payload,
         session_queue,
         search_state,
+        &temporal,
     )
     .await
 }
@@ -2278,6 +2636,7 @@ pub async fn project_icon_edit_internal(
     mut payload: web::Payload,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: &TemporalClient,
 ) -> Result<HttpResponse, ApiError> {
     let user = get_user_from_headers(
         &req,
@@ -2287,64 +2646,59 @@ pub async fn project_icon_edit_internal(
         Scopes::PROJECT_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
     let string = info.into_inner().0;
 
     let project_item = db_models::DBProject::get(&string, &**pool, &redis)
         .await
-        .wrap_api_err("fetching project from database")?
-        .wrap_request_err_with(|| {
+        .internal_context("fetching project from database")?
+        .request_context_with(|| {
             "the specified project does not exist!".to_string()
         })?;
 
-    if !user.role.is_mod() {
+    if !user.scopes.contains(Scopes::MODERATION_WRITE) {
         let (team_member, organization_team_member) =
             db_models::DBTeamMember::get_for_project_permissions(
                 &project_item.inner,
-                user.id.into(),
+                user.user.id.into(),
                 &**pool,
             )
             .await
-            .wrap_internal_err("fetching team member from database")?;
+            .internal_context("fetching team member from database")?;
 
         // Hide the project
         if team_member.is_none() && organization_team_member.is_none() {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "The specified project does not exist!",
             )));
         }
 
-        let permissions = ProjectPermissions::get_permissions_by_role(
-            &user.role,
+        let permissions = ProjectPermissions::get_permissions_by_scopes(
+            user.scopes,
             &team_member,
             &organization_team_member,
         )
         .unwrap_or_default();
 
         if !permissions.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You don't have permission to edit this project's icon.",
             )));
         }
     }
 
-    delete_old_images(
-        project_item.inner.icon_url,
-        project_item.inner.raw_icon_url,
-        FileHostPublicity::Public,
-        &**file_host,
-    )
-    .await
-    .wrap_api_err("deleting old images")?;
-
     let bytes = read_limited_from_payload(
         &mut payload,
-        262144,
-        "Icons must be smaller than 256KiB",
+        GLOBALS.max_project_icon_size,
+        format!(
+            "icons must be smaller than {}",
+            humansize::format_size(
+                GLOBALS.max_project_icon_size,
+                humansize::BINARY
+            )
+        ),
     )
-    .await
-    .wrap_api_err("executing `read_limited_from_payload`")?;
+    .await?;
 
     let project_id: ProjectId = project_item.inner.id.into();
     let upload_result = upload_image_optimized(
@@ -2357,12 +2711,12 @@ pub async fn project_icon_edit_internal(
         &**file_host,
     )
     .await
-    .wrap_api_err("uploading image")?;
+    .api_context("uploading image")?;
 
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     sqlx::query!(
         "
@@ -2377,21 +2731,39 @@ pub async fn project_icon_edit_internal(
     )
     .execute(&mut transaction)
     .await
-    .wrap_internal_err("querying database for `project_icon_edit_internal`")?;
+    .internal_context("querying database for `project_icon_edit_internal`")?;
 
-    transaction
-        .commit()
-        .await
-        .wrap_internal_err("committing database transaction")?;
-    clear_project_cache_and_queue_search(
-        &redis,
-        &search_state,
+    mutation::finalize_mutation(
         project_item.inner.id,
-        project_item.inner.slug,
-        None,
+        transaction,
+        &pool,
+        &redis,
+        Some(&user),
+        temporal,
+    )
+    .await?;
+
+    let old_icon_url = project_item
+        .inner
+        .icon_url
+        .filter(|url| url != &upload_result.url);
+    let old_raw_icon_url = project_item
+        .inner
+        .raw_icon_url
+        .filter(|url| url != &upload_result.raw_url);
+    delete_old_images(
+        old_icon_url,
+        old_raw_icon_url,
+        FileHostPublicity::Public,
+        &**file_host,
     )
     .await
-    .wrap_api_err("executing `clear_project_cache_and_queue_search`")?;
+    .api_context("deleting old images")?;
+
+    search_state
+        .queue
+        .push_project_change(project_item.inner.id.into())
+        .await;
 
     Ok(HttpResponse::NoContent().body(""))
 }
@@ -2410,7 +2782,21 @@ pub async fn delete_project_icon(
     file_host: web::Data<dyn FileHost>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     delete_project_icon_internal(
         req,
         info,
@@ -2419,6 +2805,7 @@ pub async fn delete_project_icon(
         file_host,
         session_queue,
         search_state,
+        &temporal,
     )
     .await
 }
@@ -2431,6 +2818,7 @@ pub async fn delete_project_icon_internal(
     file_host: web::Data<dyn FileHost>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: &TemporalClient,
 ) -> Result<HttpResponse, ApiError> {
     let user = get_user_from_headers(
         &req,
@@ -2440,60 +2828,50 @@ pub async fn delete_project_icon_internal(
         Scopes::PROJECT_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
     let string = info.into_inner().0;
 
     let project_item = db_models::DBProject::get(&string, &**pool, &redis)
         .await
-        .wrap_api_err("fetching project from database")?
-        .wrap_request_err_with(|| {
+        .internal_context("fetching project from database")?
+        .request_context_with(|| {
             "the specified project does not exist!".to_string()
         })?;
 
-    if !user.role.is_mod() {
+    if !user.scopes.contains(Scopes::MODERATION_WRITE) {
         let (team_member, organization_team_member) =
             db_models::DBTeamMember::get_for_project_permissions(
                 &project_item.inner,
-                user.id.into(),
+                user.user.id.into(),
                 &**pool,
             )
             .await
-            .wrap_internal_err("fetching team member from database")?;
+            .internal_context("fetching team member from database")?;
 
         // Hide the project
         if team_member.is_none() && organization_team_member.is_none() {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "The specified project does not exist!",
             )));
         }
-        let permissions = ProjectPermissions::get_permissions_by_role(
-            &user.role,
+        let permissions = ProjectPermissions::get_permissions_by_scopes(
+            user.scopes,
             &team_member,
             &organization_team_member,
         )
         .unwrap_or_default();
 
         if !permissions.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You don't have permission to edit this project's icon.",
             )));
         }
     }
 
-    delete_old_images(
-        project_item.inner.icon_url,
-        project_item.inner.raw_icon_url,
-        FileHostPublicity::Public,
-        &**file_host,
-    )
-    .await
-    .wrap_api_err("deleting old images")?;
-
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     sqlx::query!(
         "
@@ -2505,23 +2883,31 @@ pub async fn delete_project_icon_internal(
     )
     .execute(&mut transaction)
     .await
-    .wrap_internal_err(
-        "querying database for `delete_project_icon_internal`",
-    )?;
+    .internal_context("querying database for `delete_project_icon_internal`")?;
 
-    transaction
-        .commit()
-        .await
-        .wrap_internal_err("committing database transaction")?;
-    clear_project_cache_and_queue_search(
-        &redis,
-        &search_state,
+    mutation::finalize_mutation(
         project_item.inner.id,
-        project_item.inner.slug,
-        None,
+        transaction,
+        &pool,
+        &redis,
+        Some(&user),
+        temporal,
+    )
+    .await?;
+
+    delete_old_images(
+        project_item.inner.icon_url,
+        project_item.inner.raw_icon_url,
+        FileHostPublicity::Public,
+        &**file_host,
     )
     .await
-    .wrap_api_err("executing `clear_project_cache_and_queue_search`")?;
+    .api_context("deleting old images")?;
+
+    search_state
+        .queue
+        .push_project_change(project_item.inner.id.into())
+        .await;
 
     Ok(HttpResponse::NoContent().body(""))
 }
@@ -2563,7 +2949,21 @@ pub async fn add_gallery_item(
     payload: web::Payload,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     add_gallery_item_internal(
         web::Query(ext),
         req,
@@ -2575,6 +2975,7 @@ pub async fn add_gallery_item(
         payload,
         session_queue,
         search_state,
+        &temporal,
     )
     .await
 }
@@ -2590,10 +2991,11 @@ pub async fn add_gallery_item_internal(
     mut payload: web::Payload,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: &TemporalClient,
 ) -> Result<HttpResponse, ApiError> {
     item.validate()
-        .map_err(|err| eyre::eyre!(err))
-        .wrap_request_err("validating request")?;
+        .map_err(|err| anyhow!(err))
+        .request_context("validating request")?;
 
     let user = get_user_from_headers(
         &req,
@@ -2603,49 +3005,48 @@ pub async fn add_gallery_item_internal(
         Scopes::PROJECT_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
     let string = info.into_inner().0;
 
     let project_item = db_models::DBProject::get(&string, &**pool, &redis)
         .await
-        .wrap_api_err("fetching project from database")?
-        .wrap_request_err_with(|| {
+        .internal_context("fetching project from database")?
+        .request_context_with(|| {
             "the specified project does not exist!".to_string()
         })?;
 
     if project_item.gallery_items.len() > 64 {
-        return Err(ApiError::Auth(eyre::eyre!(
+        return Err(ApiError::Auth(anyhow!(
             "You have reached the maximum of gallery images to upload.",
         )));
     }
 
-    if !user.role.is_admin() {
+    if !user.scopes.contains(Scopes::ADMIN_WRITE) {
         let (team_member, organization_team_member) =
             db_models::DBTeamMember::get_for_project_permissions(
                 &project_item.inner,
-                user.id.into(),
+                user.user.id.into(),
                 &**pool,
             )
             .await
-            .wrap_internal_err("fetching team member from database")?;
+            .internal_context("fetching team member from database")?;
 
         // Hide the project
         if team_member.is_none() && organization_team_member.is_none() {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "The specified project does not exist!",
             )));
         }
 
-        let permissions = ProjectPermissions::get_permissions_by_role(
-            &user.role,
+        let permissions = ProjectPermissions::get_permissions_by_scopes(
+            user.scopes,
             &team_member,
             &organization_team_member,
         )
         .unwrap_or_default();
 
         if !permissions.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You don't have permission to edit this project's gallery.",
             )));
         }
@@ -2653,11 +3054,16 @@ pub async fn add_gallery_item_internal(
 
     let bytes = read_limited_from_payload(
         &mut payload,
-        5 * (1 << 20),
-        "Gallery image exceeds the maximum of 5MiB.",
+        GLOBALS.max_gallery_image_size,
+        format!(
+            "gallery images must be smaller than {}",
+            humansize::format_size(
+                GLOBALS.max_gallery_image_size,
+                humansize::BINARY
+            )
+        ),
     )
-    .await
-    .wrap_api_err("executing `read_limited_from_payload`")?;
+    .await?;
 
     let id: ProjectId = project_item.inner.id.into();
     let upload_result = upload_image_optimized(
@@ -2670,14 +3076,14 @@ pub async fn add_gallery_item_internal(
         &**file_host,
     )
     .await
-    .wrap_api_err("uploading image")?;
+    .api_context("uploading image")?;
 
     if project_item
         .gallery_items
         .iter()
         .any(|x| x.image_url == upload_result.url)
     {
-        return Err(ApiError::Request(eyre::eyre!(
+        return Err(ApiError::Request(anyhow!(
             "You may not upload duplicate gallery images!",
         )));
     }
@@ -2685,7 +3091,7 @@ pub async fn add_gallery_item_internal(
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     if item.featured {
         sqlx::query!(
@@ -2699,12 +3105,13 @@ pub async fn add_gallery_item_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err(
+        .internal_context(
             "querying database for `add_gallery_item_internal`",
         )?;
     }
 
     let gallery_item = vec![db_models::project_item::DBGalleryItem {
+        id: None,
         image_url: upload_result.url.clone(),
         raw_image_url: upload_result.raw_url.clone(),
         featured: item.featured,
@@ -2719,20 +3126,21 @@ pub async fn add_gallery_item_internal(
         &mut transaction,
     )
     .await
-    .wrap_internal_err("inserting galleries into database")?;
+    .internal_context("inserting galleries into database")?;
 
-    let validation_error = match project_item.inner.status {
-        ProjectStatus::Processing => {
-            validate::ensure_project_is_valid_for_review(
-                project_item.inner.id,
-                &pool,
-                &mut transaction,
-                &redis,
-            )
-            .await
-            .err()
-        }
-        _ => None,
+    let validation_error = if !user.scopes.contains(Scopes::MODERATION_WRITE)
+        && project_item.inner.in_review
+    {
+        validate::ensure_project_is_valid_for_review(
+            project_item.inner.id,
+            &pool,
+            &mut transaction,
+            &redis,
+        )
+        .await
+        .err()
+    } else {
+        None
     };
     if let Some(error) = validation_error {
         delete_old_images(
@@ -2742,23 +3150,23 @@ pub async fn add_gallery_item_internal(
             &**file_host,
         )
         .await
-        .wrap_api_err("deleting rejected gallery image upload")?;
+        .api_context("deleting rejected gallery image upload")?;
         return Err(error);
     }
 
-    transaction
-        .commit()
-        .await
-        .wrap_internal_err("committing database transaction")?;
-    clear_project_cache_and_queue_search(
-        &redis,
-        &search_state,
+    mutation::finalize_mutation(
         project_item.inner.id,
-        project_item.inner.slug,
-        None,
+        transaction,
+        &pool,
+        &redis,
+        Some(&user),
+        temporal,
     )
-    .await
-    .wrap_api_err("executing `clear_project_cache_and_queue_search`")?;
+    .await?;
+    search_state
+        .queue
+        .push_project_change(project_item.inner.id.into())
+        .await;
 
     Ok(HttpResponse::NoContent().body(""))
 }
@@ -2787,7 +3195,6 @@ pub struct GalleryEditQuery {
 
 /// Update a gallery item.
 #[utoipa::path(
-	context_path = "/project",
 	tag = "projects",
 	params(
 		("url" = String, Query),
@@ -2798,7 +3205,7 @@ pub struct GalleryEditQuery {
 	),
 	responses((status = NO_CONTENT))
 )]
-#[patch("/{id}/gallery")]
+#[patch("/project-gallery")]
 pub async fn edit_gallery_item(
     req: HttpRequest,
     web::Query(item): web::Query<GalleryEditQuery>,
@@ -2806,6 +3213,7 @@ pub async fn edit_gallery_item(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
     edit_gallery_item_internal(
         req,
@@ -2814,6 +3222,7 @@ pub async fn edit_gallery_item(
         redis,
         session_queue,
         search_state,
+        &temporal,
     )
     .await
 }
@@ -2825,6 +3234,7 @@ pub async fn edit_gallery_item_internal(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: &TemporalClient,
 ) -> Result<HttpResponse, ApiError> {
     let user = get_user_from_headers(
         &req,
@@ -2834,12 +3244,11 @@ pub async fn edit_gallery_item_internal(
         Scopes::PROJECT_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     item.validate()
-        .map_err(|err| eyre::eyre!(err))
-        .wrap_request_err("validating request")?;
+        .map_err(|err| anyhow!(err))
+        .request_context("validating request")?;
 
     let result = sqlx::query!(
         "
@@ -2850,8 +3259,8 @@ pub async fn edit_gallery_item_internal(
     )
     .fetch_optional(&**pool)
     .await
-    .wrap_internal_err("querying database for `edit_gallery_item_internal`")?
-    .wrap_request_err_with(|| {
+    .internal_context("querying database for `edit_gallery_item_internal`")?
+    .request_context_with(|| {
         format!(
             "gallery item at URL `{}` is not part of the project's gallery",
             item.url
@@ -2864,36 +3273,36 @@ pub async fn edit_gallery_item_internal(
         &redis,
     )
     .await
-    .wrap_api_err("fetching project from database")?
-    .wrap_request_err_with(|| {
+    .internal_context("fetching project from database")?
+    .request_context_with(|| {
         "the specified project does not exist!".to_string()
     })?;
 
-    if !user.role.is_mod() {
+    if !user.scopes.contains(Scopes::MODERATION_WRITE) {
         let (team_member, organization_team_member) =
             db_models::DBTeamMember::get_for_project_permissions(
                 &project_item.inner,
-                user.id.into(),
+                user.user.id.into(),
                 &**pool,
             )
             .await
-            .wrap_internal_err("fetching team member from database")?;
+            .internal_context("fetching team member from database")?;
 
         // Hide the project
         if team_member.is_none() && organization_team_member.is_none() {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "The specified project does not exist!",
             )));
         }
-        let permissions = ProjectPermissions::get_permissions_by_role(
-            &user.role,
+        let permissions = ProjectPermissions::get_permissions_by_scopes(
+            user.scopes,
             &team_member,
             &organization_team_member,
         )
         .unwrap_or_default();
 
         if !permissions.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You don't have permission to edit this project's gallery.",
             )));
         }
@@ -2902,7 +3311,7 @@ pub async fn edit_gallery_item_internal(
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     if let Some(featured) = item.featured {
         if featured {
@@ -2917,7 +3326,7 @@ pub async fn edit_gallery_item_internal(
             )
             .execute(&mut transaction)
             .await
-            .wrap_internal_err("fetching featured status from database")?;
+            .internal_context("fetching featured status from database")?;
         }
 
         sqlx::query!(
@@ -2931,7 +3340,7 @@ pub async fn edit_gallery_item_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err(
+        .internal_context(
             "querying database for `edit_gallery_item_internal`",
         )?;
     }
@@ -2947,7 +3356,7 @@ pub async fn edit_gallery_item_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err(
+        .internal_context(
             "querying database for `edit_gallery_item_internal`",
         )?;
     }
@@ -2963,7 +3372,7 @@ pub async fn edit_gallery_item_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err(
+        .internal_context(
             "querying database for `edit_gallery_item_internal`",
         )?;
     }
@@ -2979,35 +3388,24 @@ pub async fn edit_gallery_item_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err(
+        .internal_context(
             "querying database for `edit_gallery_item_internal`",
         )?;
     }
 
-    if project_item.inner.status == ProjectStatus::Processing {
-        validate::ensure_project_is_valid_for_review(
-            project_item.inner.id,
-            &pool,
-            &mut transaction,
-            &redis,
-        )
-        .await?;
-    }
-
-    transaction
-        .commit()
-        .await
-        .wrap_internal_err("committing database transaction")?;
-
-    clear_project_cache_and_queue_search(
-        &redis,
-        &search_state,
+    mutation::finalize_mutation(
         project_item.inner.id,
-        project_item.inner.slug,
-        None,
+        transaction,
+        &pool,
+        &redis,
+        Some(&user),
+        temporal,
     )
-    .await
-    .wrap_api_err("executing `clear_project_cache_and_queue_search`")?;
+    .await?;
+    search_state
+        .queue
+        .push_project_change(project_item.inner.id.into())
+        .await;
 
     Ok(HttpResponse::NoContent().body(""))
 }
@@ -3019,14 +3417,13 @@ pub struct GalleryDeleteQuery {
 
 /// Delete a gallery item.
 #[utoipa::path(
-	context_path = "/project",
 	tag = "projects",
 	params(
 		("url" = String, Query)
 	),
 	responses((status = NO_CONTENT))
 )]
-#[delete("/{id}/gallery")]
+#[delete("/project-gallery")]
 pub async fn delete_gallery_item(
     req: HttpRequest,
     web::Query(item): web::Query<GalleryDeleteQuery>,
@@ -3035,6 +3432,7 @@ pub async fn delete_gallery_item(
     file_host: web::Data<dyn FileHost>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
     delete_gallery_item_internal(
         req,
@@ -3044,6 +3442,7 @@ pub async fn delete_gallery_item(
         file_host,
         session_queue,
         search_state,
+        &temporal,
     )
     .await
 }
@@ -3056,6 +3455,7 @@ pub async fn delete_gallery_item_internal(
     file_host: web::Data<dyn FileHost>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: &TemporalClient,
 ) -> Result<HttpResponse, ApiError> {
     let user = get_user_from_headers(
         &req,
@@ -3065,8 +3465,7 @@ pub async fn delete_gallery_item_internal(
         Scopes::PROJECT_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     let item = sqlx::query!(
         "
@@ -3077,8 +3476,8 @@ pub async fn delete_gallery_item_internal(
     )
     .fetch_optional(&**pool)
     .await
-    .wrap_internal_err("querying database for `delete_gallery_item_internal`")?
-    .wrap_request_err_with(|| {
+    .internal_context("querying database for `delete_gallery_item_internal`")?
+    .request_context_with(|| {
         format!(
             "gallery item at URL `{}` is not part of the project's gallery",
             item.url
@@ -3091,37 +3490,37 @@ pub async fn delete_gallery_item_internal(
         &redis,
     )
     .await
-    .wrap_api_err("fetching project from database")?
-    .wrap_request_err_with(|| {
+    .internal_context("fetching project from database")?
+    .request_context_with(|| {
         "the specified project does not exist!".to_string()
     })?;
 
-    if !user.role.is_mod() {
+    if !user.scopes.contains(Scopes::MODERATION_WRITE) {
         let (team_member, organization_team_member) =
             db_models::DBTeamMember::get_for_project_permissions(
                 &project_item.inner,
-                user.id.into(),
+                user.user.id.into(),
                 &**pool,
             )
             .await
-            .wrap_internal_err("fetching team member from database")?;
+            .internal_context("fetching team member from database")?;
 
         // Hide the project
         if team_member.is_none() && organization_team_member.is_none() {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "The specified project does not exist!",
             )));
         }
 
-        let permissions = ProjectPermissions::get_permissions_by_role(
-            &user.role,
+        let permissions = ProjectPermissions::get_permissions_by_scopes(
+            user.scopes,
             &team_member,
             &organization_team_member,
         )
         .unwrap_or_default();
 
         if !permissions.contains(ProjectPermissions::EDIT_DETAILS) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You don't have permission to edit this project's gallery.",
             )));
         }
@@ -3130,7 +3529,7 @@ pub async fn delete_gallery_item_internal(
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     sqlx::query!(
         "
@@ -3141,24 +3540,17 @@ pub async fn delete_gallery_item_internal(
     )
     .execute(&mut transaction)
     .await
-    .wrap_internal_err(
-        "querying database for `delete_gallery_item_internal`",
-    )?;
+    .internal_context("querying database for `delete_gallery_item_internal`")?;
 
-    if project_item.inner.status == ProjectStatus::Processing {
-        validate::ensure_project_is_valid_for_review(
-            project_item.inner.id,
-            &pool,
-            &mut transaction,
-            &redis,
-        )
-        .await?;
-    }
-
-    transaction
-        .commit()
-        .await
-        .wrap_internal_err("committing database transaction")?;
+    mutation::finalize_mutation(
+        project_item.inner.id,
+        transaction,
+        &pool,
+        &redis,
+        Some(&user),
+        temporal,
+    )
+    .await?;
 
     delete_old_images(
         Some(item.image_url),
@@ -3167,17 +3559,12 @@ pub async fn delete_gallery_item_internal(
         &**file_host,
     )
     .await
-    .wrap_api_err("deleting old images")?;
+    .api_context("deleting old images")?;
 
-    clear_project_cache_and_queue_search(
-        &redis,
-        &search_state,
-        project_item.inner.id,
-        project_item.inner.slug,
-        None,
-    )
-    .await
-    .wrap_api_err("executing `clear_project_cache_and_queue_search`")?;
+    search_state
+        .queue
+        .push_project_change(project_item.inner.id.into())
+        .await;
 
     Ok(HttpResponse::NoContent().body(""))
 }
@@ -3195,9 +3582,32 @@ pub async fn project_delete(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
-) -> Result<(), ApiError> {
-    project_delete_internal(req, info, pool, redis, session_queue, search_state)
-        .await
+    temporal: web::Data<TemporalClient>,
+) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_DELETE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
+    project_delete_internal(
+        req,
+        info,
+        pool,
+        redis,
+        session_queue,
+        search_state,
+        &temporal,
+    )
+    .await?;
+    Ok(HttpResponse::NoContent().finish())
 }
 
 pub async fn project_delete_internal(
@@ -3207,8 +3617,9 @@ pub async fn project_delete_internal(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: &TemporalClient,
 ) -> Result<(), ApiError> {
-    let (_, user) = get_user_from_headers(
+    let user = get_user_from_headers(
         &req,
         &**pool,
         &redis,
@@ -3216,7 +3627,7 @@ pub async fn project_delete_internal(
         Scopes::PROJECT_DELETE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?;
+    .auth_context("authenticating API request")?;
     let string = info.into_inner().0;
 
     // In two cases, we return `The specified project does not exist!`:
@@ -3229,35 +3640,35 @@ pub async fn project_delete_internal(
 
     let project = db_models::DBProject::get(&string, &**pool, &redis)
         .await
-        .wrap_internal_err("failed to get project")?
-        .wrap_auth_err("the specified project does not exist")?;
+        .internal_context("failed to get project")?
+        .auth_context("the specified project does not exist")?;
 
-    if !user.role.is_admin() {
+    if !user.scopes.contains(Scopes::ADMIN_WRITE) {
         let (team_member, organization_team_member) =
             db_models::DBTeamMember::get_for_project_permissions(
                 &project.inner,
-                user.id.into(),
+                user.user.id.into(),
                 &**pool,
             )
             .await
-            .wrap_internal_err("failed to get user team member permissions")?;
+            .internal_context("failed to get user team member permissions")?;
 
         // Hide the project
         if team_member.is_none() && organization_team_member.is_none() {
-            return Err(ApiError::Auth(eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "The specified project does not exist!"
             )));
         }
 
-        let permissions = ProjectPermissions::get_permissions_by_role(
-            &user.role,
+        let permissions = ProjectPermissions::get_permissions_by_scopes(
+            user.scopes,
             &team_member,
             &organization_team_member,
         )
         .unwrap_or_default();
 
         if !permissions.contains(ProjectPermissions::DELETE_PROJECT) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You don't have permission to delete this project!",
             )));
         }
@@ -3266,23 +3677,50 @@ pub async fn project_delete_internal(
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("failed to start transaction")?;
+        .internal_context("failed to start transaction")?;
+    let locked_project = sqlx::query!(
+        r#"
+        SELECT visibility, in_review, review_outcome, slug
+        FROM mods
+        WHERE id = $1
+        FOR UPDATE
+        "#,
+        project.inner.id as db_ids::DBProjectId,
+    )
+    .fetch_one(&mut transaction)
+    .await
+    .internal_context("locking project for deletion")?;
+    let original_review_outcome =
+        ProjectReviewOutcome::from_string(&locked_project.review_outcome);
+    let original_in_review = locked_project.in_review;
+    let original_slug = locked_project.slug;
+
+    if original_review_outcome == ProjectReviewOutcome::Approved {
+        crate::auth::validate::require_privileged_token(
+            &req,
+            &mut transaction,
+            &redis,
+        )
+        .await
+        .api_context("checking privileged token age")?;
+    }
+
     delphi::tech_review_queue::remove_projects(
         &[project.inner.id],
         delphi::tech_review_queue::TechReviewRemovalReason::FileDeleted,
         &mut transaction,
     )
     .await
-    .wrap_internal_err("removing project from technical review queue")?;
+    .internal_context("removing project from technical review queue")?;
 
     // rejected & withheld projects are transferred to ghost so moderation data is preserved
     if matches!(
-        project.inner.status,
-        ProjectStatus::Rejected | ProjectStatus::Withheld
+        original_review_outcome,
+        ProjectReviewOutcome::Rejected | ProjectReviewOutcome::Withheld
     ) {
         let deleted_user: db_ids::DBUserId = DELETED_USER.into();
 
-        let deleted_slug = if let Some(slug) = &project.inner.slug {
+        let deleted_slug = if let Some(slug) = &original_slug {
             let candidate = format!(
                 "{slug}--deleted-{}",
                 ProjectId::from(project.inner.id)
@@ -3302,7 +3740,7 @@ pub async fn project_delete_internal(
                 )
                 .fetch_one(&mut transaction)
                 .await
-                .wrap_internal_err("checking deleted slug availability")?
+                .internal_context("checking deleted slug availability")?
                 .exists;
 
                 if !taken {
@@ -3320,7 +3758,7 @@ pub async fn project_delete_internal(
         sqlx::query!(
             "
             UPDATE mods
-            SET organization_id = NULL, slug = COALESCE($1, slug)
+            SET organization_id = NULL, slug = COALESCE($1, slug), in_review = FALSE
             WHERE id = $2
             ",
             deleted_slug,
@@ -3328,7 +3766,7 @@ pub async fn project_delete_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err(
+        .internal_context(
             "failed to detach project from organization and update slug",
         )?;
 
@@ -3344,11 +3782,11 @@ pub async fn project_delete_internal(
         .map_ok(|x| db_ids::DBUserId(x.user_id))
         .try_collect::<Vec<_>>()
         .await
-        .wrap_internal_err("failed to remove project team members")?;
+        .internal_context("failed to remove project team members")?;
 
         let new_member_id = db_ids::generate_team_member_id(&mut transaction)
             .await
-            .wrap_internal_err("failed to generate team member ID")?;
+            .internal_context("failed to generate team member ID")?;
         DBTeamMember {
             id: new_member_id,
             team_id: project.inner.team_id,
@@ -3363,15 +3801,15 @@ pub async fn project_delete_internal(
         }
         .insert(&mut transaction)
         .await
-        .wrap_internal_err("failed to transfer project ownership to ghost")?;
+        .internal_context("failed to transfer project ownership to ghost")?;
 
         ThreadMessageBuilder {
             author_id: Some(deleted_user),
             body: MessageBody::Text {
                 body: format!(
                     "Project transferred to Ghost when user account `{}` (`{}`) deleted this project",
-                    user.username,
-                    user.id
+                    user.user.username,
+                    user.user.id
                 ),
                 private: true,
                 replying_to: None,
@@ -3382,7 +3820,7 @@ pub async fn project_delete_internal(
         }
         .insert(&mut transaction)
         .await
-        .wrap_internal_err(
+        .internal_context(
             "failed to insert project transfer thread message",
         )?;
 
@@ -3395,7 +3833,7 @@ pub async fn project_delete_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("failed to delete project from collections_mods")?;
+        .internal_context("failed to delete project from collections_mods")?;
 
         sqlx::query!(
             "
@@ -3406,29 +3844,39 @@ pub async fn project_delete_internal(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("failed to delete project followers")?;
+        .internal_context("failed to delete project followers")?;
 
-        transaction
-            .commit()
-            .await
-            .wrap_internal_err("failed to commit transaction")?;
+        db_models::DBProject::record_history(
+            project.inner.id,
+            Some(user.user.id.into()),
+            ProjectDelta::Deleted,
+            &mut transaction,
+        )
+        .await
+        .internal_context("recording project deletion")?;
+
+        mutation::finalize_project_edit(
+            project.inner.id,
+            original_in_review,
+            original_review_outcome,
+            original_slug,
+            false,
+            transaction,
+            &pool,
+            &redis,
+            Some(&user),
+            temporal,
+        )
+        .await?;
 
         let mut cache_user_ids = affected_user_ids;
         cache_user_ids.push(deleted_user);
         db_models::DBUser::clear_project_cache(&cache_user_ids, &redis)
             .await
-            .wrap_internal_err("failed to clear user project cache")?;
+            .internal_context("failed to clear user project cache")?;
         DBTeamMember::clear_cache(project.inner.team_id, &redis)
             .await
-            .wrap_internal_err("clearing cached data from Redis")?;
-        db_models::DBProject::clear_cache(
-            project.inner.id,
-            project.inner.slug.clone(),
-            None,
-            &redis,
-        )
-        .await
-        .wrap_internal_err("clearing cached data from Redis")?;
+            .internal_context("clearing cached data from Redis")?;
         search_state
             .queue
             .push_project_removal(project.inner.id.into())
@@ -3443,12 +3891,12 @@ pub async fn project_delete_internal(
     let uploaded_images =
         db_models::DBImage::get_many_contexted(context, &mut transaction)
             .await
-            .wrap_internal_err("failed to get project images")?;
+            .internal_context("failed to get project images")?;
     for image in uploaded_images {
         image_item::DBImage::remove(image.id, &mut transaction, &redis)
             .await
-            .wrap_internal_err_with(|| {
-                eyre!("failed to remove project image `{:?}`", image.id)
+            .internal_context_with(|| {
+                anyhow!("failed to remove project image `{:?}`", image.id)
             })?;
     }
 
@@ -3461,20 +3909,21 @@ pub async fn project_delete_internal(
     )
     .execute(&mut transaction)
     .await
-    .wrap_internal_err("failed to delete project from collections_mods")?;
+    .internal_context("failed to delete project from collections_mods")?;
 
     let result = db_models::DBProject::remove(
         project.inner.id,
         &mut transaction,
         &redis,
+        Some(user.user.id.into()),
     )
     .await
-    .wrap_internal_err("failed to remove project")?;
+    .internal_context("failed to remove project")?;
 
     transaction
         .commit()
         .await
-        .wrap_internal_err("failed to commit transaction")?;
+        .internal_context("failed to commit transaction")?;
 
     if result.is_some() {
         db_models::DBProject::clear_cache(
@@ -3484,14 +3933,14 @@ pub async fn project_delete_internal(
             &redis,
         )
         .await
-        .wrap_internal_err("clearing cached data from Redis")?;
+        .internal_context("clearing cached data from Redis")?;
         search_state
             .queue
             .push_project_removal(project.inner.id.into())
             .await;
         Ok(())
     } else {
-        Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+        Err(ApiError::NotFound(anyhow!("resource not found")))
     }
 }
 
@@ -3508,6 +3957,19 @@ pub async fn project_follow(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::USER_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     project_follow_internal(req, info, pool, redis, session_queue).await
 }
 
@@ -3526,31 +3988,30 @@ pub async fn project_follow_internal(
         Scopes::USER_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
     let string = info.into_inner().0;
 
     let project = db_models::DBProject::get(&string, &**pool, &redis)
         .await
-        .wrap_api_err("fetching project from database")?
-        .wrap_request_err_with(|| {
+        .internal_context("fetching project from database")?
+        .request_context_with(|| {
             "the specified project does not exist!".to_string()
         })?;
 
-    let user_id: db_ids::DBUserId = user.id.into();
+    let user_id: db_ids::DBUserId = user.user.id.into();
     let project_id: db_ids::DBProjectId = project.inner.id;
 
     if !is_visible_project(&project.inner, &Some(user), &pool, false)
         .await
-        .wrap_api_err("checking project visibility")?
+        .api_context("checking project visibility")?
     {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     }
 
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     let insert_result = sqlx::query!(
         "
@@ -3563,10 +4024,10 @@ pub async fn project_follow_internal(
     )
     .execute(&mut transaction)
     .await
-    .wrap_internal_err("querying database for `project_follow_internal`")?;
+    .internal_context("querying database for `project_follow_internal`")?;
 
     if insert_result.rows_affected() == 0 {
-        return Err(ApiError::Request(eyre::eyre!(
+        return Err(ApiError::Request(anyhow!(
             "you are already following this project",
         )));
     }
@@ -3581,12 +4042,12 @@ pub async fn project_follow_internal(
     )
     .execute(&mut transaction)
     .await
-    .wrap_internal_err("querying database for `project_follow_internal`")?;
+    .internal_context("querying database for `project_follow_internal`")?;
 
     transaction
         .commit()
         .await
-        .wrap_internal_err("committing database transaction")?;
+        .internal_context("committing database transaction")?;
 
     db_models::DBProject::clear_cache(
         project_id,
@@ -3595,7 +4056,7 @@ pub async fn project_follow_internal(
         &redis,
     )
     .await
-    .wrap_internal_err("clearing cached project data")?;
+    .internal_context("clearing cached project data")?;
 
     Ok(HttpResponse::NoContent().body(""))
 }
@@ -3613,6 +4074,19 @@ pub async fn project_unfollow(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::USER_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     project_unfollow_internal(req, info, pool, redis, session_queue).await
 }
 
@@ -3631,24 +4105,23 @@ pub async fn project_unfollow_internal(
         Scopes::USER_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
     let string = info.into_inner().0;
 
     let project = db_models::DBProject::get(&string, &**pool, &redis)
         .await
-        .wrap_api_err("fetching project from database")?
-        .wrap_request_err_with(|| {
+        .internal_context("fetching project from database")?
+        .request_context_with(|| {
             "the specified project does not exist!".to_string()
         })?;
 
-    let user_id: db_ids::DBUserId = user.id.into();
+    let user_id: db_ids::DBUserId = user.user.id.into();
     let project_id = project.inner.id;
 
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     let delete_result = sqlx::query!(
         "
@@ -3660,10 +4133,10 @@ pub async fn project_unfollow_internal(
     )
     .execute(&mut transaction)
     .await
-    .wrap_internal_err("querying database for `project_unfollow_internal`")?;
+    .internal_context("querying database for `project_unfollow_internal`")?;
 
     if delete_result.rows_affected() == 0 {
-        return Err(ApiError::Request(eyre::eyre!(
+        return Err(ApiError::Request(anyhow!(
             "you are not following this project",
         )));
     }
@@ -3678,12 +4151,12 @@ pub async fn project_unfollow_internal(
     )
     .execute(&mut transaction)
     .await
-    .wrap_internal_err("querying database for `project_unfollow_internal`")?;
+    .internal_context("querying database for `project_unfollow_internal`")?;
 
     transaction
         .commit()
         .await
-        .wrap_internal_err("committing database transaction")?;
+        .internal_context("committing database transaction")?;
 
     db_models::DBProject::clear_cache(
         project_id,
@@ -3692,7 +4165,7 @@ pub async fn project_unfollow_internal(
         &redis,
     )
     .await
-    .wrap_internal_err("clearing cached project data")?;
+    .internal_context("clearing cached project data")?;
 
     Ok(HttpResponse::NoContent().body(""))
 }
@@ -3710,6 +4183,19 @@ pub async fn project_get_organization(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_READ | Scopes::ORGANIZATION_READ,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     let current_user = get_user_from_headers(
         &req,
         &**pool,
@@ -3718,31 +4204,30 @@ pub async fn project_get_organization(
         Scopes::PROJECT_READ | Scopes::ORGANIZATION_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
-    let user_id = current_user.as_ref().map(|x| x.id.into());
+    let user_id = current_user.as_ref().map(|x| x.user.id.into());
 
     let string = info.into_inner().0;
     let result = db_models::DBProject::get(&string, &**pool, &redis)
         .await
-        .wrap_api_err("fetching project from database")?
-        .wrap_request_err_with(|| {
+        .internal_context("fetching project from database")?
+        .request_context_with(|| {
             "the specified project does not exist!".to_string()
         })?;
 
     if !is_visible_project(&result.inner, &current_user, &pool, false)
         .await
-        .wrap_api_err("checking project visibility")?
+        .api_context("checking project visibility")?
     {
-        Err(ApiError::Request(eyre::eyre!(
+        Err(ApiError::Request(anyhow!(
             "The specified project does not exist!",
         )))
     } else if let Some(organization_id) = result.inner.organization_id {
         let organization =
             db_models::DBOrganization::get_id(organization_id, &**pool, &redis)
                 .await
-                .wrap_internal_err("fetching organization from database")?
-                .wrap_request_err_with(|| {
+                .internal_context("fetching organization from database")?
+                .request_context_with(|| {
                     "the attached organization does not exist!".to_string()
                 })?;
 
@@ -3752,7 +4237,7 @@ pub async fn project_get_organization(
             &redis,
         )
         .await
-        .wrap_internal_err("fetching team members from database")?;
+        .internal_context("fetching team members from database")?;
 
         let users = crate::database::models::DBUser::get_many_ids(
             &members_data.iter().map(|x| x.user_id).collect::<Vec<_>>(),
@@ -3760,13 +4245,13 @@ pub async fn project_get_organization(
             &redis,
         )
         .await
-        .wrap_internal_err("fetching users from database")?;
+        .internal_context("fetching users from database")?;
         let logged_in = current_user
             .as_ref()
             .and_then(|user| {
                 members_data
                     .iter()
-                    .find(|x| x.user_id == user.id.into() && x.accepted)
+                    .find(|x| x.user_id == user.user.id.into() && x.accepted)
             })
             .is_some();
         let team_members: Vec<_> = members_data
@@ -3795,6 +4280,94 @@ pub async fn project_get_organization(
         );
         Ok(HttpResponse::Ok().json(organization))
     } else {
-        Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+        Err(ApiError::NotFound(anyhow!("resource not found")))
+    }
+}
+
+#[cfg(test)]
+mod legacy_state_tests {
+    use super::*;
+
+    fn edit(value: serde_json::Value) -> EditProject {
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn requested_status_changes_visibility_without_changing_review_state() {
+        let mut request =
+            edit(serde_json::json!({"requested_status": "private"}));
+        request.apply_legacy_state(false).unwrap();
+        assert_eq!(request.visibility, Some(ProjectVisibility::Private));
+        assert_eq!(request.in_review, None);
+        assert_eq!(request.review_outcome, None);
+    }
+
+    #[test]
+    fn requested_status_sets_draft_preference_without_approval() {
+        let mut request =
+            edit(serde_json::json!({"requested_status": "unlisted"}));
+        request.apply_legacy_state(false).unwrap();
+        assert_eq!(request.visibility, Some(ProjectVisibility::Unlisted));
+        assert_eq!(request.review_outcome, None);
+        assert_eq!(request.in_review, None);
+    }
+
+    #[test]
+    fn moderator_processing_resets_outcome_without_changing_visibility() {
+        let mut request = edit(serde_json::json!({"status": "processing"}));
+        request.apply_legacy_state(true).unwrap();
+        assert_eq!(request.in_review, Some(true));
+        assert_eq!(request.visibility, None);
+        assert_eq!(
+            request.review_outcome,
+            Some(ProjectReviewOutcome::NeverReviewed)
+        );
+    }
+
+    #[test]
+    fn owner_processing_preserves_outcome_and_visibility() {
+        let mut request = edit(serde_json::json!({"status": "processing"}));
+        request.apply_legacy_state(false).unwrap();
+        assert_eq!(request.in_review, Some(true));
+        assert_eq!(request.visibility, None);
+        assert_eq!(request.review_outcome, None);
+    }
+
+    #[test]
+    fn moderator_draft_resets_outcome() {
+        let mut request = edit(serde_json::json!({"status": "draft"}));
+        request.apply_legacy_state(true).unwrap();
+        assert_eq!(request.in_review, Some(false));
+        assert_eq!(
+            request.review_outcome,
+            Some(ProjectReviewOutcome::NeverReviewed)
+        );
+    }
+
+    #[test]
+    fn moderator_approval_maps_visibility_and_outcome() {
+        let mut request = edit(serde_json::json!({"status": "private"}));
+        request.apply_legacy_state(true).unwrap();
+        assert_eq!(request.visibility, Some(ProjectVisibility::Private));
+        assert_eq!(
+            request.review_outcome,
+            Some(ProjectReviewOutcome::Approved)
+        );
+        assert_eq!(request.in_review, Some(false));
+    }
+
+    #[test]
+    fn canonical_and_legacy_state_cannot_be_mixed() {
+        let mut request = edit(
+            serde_json::json!({"status": "processing", "visibility": "public"}),
+        );
+        assert!(request.apply_legacy_state(false).is_err());
+    }
+
+    #[test]
+    fn null_requested_status_is_a_noop() {
+        let mut request = edit(serde_json::json!({"requested_status": null}));
+        request.apply_legacy_state(false).unwrap();
+        assert_eq!(request.visibility, None);
     }
 }

@@ -1,20 +1,21 @@
-use actix_web::{HttpRequest, get, patch, web};
+use crate::util::temporal::TemporalClient;
+use actix_web::{HttpRequest, HttpResponse, get, patch, web};
+use anyhow::anyhow;
 use chrono::Utc;
-use eyre::eyre;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use xredis::RedisPool;
 
 use crate::auth::checks::{is_team_member_project, is_visible_project};
 use crate::auth::get_user_from_headers;
-use crate::database::{DBProject, models as db_models};
+use crate::database::models as db_models;
 use crate::database::{PgPool, ReadOnlyPgPool};
 use crate::models::disclosures::{
     DisclosureLockStatus, ProjectDisclosure, ProjectDisclosureData,
     ProjectDisclosureType,
 };
 use crate::models::pats::Scopes;
-use crate::models::projects::ProjectStatus;
+
 use crate::models::teams::ProjectPermissions;
 use crate::queue::session::AuthQueue;
 use crate::routes::ApiError;
@@ -45,13 +46,26 @@ pub async fn get_project_disclosures(
     ro_pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
-) -> Result<web::Json<GetProjectDisclosures>, ApiError> {
+) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "project_id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_READ,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     let (string,) = info.into_inner();
 
     let project = db_models::DBProject::get(&string, &***ro_pool, &redis)
         .await
-        .wrap_internal_err("failed to fetch project")?
-        .wrap_not_found_err("resource not found")?;
+        .internal_context("failed to fetch project")?
+        .not_found_context("resource not found")?;
 
     let user_option = get_user_from_headers(
         &req,
@@ -61,24 +75,24 @@ pub async fn get_project_disclosures(
         Scopes::PROJECT_READ,
     )
     .await
-    .map(|(_, user)| user)
     .ok();
 
     if !is_visible_project(&project.inner, &user_option, &pool, false)
         .await
-        .wrap_internal_err("failed to check project visibility")?
+        .internal_context("failed to check project visibility")?
     {
-        return Err(ApiError::NotFound(eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     }
 
-    let viewer_is_moderator =
-        user_option.as_ref().is_some_and(|user| user.role.is_mod());
+    let viewer_is_moderator = user_option
+        .as_ref()
+        .is_some_and(|user| user.scopes.contains(Scopes::MODERATION_READ));
 
     // Moderators can see regardless of membership, short circuit to avoid extra db call
     let viewer_is_member = viewer_is_moderator
         || is_team_member_project(&project.inner, &user_option, &pool)
             .await
-            .wrap_internal_err("failed to check project team membership")?;
+            .internal_context("failed to check project team membership")?;
 
     let disclosures = db_models::DBProjectDisclosure::get_many_for_project(
         project.inner.id,
@@ -86,9 +100,9 @@ pub async fn get_project_disclosures(
         &***ro_pool,
     )
     .await
-    .wrap_internal_err("failed to fetch project disclosures")?;
+    .internal_context("failed to fetch project disclosures")?;
 
-    Ok(web::Json(GetProjectDisclosures {
+    Ok(HttpResponse::Ok().json(GetProjectDisclosures {
         disclosures: disclosures
             .into_iter()
             .map(|disclosure| {
@@ -125,12 +139,26 @@ pub async fn modify_project_disclosures(
     search_state: web::Data<SearchState>,
     session_queue: web::Data<AuthQueue>,
     body: web::Json<ModifyProjectDisclosures>,
-) -> Result<(), ApiError> {
+    temporal: web::Data<TemporalClient>,
+) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "project_id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     let (string,) = info.into_inner();
     let body = body.into_inner();
 
     if body.set.is_empty() && body.remove.is_empty() {
-        return Err(ApiError::Request(eyre!(
+        return Err(ApiError::Request(anyhow!(
             "must provide at least one disclosure to set or remove"
         )));
     }
@@ -143,42 +171,41 @@ pub async fn modify_project_disclosures(
         Scopes::PROJECT_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     let project = db_models::DBProject::get(&string, &**pool, &redis)
         .await
-        .wrap_internal_err("failed to fetch project")?
-        .wrap_not_found_err("resource not found")?;
+        .internal_context("failed to fetch project")?
+        .not_found_context("resource not found")?;
 
     let (team_member, organization_team_member) =
         db_models::DBTeamMember::get_for_project_permissions(
             &project.inner,
-            user.id.into(),
+            user.user.id.into(),
             &**pool,
         )
         .await
-        .wrap_internal_err("failed to fetch project permissions")?;
+        .internal_context("failed to fetch project permissions")?;
 
-    let can_edit_details = ProjectPermissions::get_permissions_by_role(
-        &user.role,
+    let can_edit_details = ProjectPermissions::get_permissions_by_scopes(
+        user.scopes,
         &team_member,
         &organization_team_member,
     )
     .is_some_and(|perms| perms.contains(ProjectPermissions::EDIT_DETAILS));
 
     if !can_edit_details {
-        return Err(ApiError::Auth(eyre!(
+        return Err(ApiError::Auth(anyhow!(
             "you do not have permission to edit this project's disclosures"
         )));
     }
 
-    let is_moderator = user.role.is_mod();
+    let is_moderator = user.scopes.contains(Scopes::MODERATION_WRITE);
     let is_project_member =
         team_member.is_some() || organization_team_member.is_some();
 
     if body.lock_status.is_some() && !is_moderator {
-        return Err(ApiError::Auth(eyre!(
+        return Err(ApiError::Auth(anyhow!(
             "only moderators can set the lock status of a disclosure"
         )));
     }
@@ -200,7 +227,7 @@ pub async fn modify_project_disclosures(
             &**pool,
         )
         .await
-        .wrap_internal_err("failed to fetch disclosure lock statuses")?;
+        .internal_context("failed to fetch disclosure lock statuses")?;
 
     let lock_status_of = |disclosure_type: &str| {
         lock_statuses
@@ -214,7 +241,7 @@ pub async fn modify_project_disclosures(
             let disclosure_type =
                 <&'static str>::from(ProjectDisclosureType::from(disclosure));
             if !lock_status_of(disclosure_type).allows_edit() {
-                return Err(ApiError::Auth(eyre!(
+                return Err(ApiError::Auth(anyhow!(
                     "you cannot modify the `{disclosure_type}` disclosure, it is locked by a moderator"
                 )));
             }
@@ -222,7 +249,7 @@ pub async fn modify_project_disclosures(
 
         for disclosure_type in &body.remove {
             if !lock_status_of(disclosure_type).allows_removal() {
-                return Err(ApiError::Auth(eyre!(
+                return Err(ApiError::Auth(anyhow!(
                     "you cannot remove the `{disclosure_type}` disclosure, it is locked by a moderator"
                 )));
             }
@@ -232,7 +259,7 @@ pub async fn modify_project_disclosures(
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     for disclosure in body.set {
         let disclosure_type =
@@ -248,14 +275,14 @@ pub async fn modify_project_disclosures(
             project_id: project.inner.id,
             disclosure,
             updated_at: Utc::now(),
-            updated_by: user.id.into(),
+            updated_by: user.user.id.into(),
             set_by_moderator,
             deleted_at: None,
             lock_status,
         }
         .upsert(&mut transaction)
         .await
-        .wrap_internal_err("failed to upsert project disclosure")?;
+        .internal_context("failed to upsert project disclosure")?;
     }
 
     for disclosure_type in &body.remove {
@@ -265,44 +292,35 @@ pub async fn modify_project_disclosures(
 
         let disclosure_type = ProjectDisclosureType::from_str(disclosure_type)
             .map_err(|_| {
-                ApiError::Request(eyre!(
+                ApiError::Request(anyhow!(
                     "unknown disclosure type `{disclosure_type}`"
                 ))
             })?;
         db_models::DBProjectDisclosure::remove(
             project.inner.id,
             disclosure_type,
-            user.id.into(),
+            user.user.id.into(),
             set_by_moderator,
             &mut transaction,
         )
         .await
-        .wrap_internal_err("failed to remove project disclosure")?;
+        .internal_context("failed to remove project disclosure")?;
     }
 
-    if project.inner.status == ProjectStatus::Processing {
-        super::projects::validate::ensure_project_is_valid_for_review(
-            project.inner.id,
-            &pool,
-            &mut transaction,
-            &redis,
-        )
-        .await?;
-    }
-
-    transaction
-        .commit()
-        .await
-        .wrap_internal_err("failed to commit project disclosure changes")?;
-
-    DBProject::clear_cache(project.inner.id, project.inner.slug, None, &redis)
-        .await
-        .wrap_internal_err("clearing cached data from Redis")?;
+    super::projects::mutation::finalize_mutation(
+        project.inner.id,
+        transaction,
+        &pool,
+        &redis,
+        Some(&user),
+        &temporal,
+    )
+    .await?;
 
     search_state
         .queue
         .push_project_change(project.inner.id.into())
         .await;
 
-    Ok(())
+    Ok(HttpResponse::Ok().finish())
 }

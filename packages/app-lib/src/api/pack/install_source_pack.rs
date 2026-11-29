@@ -45,6 +45,8 @@ pub(crate) async fn install_source_modpack_files_with_reporter(
     ignore_lock: bool,
     reason: DownloadReason,
     reporter: InstallProgressReporter,
+    ignore_modpack_servers: bool,
+    preserve_icon: bool,
 ) -> crate::Result<String> {
     // A staged archive may be either format: a source can host a Modrinth
     // pack as easily as a CurseForge one. The mrpack path is the mature one —
@@ -52,10 +54,9 @@ pub(crate) async fn install_source_modpack_files_with_reporter(
     // archive declares itself.
     let probe = MrpackZipReader::new(&create_pack.file).await?;
     let is_mrpack = probe
-        .file()
-        .entries()
+                .entries()
         .iter()
-        .any(|entry| matches!(entry.filename().as_str(), Ok("modrinth.index.json")));
+        .any(|entry| entry.name == "modrinth.index.json");
     drop(probe);
 
     if is_mrpack {
@@ -64,11 +65,13 @@ pub(crate) async fn install_source_modpack_files_with_reporter(
             ignore_lock,
             reason,
             reporter,
+            ignore_modpack_servers,
+            preserve_icon,
         ))
         .await;
     }
 
-    install_curseforge_pack(create_pack, plan, reason, reporter).await
+    install_curseforge_pack(create_pack, plan, reason, reporter, ignore_modpack_servers, preserve_icon).await
 }
 
 /// The CurseForge branch: apply the plan's loader setup, unpack `overrides/`,
@@ -78,10 +81,12 @@ async fn install_curseforge_pack(
     plan: SourceModpackPlan,
     _reason: DownloadReason,
     reporter: InstallProgressReporter,
+    ignore_modpack_servers: bool,
+    preserve_icon: bool,
 ) -> crate::Result<String> {
     let state = &State::get().await?;
     let description = create_pack.description.clone();
-    let mut icon_exists = create_pack.description.icon.is_some();
+    let mut icon_exists = preserve_icon || create_pack.description.icon.is_some();
     let instance_id = create_pack.description.instance_id.clone();
     let source_path = pack_source_path(&create_pack.file);
     let instance_full_path = crate::api::instance::get_full_path(&instance_id).await?;
@@ -119,10 +124,9 @@ async fn install_curseforge_pack(
     // overrides directory name; the loader setup was resolved against the API
     // and the manifest cannot be checked against it anyway.
     let manifest_idx = zip_reader
-        .file()
-        .entries()
+                .entries()
         .iter()
-        .position(|entry| matches!(entry.filename().as_str(), Ok("manifest.json")));
+        .position(|entry| entry.name == "manifest.json");
     let overrides_dir = if let Some(index) = manifest_idx {
         let manifest: CurseforgeManifest =
             serde_json::from_str(&zip_reader.read_entry_to_string(index).await?)?;
@@ -133,15 +137,11 @@ async fn install_curseforge_pack(
 
     if !icon_exists {
         let icon_entry = zip_reader
-            .file()
-            .entries()
+                        .entries()
             .iter()
             .enumerate()
             .find_map(|(index, entry)| {
-                matches!(
-                    entry.filename().as_str(),
-                    Ok("overrides/icon.png" | "icon.png")
-                )
+                matches!(entry.name.as_str(), "overrides/icon.png" | "icon.png")
                 .then_some(index)
             });
         if let Some(index) = icon_entry {
@@ -159,12 +159,11 @@ async fn install_curseforge_pack(
     // in here.
     let overrides_prefix = format!("{overrides_dir}/");
     let override_indices: Vec<usize> = zip_reader
-        .file()
-        .entries()
+                .entries()
         .iter()
         .enumerate()
         .filter(|(_, entry)| {
-            matches!(entry.filename().as_str(), Ok(name) if name.starts_with(&overrides_prefix))
+            entry.name.starts_with(&overrides_prefix)
         })
         .map(|(index, _)| index)
         .collect();
@@ -173,7 +172,7 @@ async fn install_curseforge_pack(
     // count would be shown as a byte figure and read as nonsense.
     let override_bytes: u64 = override_indices
         .iter()
-        .map(|index| zip_reader.file().entries()[*index].uncompressed_size())
+        .map(|index| zip_reader.entries()[*index].size)
         .sum();
     let mut override_done: u64 = 0;
 
@@ -190,9 +189,9 @@ async fn install_curseforge_pack(
         .await?;
 
     for index in override_indices.iter() {
-        let entry = &zip_reader.file().entries()[*index];
-        let name = entry.filename().as_str().unwrap_or_default().to_string();
-        let entry_bytes = entry.uncompressed_size();
+        let entry = &zip_reader.entries()[*index];
+        let name = entry.name.clone();
+        let entry_bytes = entry.size;
         // Zip entries carry their own directory records; extracting those
         // through extract_entry would produce a file named like a directory.
         if name.ends_with('/') {
@@ -202,7 +201,10 @@ async fn install_curseforge_pack(
             .strip_prefix(&overrides_prefix)
             .unwrap_or_default()
             .to_string();
-        if relative.is_empty() {
+        if relative.is_empty()
+            || (preserve_icon && relative == "icon.png")
+            || (ignore_modpack_servers && crate::api::instance::synced_servers::MODPACK_SERVER_PATHS.contains(&relative.as_str()))
+        {
             continue;
         }
         let target = instance_full_path.join(&relative);
@@ -302,6 +304,7 @@ async fn install_curseforge_pack(
         &instance_id,
         false,
         Some(reporter.clone()),
+        state,
     )
     .await?;
     reporter.clear_context().await?;

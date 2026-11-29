@@ -1,11 +1,11 @@
 use super::ids::*;
 use crate::auth::oauth::uris::OAuthRedirectUris;
-use crate::database::models::DatabaseError;
 use crate::models::pats::Scopes;
 use crate::{auth::AuthProvider, routes::internal::flows::TempUser};
+use anyhow::{Context, Result};
 use chrono::Duration;
-use rand::Rng;
-use rand::distributions::Alphanumeric;
+use rand::RngExt;
+use rand::distr::Alphanumeric;
 use rand_chacha::ChaCha20Rng;
 use rand_chacha::rand_core::SeedableRng;
 use serde_binhum::serde_binhum;
@@ -13,7 +13,7 @@ use url::Url;
 use webauthn_rs::prelude::{DiscoverableAuthentication, PasskeyRegistration};
 use xredis::RedisPool;
 
-const FLOWS_NAMESPACE: &str = "flows:v4";
+const FLOWS_NAMESPACE: &str = "flows:v5";
 
 #[serde_binhum]
 pub enum DBFlow {
@@ -22,6 +22,7 @@ pub enum DBFlow {
         url: Url,
         provider: AuthProvider,
         existing_user_id: Option<DBUserId>,
+        session_id: Option<DBSessionId>,
     },
     OAuthPending {
         url: Url,
@@ -37,6 +38,7 @@ pub enum DBFlow {
     },
     ForgotPassword {
         user_id: DBUserId,
+        email: String,
     },
     ConfirmEmail {
         user_id: DBUserId,
@@ -66,6 +68,10 @@ pub enum DBFlow {
     AuthenticatePasskey {
         #[serde_binhum(binary(with = "json_string"))]
         state: DiscoverableAuthentication,
+    },
+    ForcedPasswordReset {
+        user_id: DBUserId,
+        email: String,
     },
 }
 
@@ -99,13 +105,17 @@ impl DBFlow {
         expires: Duration,
         redis: &RedisPool,
         state: &str,
-    ) -> Result<(), DatabaseError> {
-        let mut redis = redis.connect().await?;
+    ) -> Result<()> {
+        let mut redis = redis
+            .connect()
+            .await
+            .context("connecting to redis to insert flow")?;
         let key = redis.key().entity(FLOWS_NAMESPACE, state);
 
         redis
             .set_serialized(&key, &self, Some(expires.num_seconds()))
-            .await?;
+            .await
+            .context("inserting flow into redis")?;
         Ok(())
     }
 
@@ -113,25 +123,30 @@ impl DBFlow {
         &self,
         expires: Duration,
         redis: &RedisPool,
-    ) -> Result<String, DatabaseError> {
-        let state = ChaCha20Rng::from_entropy()
+    ) -> Result<String> {
+        let state = ChaCha20Rng::from_rng(&mut rand::rng())
             .sample_iter(&Alphanumeric)
             .take(32)
             .map(char::from)
             .collect::<String>();
 
-        self.insert_with_state(expires, redis, &state).await?;
+        self.insert_with_state(expires, redis, &state)
+            .await
+            .context("inserting flow with generated state")?;
         Ok(state)
     }
 
-    pub async fn get(
-        id: &str,
-        redis: &RedisPool,
-    ) -> Result<Option<DBFlow>, DatabaseError> {
-        let mut redis = redis.connect().await?;
+    pub async fn get(id: &str, redis: &RedisPool) -> Result<Option<DBFlow>> {
+        let mut redis = redis
+            .connect()
+            .await
+            .context("connecting to redis to get flow")?;
         let key = redis.key().entity(FLOWS_NAMESPACE, id);
 
-        redis.get_deserialized(&key).await.map_err(Into::into)
+        redis
+            .get_deserialized(&key)
+            .await
+            .context("getting flow from redis")
     }
 
     /// Gets the flow and removes it from the cache, but only removes if the flow was present and the predicate returned true
@@ -140,24 +155,31 @@ impl DBFlow {
         id: &str,
         predicate: impl FnOnce(&DBFlow) -> bool,
         redis: &RedisPool,
-    ) -> Result<Option<DBFlow>, DatabaseError> {
-        let flow = Self::get(id, redis).await?;
+    ) -> Result<Option<DBFlow>> {
+        let flow = Self::get(id, redis)
+            .await
+            .context("getting flow before conditional removal")?;
         if let Some(flow) = flow.as_ref()
             && predicate(flow)
         {
-            Self::remove(id, redis).await?;
+            Self::remove(id, redis)
+                .await
+                .context("removing flow after predicate matched")?;
         }
         Ok(flow)
     }
 
-    pub async fn remove(
-        id: &str,
-        redis: &RedisPool,
-    ) -> Result<Option<()>, DatabaseError> {
-        let mut redis = redis.connect().await?;
+    pub async fn remove(id: &str, redis: &RedisPool) -> Result<Option<()>> {
+        let mut redis = redis
+            .connect()
+            .await
+            .context("connecting to redis to remove flow")?;
         let key = redis.key().entity(FLOWS_NAMESPACE, id);
 
-        redis.delete(&key).await?;
+        redis
+            .delete(&key)
+            .await
+            .context("removing flow from redis")?;
         Ok(Some(()))
     }
 }

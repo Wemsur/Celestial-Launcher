@@ -1,20 +1,46 @@
+use crate::ErrorKind;
 use crate::event::InstancePayloadType;
 use crate::event::emit::emit_instance;
 use crate::state::instances::adapters::sqlite::instance_rows;
 use crate::state::{
-    CreateInstance, EditInstance, Instance, InstanceIconConfig, InstanceLink,
+    CreateInstance, EditInstance, Instance, IconConfig, InstanceLink,
     InstanceMetadata, InstanceSyncedOption, ModLoader, State,
 };
 
-#[tracing::instrument]
+use std::future::Future;
+
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn create(
+pub(crate) fn create(
     name: String,
     game_version: String,
     modloader: ModLoader,
     loader_version: Option<String>,
     icon_path: Option<String>,
-    icon_config: Option<InstanceIconConfig>,
+    icon_config: Option<IconConfig>,
+    link: InstanceLink,
+) -> impl Future<Output = crate::Result<InstanceMetadata>> + Send + 'static {
+    Box::pin(create_inner(
+        name,
+        game_version,
+        modloader,
+        loader_version,
+        icon_path,
+        icon_config,
+        link,
+        None,
+        None,
+    ))
+}
+
+#[tracing::instrument]
+#[allow(clippy::too_many_arguments)]
+async fn create_inner(
+    name: String,
+    game_version: String,
+    modloader: ModLoader,
+    loader_version: Option<String>,
+    icon_path: Option<String>,
+    icon_config: Option<IconConfig>,
     link: InstanceLink,
     library_path: Option<String>,
     instance_format: Option<String>,
@@ -47,8 +73,8 @@ pub(crate) async fn create(
         crate::state::get_instance(&instance.id, &state.pool)
             .await?
             .ok_or_else(|| {
-                crate::ErrorKind::InputError(
-                    "Created instance could not be loaded".to_string(),
+                ErrorKind::InputError(
+                    "created instance could not be loaded".to_string(),
                 )
                 .into()
             })
@@ -242,7 +268,7 @@ pub async fn edit(
     }
 
     // DB-backed instances (fallback for legacy + migrated)
-    crate::state::edit_instance(instance_id, patch, &state.pool).await?;
+    crate::state::edit_instance(instance_id, patch, &state).await?;
     let meta = crate::state::get_instance(instance_id, &state.pool).await?
         .ok_or_else(|| {
             crate::Error::from(crate::ErrorKind::InputError(
@@ -281,7 +307,7 @@ pub async fn remove(instance_id: &str) -> crate::Result<()> {
     let _instance =
         instance_rows::get_instance_display_info(instance_id, &state.pool)
             .await?;
-    crate::install::runner::cancel_jobs_for_instance_deletion(
+    let (_admission_guard, _target_guard) = crate::install::runner::cancel_jobs_for_instance_deletion(
         instance_id,
         &state,
     )

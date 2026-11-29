@@ -254,6 +254,7 @@ body.custom-bg-active .app-grid-layout {
 
 /* 2. 顶栏与状态栏：重新捕获鼠标 */
 body.custom-bg-active .app-grid-navbar,
+body.custom-bg-active .app-title-bar,
 body.custom-bg-active .app-grid-statusbar {
     background: transparent !important;
     position: relative;

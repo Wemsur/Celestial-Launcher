@@ -7,6 +7,7 @@ import {
 	createContext,
 	defineMessage,
 	getLatestMatchingInstallVersion,
+	newestVersionForChannel,
 	useVIntl,
 } from '@modrinth/ui'
 import { openUrl } from '@tauri-apps/plugin-opener'
@@ -32,6 +33,7 @@ import {
 	install_create_instance,
 	install_create_modpack_instance,
 	installJobInstanceId,
+	wait_for_install_job,
 } from '@/helpers/install'
 import {
 	add_project_from_version,
@@ -95,7 +97,7 @@ function resolveContentType(projectType?: Labrinth.Projects.v2.ProjectType) {
 function isVersionCompatible(
 	version: Labrinth.Versions.v2.Version,
 	project: Labrinth.Projects.v2.Project,
-	instance: GameInstance,
+	instance: Pick<GameInstance, 'game_version' | 'loader'>,
 ) {
 	return (
 		version.game_versions.includes(instance.game_version) &&
@@ -108,16 +110,23 @@ function isVersionCompatible(
 function findPreferredVersion(
 	versions: Labrinth.Versions.v2.Version[],
 	project: Labrinth.Projects.v2.Project,
-	instance: GameInstance,
+	instance: Pick<GameInstance, 'game_version' | 'loader' | 'update_channel'>,
 ) {
 	const projectType = project.project_type ?? 'mod'
 
 	return (
-		versions.find(
-			(v) =>
-				v.game_versions.includes(instance.game_version) &&
-				(projectType === 'mod' ? v.loaders.includes(instance.loader) : true),
-		) ?? versions.find((v) => isVersionCompatible(v, project, instance))
+		newestVersionForChannel(
+			versions.filter(
+				(v) =>
+					v.game_versions.includes(instance.game_version) &&
+					(projectType === 'mod' ? v.loaders.includes(instance.loader) : true),
+			),
+			instance.update_channel,
+		) ??
+		newestVersionForChannel(
+			versions.filter((v) => isVersionCompatible(v, project, instance)),
+			instance.update_channel,
+		)
 	)
 }
 
@@ -134,7 +143,7 @@ function sortLoaders(loaders: string[]): string[] {
 
 type InstallTargetInstance = Pick<
 	GameInstance,
-	'id' | 'name' | 'icon_path' | 'game_version' | 'loader'
+	'id' | 'name' | 'icon_path' | 'game_version' | 'loader' | 'update_channel'
 > & { library_path?: string | null }
 
 /**
@@ -466,15 +475,53 @@ export function createContentInstall(opts: {
 		installFailureRevisionByInstance.value = next
 	}
 
+	const contentInstallWaiters = new Map<string, (succeeded: boolean) => void>()
+
+	function contentInstallKey(instanceId: string, projectId: string) {
+		return `${instanceId}\0${projectId}`
+	}
+
+	/**
+	 * Registers a waiter for the background install started by `install_project_with_dependencies`.
+	 * Must be called before invoking the install so a fast completion event is not missed.
+	 */
+	function waitForContentInstall(instanceId: string, projectId: string) {
+		const key = contentInstallKey(instanceId, projectId)
+		contentInstallWaiters.get(key)?.(false)
+		let resolver: (succeeded: boolean) => void = () => {}
+		const result = new Promise<boolean>((resolve) => {
+			resolver = resolve
+		})
+		contentInstallWaiters.set(key, resolver)
+		return {
+			result,
+			cancel: () => {
+				if (contentInstallWaiters.get(key) === resolver) contentInstallWaiters.delete(key)
+			},
+		}
+	}
+
+	function settleContentInstall(instanceId: string, projectIds: string[], succeeded: boolean) {
+		const primaryProjectId = projectIds[0]
+		if (!primaryProjectId) return
+		const key = contentInstallKey(instanceId, primaryProjectId)
+		const resolve = contentInstallWaiters.get(key)
+		if (!resolve) return
+		contentInstallWaiters.delete(key)
+		resolve(succeeded)
+	}
+
 	opts.appEvents.on('instance', (event) => {
 		if (event.event === 'content_install_finished') {
 			markInstanceContentChanged(event.instance_id)
 			removeInstallingItems(event.instance_id, event.project_ids)
+			settleContentInstall(event.instance_id, event.project_ids, true)
 		} else if (event.event === 'content_install_failed') {
 			removeInstallingItems(event.instance_id, event.project_ids)
 			markInstanceContentInstallFailed(event.instance_id)
 			markInstanceContentChanged(event.instance_id)
 			opts.handleError(event.message)
+			settleContentInstall(event.instance_id, event.project_ids, false)
 		}
 	})
 
@@ -498,7 +545,6 @@ export function createContentInstall(opts: {
 	let pendingModpackInstall: {
 		project: Labrinth.Projects.v2.Project
 		version: string
-		source: string
 		callback: ContentInstallCallback
 		createInstanceCallback: (instanceId: string) => void
 	} | null = null
@@ -647,7 +693,6 @@ export function createContentInstall(opts: {
 		await nextTick()
 		if (hints?.showModal !== false) {
 			modalRef?.show()
-			trackEvent('ProjectInstallStart', { source: 'ProjectInstallModal' })
 		}
 
 		const gameVersionMetadataPromise = get_game_versions()
@@ -1017,6 +1062,7 @@ export function createContentInstall(opts: {
 		let plannedProjectIds: string[] = [currentProject.id]
 		addInstallingItem(instance.id, currentProject, version)
 
+		const installWaiter = waitForContentInstall(instance.id, currentProject.id)
 		try {
 			const request = {
 				project_id: currentProject.id,
@@ -1032,21 +1078,17 @@ export function createContentInstall(opts: {
 				plan.primary.project_id,
 				...plan.dependencies.map((dependency) => dependency.project_id),
 			)
+			if (!(await installWaiter.result)) {
+				if (storeInstance) storeInstance.installing = false
+				return
+			}
 			if (storeInstance) {
 				storeInstance.installed = true
 				storeInstance.installing = false
 			}
-			trackEvent('ProjectInstall', {
-				loader: selectedInstance.loader,
-				game_version: selectedInstance.game_version,
-				id: currentProject!.id,
-				version_id: version.id,
-				project_type: currentProject!.project_type,
-				title: currentProject!.title,
-				source: 'ProjectInstallModal',
-			})
 			currentCallback(version.id, installedProjectIds)
 		} catch (err) {
+			installWaiter.cancel()
 			if (storeInstance) storeInstance.installing = false
 			removeInstallingItems(instance.id, plannedProjectIds)
 			markInstanceContentInstallFailed(instance.id)
@@ -1083,7 +1125,6 @@ export function createContentInstall(opts: {
 
 		await nextTick()
 		incompatibilityWarningModalRef?.show(version.id)
-		trackEvent('ProjectInstallStart', { source: 'ProjectIncompatibilityWarningModal' })
 	}
 
 	async function handleIncompatibilityWarningInstall(version: Labrinth.Versions.v2.Version) {
@@ -1107,16 +1148,6 @@ export function createContentInstall(opts: {
 		markInstanceContentChanged(incompatibilityWarningInstance.id)
 		incompatibilityWarningModalRef?.hide()
 		removeInstallingItems(incompatibilityWarningInstance.id, [incompatibilityWarningProject.id])
-
-		trackEvent('ProjectInstall', {
-			loader: incompatibilityWarningInstance.loader,
-			game_version: incompatibilityWarningInstance.game_version,
-			id: incompatibilityWarningProject.id,
-			version_id: version.id,
-			project_type: incompatibilityWarningProject.project_type,
-			title: incompatibilityWarningProject.title,
-			source: 'ProjectIncompatibilityWarningModal',
-		})
 	}
 
 	function handleIncompatibilityWarningCancel() {
@@ -1154,6 +1185,7 @@ export function createContentInstall(opts: {
 			const id = installJobInstanceId(job)
 			if (!id) return
 			createdInstanceId = id
+			await wait_for_install_job(opts.appEvents, job.job_id)
 			addInstallingItem(id, currentProject!, version)
 
 			const plan = await install_project_with_dependencies(id, {
@@ -1163,19 +1195,6 @@ export function createContentInstall(opts: {
 			})
 			await addInstallingItemsForPlan(id, plan, currentProject!, version)
 			await opts.router.push(`/instance/${encodeURIComponent(id)}`)
-
-			trackEvent('InstanceCreate', {
-				source: 'ProjectInstallModal',
-			})
-			trackEvent('ProjectInstall', {
-				loader: data.loader,
-				game_version: data.gameVersion,
-				id: currentProject!.id,
-				version_id: version.id,
-				project_type: currentProject!.project_type,
-				title: currentProject!.title,
-				source: 'ProjectInstallModal',
-			})
 
 			currentCallback(version.id, resolvedProjectIds(plan))
 			modalRef?.hide()
@@ -1202,7 +1221,7 @@ export function createContentInstall(opts: {
 		projectId: string,
 		versionId?: string | null,
 		instanceId?: string | null,
-		source: string = 'unknown',
+		_source: string = 'unknown',
 		callback: ContentInstallCallback = () => {},
 		createInstanceCallback: (instanceId: string) => void = () => {},
 		hints?: { preferredLoader?: string; preferredGameVersion?: string; showProjectInfo?: boolean },
@@ -1234,8 +1253,8 @@ export function createContentInstall(opts: {
 			const packs = await list()
 			const existingPack = packs.find((pack) => pack.link?.project_id === project.id)
 
-			if (existingPack && !appSettings.getFeatureFlag('skip_non_essential_warnings')) {
-				pendingModpackInstall = { project, version, source, callback, createInstanceCallback }
+			if (existingPack && !appSettings.skipNonEssentialWarnings) {
+				pendingModpackInstall = { project, version, callback, createInstanceCallback }
 				modpackAlreadyInstalledModalRef?.show(existingPack.name, existingPack.id)
 				return
 			}
@@ -1277,6 +1296,7 @@ export function createContentInstall(opts: {
 				const installedProjectIds: string[] = [project.id]
 				let plannedProjectIds: string[] = [project.id]
 				addInstallingItem(instanceId, project, version)
+				const installWaiter = waitForContentInstall(instance.id, project.id)
 				try {
 					const request = {
 						project_id: project.id,
@@ -1292,18 +1312,14 @@ export function createContentInstall(opts: {
 						plan.primary.project_id,
 						...plan.dependencies.map((dependency) => dependency.project_id),
 					)
+					if (!(await installWaiter.result)) {
+						callback()
+						return
+					}
 
-					trackEvent('ProjectInstall', {
-						loader: instance.loader,
-						game_version: instance.game_version,
-						id: project.id,
-						project_type: project.project_type,
-						version_id: version.id,
-						title: project.title,
-						source,
-					})
 					callback(version.id, installedProjectIds)
 				} catch (err) {
+					installWaiter.cancel()
 					removeInstallingItems(instanceId, plannedProjectIds)
 					markInstanceContentInstallFailed(instanceId)
 					throw err

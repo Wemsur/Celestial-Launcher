@@ -7,10 +7,6 @@
 		width="544px"
 	>
 		<div v-if="requiredContentProject" class="flex w-full flex-col gap-6">
-			<p class="m-0 text-primary">
-				{{ formatMessage(messages.inviteWarning) }}
-			</p>
-
 			<div class="flex flex-col gap-2.5">
 				<div class="flex items-center justify-between">
 					<span class="font-semibold text-contrast">
@@ -138,6 +134,22 @@
 				</div>
 			</div>
 		</div>
+		<div v-else class="flex w-full flex-col gap-6">
+			<Admonition type="critical" :header="formatMessage(messages.unavailableHeader)">
+				{{ formatMessage(messages.unavailableDescription) }}
+			</Admonition>
+
+			<div class="flex w-full items-center justify-between gap-2">
+				<Button type="quiet" color="red" @click="handleReport">
+					<ReportIcon />
+					{{ formatMessage(commonMessages.reportButton) }}
+				</Button>
+				<Button @click="hide">
+					<XIcon />
+					{{ formatMessage(commonMessages.closeButton) }}
+				</Button>
+			</div>
+		</div>
 	</NewModal>
 
 	<ManagedContentModal
@@ -226,7 +238,12 @@ async function fetchData(versionId: string) {
 	const version = await get_version(versionId, 'bypass')
 	modpackVersion.value = version
 
-	if (version?.project_id) {
+	if (!version) {
+		console.warn(`InstallToPlayModal: modpack version ${versionId} is unavailable`)
+		return
+	}
+
+	if (version.project_id) {
 		requiredContentProject.value = await get_project(version.project_id, 'bypass')
 		externalFiles.value = [
 			...new Set(
@@ -297,7 +314,7 @@ async function openViewContents() {
 		const projectMap = new Map(projects.map((p: Labrinth.Projects.v2.Project) => [p.id, p]))
 
 		const contentItems: ContentItem[] = deps.map(
-			(dep: Labrinth.Versions.v2.Dependency): ContentItem => {
+			(dep: Labrinth.Versions.v2.Dependency, index: number): ContentItem => {
 				const depProject = dep.project_id ? projectMap.get(dep.project_id) : null
 				// @ts-expect-error - version_id is missing from the type for some reason
 				const depVersion = dep.version_id
@@ -306,6 +323,7 @@ async function openViewContents() {
 					: null
 
 				return {
+					id: dep.project_id ?? dep.file_name ?? `dependency-${index}`,
 					file_name: dep.file_name ?? depProject?.title ?? 'Unknown',
 					project_type: depProject?.project_type ?? 'mod',
 					has_update: false,
@@ -349,7 +367,18 @@ async function show(
 	externalFiles.value = []
 	onInstallComplete.value = callback
 
-	if (modpackVersionIdVal) await fetchData(modpackVersionIdVal)
+	if (modpackVersionIdVal) {
+		try {
+			await fetchData(modpackVersionIdVal)
+		} catch (error) {
+			console.error(
+				`InstallToPlayModal: failed to load modpack version ${modpackVersionIdVal}`,
+				error,
+			)
+		}
+	} else {
+		console.warn(`InstallToPlayModal: server project ${projectVal.id} has no modpack version`)
+	}
 
 	modal.value?.show(e)
 	await nextTick()
@@ -368,11 +397,6 @@ const messages = defineMessages({
 	installToPlay: {
 		id: 'app.modal.install-to-play.header',
 		defaultMessage: 'Install to play',
-	},
-	inviteWarning: {
-		id: 'app.modal.install-to-play.invite-warning',
-		defaultMessage:
-			'This invite was created by another Modrinth user, not Modrinth. Only accept invites from people you trust.',
 	},
 	sharedInstance: {
 		id: 'app.modal.install-to-play.shared-instance',
@@ -414,6 +438,15 @@ const messages = defineMessages({
 	dontInstall: {
 		id: 'app.modal.install-to-play.external-files-dont-install',
 		defaultMessage: "Don't install",
+	},
+	unavailableHeader: {
+		id: 'app.modal.install-to-play.unavailable-header',
+		defaultMessage: "This server's modpack isn't available",
+	},
+	unavailableDescription: {
+		id: 'app.modal.install-to-play.unavailable-description',
+		defaultMessage:
+			"The modpack version this server uses can't be downloaded right now. It may be unpublished or under review. Try again later, or contact the server owner.",
 	},
 })
 

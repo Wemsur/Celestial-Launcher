@@ -1,7 +1,7 @@
 <template>
-	<img
-		v-if="src && !failed"
-		ref="img"
+	<FullImage
+		v-if="cachedSrc && !failed"
+		ref="imgComponent"
 		class="avatar shrink-0"
 		:style="`--_size: ${cssSize}`"
 		:class="{
@@ -11,14 +11,24 @@
 			padded: padTransparentCorners && hasTransparentCorners,
 			raised: raised,
 			pixelated: pixelated,
+			'fade-in': fadeIn,
+			'fade-in-pending': fadeIn && !imageLoaded,
 		}"
-		:src="src"
+		:src="cachedSrc"
+		:raw-src="rawSrc ?? (isCachedIcon ? src : undefined)"
+		:crossorigin="isCachedIcon ? 'anonymous' : undefined"
 		:alt="alt"
 		:loading="loading"
 		referrerpolicy="no-referrer"
 		@load="onLoad"
 		@error="onError"
-		@contextmenu="onFullImageContextMenu($event, rawSrc)"
+	/>
+	<span
+		v-else-if="cachedIconPending"
+		class="avatar shrink-0 animate-pulse"
+		:style="`--_size: ${cssSize}`"
+		:class="{ circle: circle, 'no-shadow': noShadow, raised: raised }"
+		aria-hidden="true"
 	/>
 	<svg
 		v-else
@@ -53,15 +63,17 @@
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import { avatarTintHue } from '#ui/utils/avatar-tint'
-import { useDebugLogger, useFullImageContextMenu } from '../../composables'
+import { useDebugLogger } from '../../composables'
+import { useCachedIcon } from '../../composables/use-cached-icon'
+import FullImage from './FullImage.vue'
 
-const onFullImageContextMenu = useFullImageContextMenu()
 const debug = useDebugLogger('Avatar')
 
 const pixelated = ref(false)
 const hasTransparentCorners = ref(false)
 const hasDetectedCorners = ref(false)
-const img = useTemplateRef<HTMLImageElement>('img')
+const imgComponent = useTemplateRef<InstanceType<typeof FullImage>>('imgComponent')
+const img = computed(() => imgComponent.value?.img ?? null)
 const failed = ref(false)
 let detectionTimeout: number | undefined
 let detectingSource: string | undefined
@@ -85,6 +97,7 @@ const props = withDefaults(
 		loading?: 'eager' | 'lazy'
 		raised?: boolean
 		tintBy?: string | null
+		cacheIcon?: boolean
 	}>(),
 	{
 		src: null,
@@ -97,6 +110,7 @@ const props = withDefaults(
 		loading: 'eager',
 		raised: false,
 		tintBy: null,
+		cacheIcon: false,
 	},
 )
 
@@ -109,17 +123,33 @@ const LEGACY_PRESETS: Record<string, string> = {
 }
 
 const cssSize = computed(() => LEGACY_PRESETS[props.size] ?? props.size)
+const { src: cachedIconSrc, pending: cachedIconPending } = useCachedIcon(() =>
+	props.cacheIcon ? props.src : null,
+)
+const cachedSrc = computed(() => (props.cacheIcon ? cachedIconSrc.value : (props.src ?? undefined)))
+const fadeIn = ref(false)
+const imageLoaded = ref(false)
 
 watch(
-	() => props.src,
-	() => {
-		clearDetectionTimeout()
-		detectingSource = undefined
-		failed.value = false
-		hasTransparentCorners.value = false
-		hasDetectedCorners.value = false
+	cachedIconPending,
+	(pending) => {
+		if (pending) fadeIn.value = true
 	},
+	{ immediate: true },
 )
+
+const isCachedIcon = computed(
+	() => props.cacheIcon && !!cachedSrc.value && cachedSrc.value !== props.src,
+)
+
+watch(cachedSrc, () => {
+	clearDetectionTimeout()
+	detectingSource = undefined
+	failed.value = false
+	imageLoaded.value = false
+	hasTransparentCorners.value = false
+	hasDetectedCorners.value = false
+})
 
 onMounted(() => {
 	const image = img.value
@@ -151,6 +181,7 @@ function onError(e) {
 function onLoad() {
 	const image = img.value
 	if (!image) return
+	imageLoaded.value = true
 	const source = image.currentSrc
 	if (detectingSource === source) return
 
@@ -167,7 +198,7 @@ function onLoad() {
 	detectingSource = source
 	clearDetectionTimeout()
 
-	if (canReadImagePixels(source)) {
+	if (canReadImagePixels(source) || image.crossOrigin === 'anonymous') {
 		const transparentCorners = detectTransparentCorners(image)
 		if (transparentCorners !== null) {
 			detectingSource = undefined
@@ -298,6 +329,14 @@ const tint = computed(() => {
 
 	&.pixelated {
 		image-rendering: pixelated;
+	}
+
+	&.fade-in {
+		transition: opacity 0.2s ease-out;
+	}
+
+	&.fade-in-pending {
+		opacity: 0;
 	}
 
 	&.detecting {

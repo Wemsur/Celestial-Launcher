@@ -3,22 +3,22 @@
     "defaultMessage": "הוסף תיאור"
   },
   "nags.add-icon.description": {
-    "defaultMessage": "הוספת אייקון ייחודי, רלוונטי ומושך גורמת לפרויקט שלך להיות קל לזיהוי ועוזרת לו להתבלט."
+    "defaultMessage": "הוספת אייקון ייחודי, רלוונטי ומושך גורם לפרויקט שלך להיות קל לזיהוי ועוזר לו להתבלט."
   },
   "nags.add-icon.title": {
-    "defaultMessage": "הוסף אייקון"
+    "defaultMessage": "הוספת אייקון"
   },
   "nags.add-java-address.description": {
-    "defaultMessage": "הוסף את כתובת ה-IP והפורט שבהם נגני Java Edition יכולים להשתמש כדי להצטרף לשרת שלך."
+    "defaultMessage": "הוספת כתובת ה-IP והפורט שבהם שחקני Java Edition יכולים להשתמש כדי להצטרף לשרת שלך."
   },
   "nags.add-java-address.title": {
-    "defaultMessage": "הוסף כתובת ג'אווה"
+    "defaultMessage": "הוספת כתובת ג'אווה"
   },
   "nags.add-license-details.description": {
-    "defaultMessage": "תוסיף לינק ושם או SPDX איידי של ליצנסיה שלך."
+    "defaultMessage": "הוספת קישור תקף ושם או מזהה SPDX בשביל הרישיון המותאם אישית שלך."
   },
   "nags.add-license-details.title": {
-    "defaultMessage": "תוסיף פרטים של ליצנסיה"
+    "defaultMessage": "הוספת פרטי רישיון"
   },
   "nags.add-links-server.title": {
     "defaultMessage": "הוסף קישורים חיצוניים"
@@ -44,8 +44,8 @@
   "nags.edit-description.title": {
     "defaultMessage": "ערוך תיאור"
   },
-  "nags.edit-license.title": {
-    "defaultMessage": "ערוך רישיון"
+  "nags.edit-gallery.title": {
+    "defaultMessage": "עריכת גלריה"
   },
   "nags.edit-summary.title": {
     "defaultMessage": "ערוך סיכום"
@@ -53,11 +53,20 @@
   "nags.edit-tags.title": {
     "defaultMessage": "ערוך תגיות"
   },
+  "nags.edit-title.title": {
+    "defaultMessage": "עריכת שם"
+  },
   "nags.feature-gallery-image.description": {
     "defaultMessage": "תמונת הגלריה המובלטת היא לרוב הרושם הראשוני של הפרויקט שלך."
   },
   "nags.feature-gallery-image.title": {
     "defaultMessage": "הבלט תמונה בגלריה"
+  },
+  "nags.gallery-text-profanity.description": {
+    "defaultMessage": "הכותרות והתיאורים של תמונות הגלריה שלך אינם יכולים לכלול שפה גסה. זוהה: \"{value}\"."
+  },
+  "nags.gallery-text-slur.description": {
+    "defaultMessage": "הכותרות והתיאורים של תמונות הגלריה שלך אינם יכולים להכיל מונחים פוגעניים. זוהה: \"{value}\"."
   },
   "nags.gallery.title": {
     "defaultMessage": "בקר בדף הגלריה"
@@ -65,14 +74,23 @@
   "nags.gpl-license-source-required.title": {
     "defaultMessage": "ספק קוד מקור"
   },
-  "nags.invalid-license-url.description.default": {
-    "defaultMessage": "כתובת ה-URL של הרישיון אינה חוקית."
+  "nags.invalid-gallery-text.title": {
+    "defaultMessage": "שינוי טקסט תמונת הגלריה"
   },
   "nags.invalid-license-url.description.malformed": {
     "defaultMessage": "כתובת ה-URL של הרישיון נראית פגומה. אנא ספק כתובת URL חוקית לטקסט הרישיון שלך."
   },
   "nags.invalid-license-url.title": {
     "defaultMessage": "הוסף קישור רישיון חוקי"
+  },
+  "nags.invalid-project-description.title": {
+    "defaultMessage": "שינוי התיאור"
+  },
+  "nags.invalid-project-name.title": {
+    "defaultMessage": "שינוי שם הפרויקט"
+  },
+  "nags.invalid-project-summary.title": {
+    "defaultMessage": "שינוי הסיכום"
   },
   "nags.long-headers.title": {
     "defaultMessage": "קצר כותרות"
@@ -89,9 +107,6 @@
   "nags.missing-alt-text.title": {
     "defaultMessage": "הוסף טקסט חלופי לתמונה"
   },
-  "nags.misused-discord-link.title": {
-    "defaultMessage": "העבר את הזמנת הדיסקורד"
-  },
   "nags.moderation.title": {
     "defaultMessage": "בקר בשרשור פיקוח ובקרה"
   },
@@ -103,6 +118,18 @@
   },
   "nags.multiple-resolution-tags.title": {
     "defaultMessage": "בחר רזולוציה נכונה"
+  },
+  "nags.project-name-version.title": {
+    "defaultMessage": "שינוי שם הפרויקט"
+  },
+  "nags.project-summary-spam.title": {
+    "defaultMessage": "מחק ספאם מהסיכום"
+  },
+  "nags.review-permissions.description": {
+    "defaultMessage": "ודא שסיפקת הוכחה לכך שיש לך אישור להפיץ כל תוכן חיצוני ב-Modpack שלך."
+  },
+  "nags.review-permissions.title": {
+    "defaultMessage": "בדוק אישור תוכן"
   },
   "nags.select-compatibility.description": {
     "defaultMessage": "בחר באילו גרסאות השרת שלך תומך, בחר חבילת מודדים, או העלה משלך."
@@ -116,11 +143,20 @@
   "nags.select-country.title": {
     "defaultMessage": "בחר אזור"
   },
+  "nags.select-environment.description": {
+    "defaultMessage": "ציין את הסביבה שבו הפרויקט שלך יכול לרוץ."
+  },
+  "nags.select-environment.title": {
+    "defaultMessage": "בחר סביבה"
+  },
   "nags.select-language.description": {
     "defaultMessage": "רשום את השפה או השפות הנתמכות על ידי השרת שלך."
   },
   "nags.select-language.title": {
     "defaultMessage": "בחירת שפה"
+  },
+  "nags.select-license.description": {
+    "defaultMessage": "בחר את הרישיון שלפיו מופץ ה-{type} שלך."
   },
   "nags.select-license.title": {
     "defaultMessage": "בחירת רישיון"
@@ -134,26 +170,59 @@
   "nags.server.title": {
     "defaultMessage": "בקר בהגדרות השרת"
   },
+  "nags.settings.disclosures.title": {
+    "defaultMessage": "עבור אל הגדרות החשיפה"
+  },
   "nags.settings.license.title": {
-    "defaultMessage": "בקר בהגדרות הרישיון"
+    "defaultMessage": "מעבר להגדרות הרישיון"
   },
   "nags.settings.links.title": {
-    "defaultMessage": "בקר בהגדרות הקישורים"
+    "defaultMessage": "מעבר להגדרות הקישורים"
+  },
+  "nags.settings.permissions.title": {
+    "defaultMessage": "מעבר להגדרות ההרשאות"
   },
   "nags.settings.tags.title": {
-    "defaultMessage": "בקר בהגדרות התגיות"
+    "defaultMessage": "מעבר להגדרות התגיות"
   },
   "nags.settings.title": {
-    "defaultMessage": "בקר בהגדרות כלליות"
+    "defaultMessage": "מעבר להגדרות הכלליות"
+  },
+  "nags.settings.versions.title": {
+    "defaultMessage": "מעבר להגדרות הגרסאות"
+  },
+  "nags.summary-special-formatting.description": {
+    "defaultMessage": "הסיכום שלך אינו יכול להכיל Markdown או HTML, מכיוון שניתן להציג בו רק טקסט פשוט."
+  },
+  "nags.summary-special-formatting.title": {
+    "defaultMessage": "תיקון פורמט סיכום"
   },
   "nags.summary-too-short.title": {
-    "defaultMessage": "הארך את התקציר"
+    "defaultMessage": "הארכת התקציר"
+  },
+  "nags.too-many-languages.description": {
+    "defaultMessage": "בחרת {languageCount, plural, one {שפה #} other {# שפות}}. אנא ציין רק את השפות שהשרת שלך תומך בהן באופן פעיל."
+  },
+  "nags.too-many-languages.title": {
+    "defaultMessage": "בחירת שפות מדויקות"
+  },
+  "nags.too-many-tags-server.description": {
+    "defaultMessage": "בחרת {tagCount, plural, one {תגית #} other {# תגיות}}. אנא צמצם את המספר ל-{maxTagCount} או פחות, כדי להבטיח שהשרת שלך יופיע בתוצאות חיפוש רלוונטיות."
   },
   "nags.too-many-tags-server.title": {
     "defaultMessage": "בחר תגים מדוייקים"
   },
+  "nags.too-many-tags.description": {
+    "defaultMessage": "בחרת {tagCount, plural, one {תגית #} other {# תגיות}}. אנא צמצם את המספר ל-{maxTagCount} או פחות, כדי להבטיח שהפרויקט שלך יופיע בתוצאות חיפוש רלוונטיות."
+  },
   "nags.too-many-tags.title": {
     "defaultMessage": "בחר תגים מדוייקים"
+  },
+  "nags.upload-gallery-image.description": {
+    "defaultMessage": "נדרש לפחות תמונה אחת כדי להראות את תוכן ה{type} שלך."
+  },
+  "nags.upload-gallery-image.description-resourcepack": {
+    "defaultMessage": "נדרש לפחות תמונת גלריה אחת כדי להראות את תוכן הטקסטורה, חוץ מטקסטורות סאונד או התאמה מקומית. אם זה מתאר את הטקסטורה, בבקשה תבחר\\י את התגית הנכונה."
   },
   "nags.upload-gallery-image.description-shader": {
     "defaultMessage": "צריך לעלות אפילו שלוש תמונות כדי לרואת את השיידר בסיטואציות שונות."
@@ -169,5 +238,8 @@
   },
   "nags.visit-links-settings.title": {
     "defaultMessage": "בקר בהגדרות הקישורים"
+  },
+  "project-review.issue-target.version": {
+    "defaultMessage": "שינוי גרסה"
   }
 }

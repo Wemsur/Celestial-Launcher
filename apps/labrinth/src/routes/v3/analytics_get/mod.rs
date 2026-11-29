@@ -22,9 +22,9 @@ use std::{
 
 use crate::database::{PgPool, models::DBUserId};
 use actix_web::{HttpRequest, post, web};
+use anyhow::anyhow;
 use ariadne::ids::UserId;
 use chrono::{DateTime, TimeDelta, Utc};
-use eyre::eyre;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -36,15 +36,12 @@ use crate::{
     database::{
         self, DBProject,
         models::version_item::VersionQueryResult,
-        models::{
-            DBAffiliateCode, DBAffiliateCodeId, DBProjectId, DBUser, DBVersion,
-            DBVersionId,
-        },
+        models::{DBProjectId, DBUser, DBVersion, DBVersionId},
     },
     models::{
-        ids::{AffiliateCodeId, ProjectId, VersionId},
+        ids::{ProjectId, VersionId},
         pats::Scopes,
-        projects::ProjectStatus,
+        projects::LegacyProjectStatus,
         teams::ProjectPermissions,
         threads::MessageBody,
         v3::{analytics::DownloadReason, projects::Project, users::User},
@@ -65,8 +62,7 @@ pub fn config(cfg: &mut actix_web::web::ServiceConfig) {
 // request
 
 /// Requests analytics data, aggregating over all possible analytics sources
-/// like projects and affiliate codes, returning the data in a list of time
-/// slices.
+/// like projects, returning the data in a list of time slices.
 #[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct GetRequest {
     /// What time range to return statistics for.
@@ -167,8 +163,8 @@ pub enum ProjectAnalyticsEventKind {
     },
     /// Project changed status.
     StatusChanged {
-        status_from: ProjectStatus,
-        status_to: ProjectStatus,
+        status_from: LegacyProjectStatus,
+        status_to: LegacyProjectStatus,
     },
 }
 
@@ -189,7 +185,7 @@ pub async fn fetch_analytics(
     session_queue: web::Data<AuthQueue>,
     clickhouse: web::Data<clickhouse::Client>,
 ) -> Result<web::Json<GetResponse>, ApiError> {
-    let (scopes, user) = get_user_from_headers(
+    let user = get_user_from_headers(
         &http_req,
         &**pool,
         &redis,
@@ -197,11 +193,11 @@ pub async fn fetch_analytics(
         Scopes::ANALYTICS,
     )
     .await
-    .wrap_auth_err("authenticating API request")?;
+    .auth_context("authenticating API request")?;
 
     let full_time_range = req.time_range.end - req.time_range.start;
     if full_time_range < TimeDelta::zero() {
-        return Err(ApiError::Request(eyre::eyre!(
+        return Err(ApiError::Request(anyhow!(
             "End date must be after start date",
         )));
     }
@@ -209,17 +205,17 @@ pub async fn fetch_analytics(
     let (num_time_slices, resolution) = match req.time_range.resolution {
         TimeRangeResolution::Slices(slices) => {
             let slices = i32::try_from(slices.get())
-                .map_err(|err| eyre::eyre!(err))
-                .wrap_request_err("number of slices must fit into an `i32`")?;
+                .map_err(|err| anyhow!(err))
+                .request_context("number of slices must fit into an `i32`")?;
             let resolution = full_time_range / slices;
             (slices as usize, resolution)
         }
         TimeRangeResolution::Minutes(resolution_minutes) => {
             let resolution_minutes = i64::try_from(resolution_minutes.get())
-                .map_err(|err| eyre::eyre!(err))
-                .wrap_request_err("resolution must fit into a `i64`")?;
+                .map_err(|err| anyhow!(err))
+                .request_context("resolution must fit into a `i64`")?;
             let resolution = TimeDelta::try_minutes(resolution_minutes)
-                .wrap_request_err_with(|| "resolution overflow")?;
+                .request_context_with(|| "resolution overflow")?;
 
             let num_slices =
                 full_time_range.as_seconds_f64() / resolution.as_seconds_f64();
@@ -229,12 +225,12 @@ pub async fn fetch_analytics(
     };
 
     if num_time_slices > MAX_TIME_SLICES {
-        return Err(ApiError::Request(eyre!(
+        return Err(ApiError::Request(anyhow!(
             "Resolution is too fine or range is too large - maximum of {MAX_TIME_SLICES} time slices, was {num_time_slices}"
         )));
     }
     if resolution < MIN_RESOLUTION {
-        return Err(ApiError::Request(eyre!(
+        return Err(ApiError::Request(anyhow!(
             "Resolution must be at least {MIN_RESOLUTION}, was {resolution}",
         )));
     }
@@ -243,9 +239,9 @@ pub async fn fetch_analytics(
 
     let project_ids = {
         if req.project_ids.is_empty() {
-            DBUser::get_projects(user.id.into(), &**pool, &redis)
+            DBUser::get_projects(user.user.id.into(), &**pool, &redis)
                 .await
-                .wrap_internal_err("fetching users from database")?
+                .internal_context("fetching users from database")?
         } else {
             req.project_ids
                 .iter()
@@ -257,7 +253,7 @@ pub async fn fetch_analytics(
     let project_ids =
         filter_allowed_project_ids(&project_ids, &user, &pool, &redis)
             .await
-            .wrap_api_err("filtering allowed project ids")?;
+            .api_context("filtering allowed project ids")?;
 
     let project_id_values =
         project_ids.iter().map(|id| id.0).collect::<Vec<_>>();
@@ -271,7 +267,7 @@ pub async fn fetch_analytics(
     )
     .fetch_all(&**pool)
     .await
-    .wrap_internal_err("fetching parent versions from database")?;
+    .internal_context("fetching parent versions from database")?;
     let parent_version_ids = parent_versions
         .iter()
         .map(|version| DBVersionId(version.id))
@@ -283,7 +279,7 @@ pub async fn fetch_analytics(
     let parent_version_data =
         DBVersion::get_many(&parent_version_ids, &**pool, &redis)
             .await
-            .wrap_internal_err("fetching versions from database")?;
+            .internal_context("fetching versions from database")?;
     let visible_version_ids = filter_visible_version_ids(
         parent_version_data
             .iter()
@@ -294,7 +290,7 @@ pub async fn fetch_analytics(
         &redis,
     )
     .await
-    .wrap_api_err("filtering visible version ids")?;
+    .api_context("filtering visible version ids")?;
     let mut project_events = parent_version_data
         .iter()
         .filter(|version| {
@@ -319,17 +315,10 @@ pub async fn fetch_analytics(
             &pool,
         )
         .await
-        .wrap_api_err("fetching project status change events")?,
+        .api_context("fetching project status change events")?,
     );
     project_events.sort_by_key(|event| event.timestamp);
 
-    let affiliate_code_ids =
-        DBAffiliateCode::get_by_affiliate(user.id.into(), &**pool)
-            .await
-            .wrap_internal_err("fetching affiliate codes from database")?
-            .into_iter()
-            .map(|code| code.id)
-            .collect::<Vec<_>>();
     let project_loaders = project_loader_map(&parent_version_data);
 
     let mut query_clickhouse_cx = QueryClickhouseContext {
@@ -339,20 +328,19 @@ pub async fn fetch_analytics(
         time_slices: &mut time_slices,
         project_ids: &project_ids,
         parent_version_ids: &parent_version_ids,
-        affiliate_code_ids: &affiliate_code_ids,
         project_loaders: &project_loaders,
     };
 
     if let Some(metrics) = &req.return_metrics.project_views {
         metrics::fetch_project_views(&mut query_clickhouse_cx, metrics)
             .await
-            .wrap_api_err("fetching project views")?;
+            .api_context("fetching project views")?;
     }
 
     if let Some(metrics) = &req.return_metrics.project_downloads {
         metrics::fetch_project_downloads(&mut query_clickhouse_cx, metrics)
             .await
-            .wrap_api_err("fetching project downloads")?;
+            .api_context("fetching project downloads")?;
     }
 
     if let Some(metrics) = &req.return_metrics.project_playtime {
@@ -362,18 +350,12 @@ pub async fn fetch_analytics(
             metrics,
         )
         .await
-        .wrap_api_err("fetching project playtime")?;
-    }
-
-    if let Some(metrics) = &req.return_metrics.affiliate_code_clicks {
-        metrics::fetch_affiliate_code_clicks(&mut query_clickhouse_cx, metrics)
-            .await
-            .wrap_api_err("fetching affiliate code clicks")?;
+        .api_context("fetching project playtime")?;
     }
 
     if let Some(metrics) = &req.return_metrics.project_revenue {
-        if !scopes.contains(Scopes::PAYOUTS_READ) {
-            return Err(ApiError::Auth(eyre::eyre!(
+        if !user.scopes.contains(Scopes::PAYOUTS_READ) {
+            return Err(ApiError::Auth(anyhow!(
                 AuthenticationError::InvalidCredentials
             )));
         }
@@ -389,11 +371,11 @@ pub async fn fetch_analytics(
                 AND tm.accepted
             ",
             &project_id_values,
-            DBUserId::from(user.id).0,
+            DBUserId::from(user.user.id).0,
         )
         .fetch_all(&**pool)
         .await
-        .wrap_internal_err("fetching user IDs from database")?
+        .internal_context("fetching user IDs from database")?
         .into_iter()
         .map(|row| row.id)
         .collect::<Vec<_>>();
@@ -405,52 +387,20 @@ pub async fn fetch_analytics(
             num_time_slices,
             &project_id_values,
             &user_id_bucket_project_ids,
-            user.role.is_mod(),
+            user.scopes.contains(Scopes::MODERATION_READ),
             metrics,
         )
         .await
-        .wrap_api_err("checking mod")?;
-    }
-
-    if let Some(metrics) = &req.return_metrics.affiliate_code_conversions {
-        metrics::fetch_affiliate_code_conversions(
-            &pool,
-            &mut time_slices,
-            &req,
-            user.id.into(),
-            num_time_slices,
-            metrics,
-        )
-        .await
-        .wrap_api_err("fetching affiliate code conversions")?;
-    }
-
-    if let Some(metrics) = &req.return_metrics.affiliate_code_revenue {
-        if !scopes.contains(Scopes::PAYOUTS_READ) {
-            return Err(ApiError::Auth(eyre::eyre!(
-                AuthenticationError::InvalidCredentials
-            )));
-        }
-
-        metrics::fetch_affiliate_code_revenue(
-            &pool,
-            &mut time_slices,
-            &req,
-            user.id.into(),
-            num_time_slices,
-            metrics,
-        )
-        .await
-        .wrap_api_err("fetching affiliate code revenue")?;
+        .api_context("checking mod")?;
     }
 
     let projects =
         fetch_response_projects(&mut time_slices, &user, &pool, &redis)
             .await
-            .wrap_api_err("fetching response projects")?;
+            .api_context("fetching response projects")?;
     let users = fetch_response_users(&time_slices, &pool, &redis)
         .await
-        .wrap_api_err("fetching response users")?;
+        .api_context("fetching response users")?;
 
     Ok(web::Json(GetResponse {
         metrics: time_slices,
@@ -526,7 +476,7 @@ pub(crate) fn normalize_loader_for_project(
 
 async fn fetch_response_projects(
     time_slices: &mut [TimeSlice],
-    user: &crate::models::users::User,
+    user: &crate::auth::UserWithScopes,
     pool: &PgPool,
     redis: &RedisPool,
 ) -> Result<HashMap<ProjectId, Project>, ApiError> {
@@ -534,9 +484,7 @@ async fn fetch_response_projects(
 
     for time_slice in &*time_slices {
         for data in &time_slice.0 {
-            let AnalyticsData::Project(project) = data else {
-                continue;
-            };
+            let AnalyticsData::Project(project) = data;
 
             let source_project_id = DBProjectId::from(project.source_project);
             if source_project_id.0 != 0 {
@@ -554,7 +502,7 @@ async fn fetch_response_projects(
     let project_ids = project_ids.into_iter().collect::<Vec<_>>();
     let projects = DBProject::get_many_ids(&project_ids, pool, redis)
         .await
-        .wrap_api_err("fetching analytics projects")?;
+        .internal_context("fetching analytics projects")?;
     let visible_project_ids = filter_visible_project_ids(
         projects.iter().map(|project| &project.inner).collect(),
         &Some(user.clone()),
@@ -562,7 +510,7 @@ async fn fetch_response_projects(
         false,
     )
     .await
-    .wrap_api_err("filtering visible project ids")?
+    .api_context("filtering visible project ids")?
     .into_iter()
     .collect::<HashSet<_>>();
 
@@ -587,9 +535,7 @@ async fn fetch_response_users(
 
     for time_slice in time_slices {
         for data in &time_slice.0 {
-            let AnalyticsData::Project(project) = data else {
-                continue;
-            };
+            let AnalyticsData::Project(project) = data;
 
             if let ProjectMetrics::Revenue(revenue) = &project.metrics
                 && let Some(user_id) = revenue.user_id
@@ -606,7 +552,7 @@ async fn fetch_response_users(
 
     let users = DBUser::get_many_ids(&user_ids, pool, redis)
         .await
-        .wrap_internal_err("fetching users from database")?;
+        .internal_context("fetching users from database")?;
 
     Ok(users
         .into_iter()
@@ -623,9 +569,7 @@ fn filter_response_project_ids(
 ) {
     for time_slice in time_slices {
         time_slice.0.retain_mut(|data| {
-            let AnalyticsData::Project(project) = data else {
-                return true;
-            };
+            let AnalyticsData::Project(project) = data;
 
             let source_project_id = DBProjectId::from(project.source_project);
             if source_project_id.0 != 0
@@ -676,7 +620,7 @@ async fn fetch_project_status_change_events(
     )
     .fetch_all(&**pool)
     .await
-    .wrap_internal_err(
+    .internal_context(
         "querying database for `fetch_project_status_change_events`",
     )?;
 
@@ -710,22 +654,13 @@ pub(crate) struct QueryClickhouseContext<'a> {
     pub(crate) time_slices: &'a mut [TimeSlice],
     pub(crate) project_ids: &'a [DBProjectId],
     pub(crate) parent_version_ids: &'a [DBVersionId],
-    pub(crate) affiliate_code_ids: &'a [DBAffiliateCodeId],
     pub(crate) project_loaders: &'a HashMap<DBProjectId, HashSet<String>>,
-}
-
-#[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct ClickhouseQueryParams {
-    pub(crate) project_ids: bool,
-    pub(crate) parent_version_ids: bool,
-    pub(crate) affiliate_code_ids: bool,
 }
 
 pub(crate) enum ClickhouseFilterParam<'a> {
     String(&'a [String]),
     Bool(&'static str, &'a [bool]),
     VersionId(&'a [VersionId]),
-    AffiliateCodeId(&'a [AffiliateCodeId]),
     DownloadReason(&'a [DownloadReason]),
 }
 
@@ -751,13 +686,6 @@ impl ClickhouseFilterParam<'_> {
                     .collect::<Vec<_>>();
                 query.bind(values)
             }
-            Self::AffiliateCodeId(values) => {
-                let values = values
-                    .iter()
-                    .map(|id| DBAffiliateCodeId::from(*id))
-                    .collect::<Vec<_>>();
-                query.bind(values)
-            }
             Self::DownloadReason(values) => {
                 let values =
                     values.iter().map(ToString::to_string).collect::<Vec<_>>();
@@ -765,85 +693,6 @@ impl ClickhouseFilterParam<'_> {
             }
         }
     }
-}
-
-impl ClickhouseQueryParams {
-    pub(crate) const fn empty() -> Self {
-        Self {
-            project_ids: false,
-            parent_version_ids: false,
-            affiliate_code_ids: false,
-        }
-    }
-}
-
-impl std::ops::BitOr for ClickhouseQueryParams {
-    type Output = Self;
-
-    fn bitor(self, rhs: Self) -> Self::Output {
-        Self {
-            project_ids: self.project_ids || rhs.project_ids,
-            parent_version_ids: self.parent_version_ids
-                || rhs.parent_version_ids,
-            affiliate_code_ids: self.affiliate_code_ids
-                || rhs.affiliate_code_ids,
-        }
-    }
-}
-
-pub(crate) async fn query_clickhouse<Row>(
-    cx: &mut QueryClickhouseContext<'_>,
-    query: &str,
-    params: ClickhouseQueryParams,
-    use_columns: &[(&str, bool)],
-    filter_params: Vec<ClickhouseFilterParam<'_>>,
-    row_filter: impl Fn(&Row::Value<'_>) -> bool,
-    // I hate using the hidden type Row::Value here, but it's what next() returns, so I see no other option
-    row_get_bucket: impl Fn(&Row::Value<'_>) -> u64,
-    row_to_analytics: impl Fn(Row::Value<'_>) -> AnalyticsData,
-) -> Result<(), ApiError>
-where
-    Row: clickhouse::RowRead + serde::de::DeserializeOwned + std::fmt::Debug,
-{
-    let mut query = cx
-        .clickhouse
-        .query(query)
-        .param("time_range_start", cx.req.time_range.start.timestamp())
-        .param("time_range_end", cx.req.time_range.end.timestamp())
-        .param("time_slices", cx.time_slices.len());
-    if params.project_ids {
-        query = query.bind(cx.project_ids);
-    }
-    if params.parent_version_ids {
-        query = query.bind(cx.parent_version_ids);
-    }
-    if params.affiliate_code_ids {
-        query = query.bind(cx.affiliate_code_ids);
-    }
-    for (param_name, used) in use_columns {
-        query = query.param(param_name, used)
-    }
-    for filter_param in filter_params {
-        query = filter_param.bind(query);
-    }
-    let mut cursor = query
-        .fetch::<Row>()
-        .wrap_internal_err("fetching analytics pagination cursor")?;
-
-    while let Some(row) = cursor
-        .next()
-        .await
-        .wrap_internal_err("querying database for `query_clickhouse`")?
-    {
-        if !row_filter(&row) {
-            continue;
-        }
-        let bucket = row_get_bucket(&row) as usize;
-        add_to_time_slice(cx.time_slices, bucket, row_to_analytics(row))
-            .wrap_api_err("executing `row_to_analytics`")?;
-    }
-
-    Ok(())
 }
 
 pub(crate) fn add_to_time_slice(
@@ -862,7 +711,7 @@ pub(crate) fn add_to_time_slice(
     };
 
     let num_time_slices = time_slices.len();
-    let slice = time_slices.get_mut(bucket).wrap_request_err_with(|| format!("bucket {bucket} returned by query out of range for {num_time_slices} - query bug!"))?;
+    let slice = time_slices.get_mut(bucket).request_context_with(|| format!("bucket {bucket} returned by query out of range for {num_time_slices} - query bug!"))?;
 
     slice.0.push(data);
     Ok(())
@@ -870,13 +719,17 @@ pub(crate) fn add_to_time_slice(
 
 async fn filter_allowed_project_ids(
     project_ids: &[DBProjectId],
-    user: &crate::models::users::User,
+    user: &crate::auth::UserWithScopes,
     pool: &PgPool,
     redis: &RedisPool,
 ) -> Result<Vec<DBProjectId>, ApiError> {
     let projects = DBProject::get_many_ids(project_ids, pool, redis)
         .await
-        .wrap_api_err("fetching projects for analytics authorization")?;
+        .internal_context("fetching projects for analytics authorization")?;
+
+    if user.scopes.contains(Scopes::ADMIN_READ) {
+        return Ok(projects.into_iter().map(|x| x.inner.id).collect());
+    }
 
     let team_ids = projects
         .iter()
@@ -886,7 +739,7 @@ async fn filter_allowed_project_ids(
         &team_ids, pool, redis,
     )
     .await
-    .wrap_internal_err("fetching team members from database")?;
+    .internal_context("fetching team members from database")?;
 
     let organization_ids = projects
         .iter()
@@ -898,7 +751,7 @@ async fn filter_allowed_project_ids(
         redis,
     )
     .await
-    .wrap_internal_err("fetching organizations from database")?;
+    .internal_context("fetching organizations from database")?;
 
     let organization_team_ids = organizations
         .iter()
@@ -911,14 +764,14 @@ async fn filter_allowed_project_ids(
             redis,
         )
         .await
-        .wrap_internal_err("fetching team members from database")?;
+        .internal_context("fetching team members from database")?;
 
     Ok(projects
         .into_iter()
         .filter(|project| {
             let team_member = team_members.iter().find(|x| {
                 x.team_id == project.inner.team_id
-                    && x.user_id == user.id.into()
+                    && x.user_id == user.user.id.into()
             });
 
             let organization = project
@@ -930,14 +783,14 @@ async fn filter_allowed_project_ids(
                 if let Some(organization) = organization {
                     organization_team_members.iter().find(|x| {
                         x.team_id == organization.team_id
-                            && x.user_id == user.id.into()
+                            && x.user_id == user.user.id.into()
                     })
                 } else {
                     None
                 };
 
-            let permissions = ProjectPermissions::get_permissions_by_role(
-                &user.role,
+            let permissions = ProjectPermissions::get_permissions_by_scopes(
+                user.scopes,
                 &team_member.cloned(),
                 &organization_team_member.cloned(),
             )

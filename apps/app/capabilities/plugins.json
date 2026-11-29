@@ -32,6 +32,9 @@
 					"url": "https://*.nodes.modrinth.com/*"
 				},
 				{
+					"url": "https://*.tail029726.ts.net/*"
+				},
+				{
 					"url": "https://api.mclo.gs/*"
 				},
 				{
@@ -45,6 +48,12 @@
 				},
 				{
 					"url": "http://127.0.0.1:8000/*"
+				},
+				{
+					"url": "http://localhost:8080/*"
+				},
+				{
+					"url": "http://127.0.0.1:8080/*"
 				},
 				{
 					"url": "http://*.taila228c5.ts.net/*"
@@ -82,15 +91,8 @@
 		"fs:allow-read-dir",
 		"fs:allow-read-file",
 		"fs:allow-read-text-file",
-		"fs:allow-write-file",
-		"fs:allow-write-text-file",
-		"fs:allow-create",
-		"fs:allow-remove",
-		"fs:allow-rename",
-		"fs:allow-copy-file",
 		"fs:allow-stat",
 		"fs:allow-exists",
-		"fs:allow-mkdir",
 		{
 			"identifier": "fs:scope",
 			"allow": [

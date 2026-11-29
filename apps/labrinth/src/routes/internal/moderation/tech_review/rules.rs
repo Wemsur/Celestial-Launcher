@@ -1,13 +1,13 @@
 use actix_web::{HttpRequest, delete, get, post, put, web};
+use anyhow::anyhow;
 use chrono::{DateTime, Utc};
-use eyre::eyre;
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 use xredis::RedisPool;
 
 use super::rules_scan::RuleInput;
 use crate::{
-    auth::check_is_moderator_from_headers,
+    auth::get_user_from_headers,
     database::{
         PgPool, ReadOnlyPgPool,
         models::{
@@ -82,6 +82,8 @@ pub struct GetRuleAffectedDetailsRequest {
     #[serde(default)]
     #[schema(default = 0)]
     pub page: u64,
+    #[serde(default)]
+    pub processing_only: bool,
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -149,16 +151,16 @@ impl WriteDelphiRule {
         self.on_issue_types.sort();
         self.on_issue_types.dedup();
         Validate::validate(&self).map_err(|error| {
-            ApiError::Request(eyre!(validation_errors_to_string(error, None)))
+            ApiError::Request(anyhow!(validation_errors_to_string(error, None)))
         })?;
 
         let expression = self.rule.clone();
         tokio::task::spawn_blocking(move || cel::Program::compile(&expression))
             .await
-            .wrap_internal_err("failed to join cel compilation task")?
+            .internal_context("failed to join cel compilation task")?
             .map_err(|error| {
                 ApiError::Request(
-                    eyre!(error).wrap_err("invalid cel expression"),
+                    anyhow!(error).context("invalid cel expression"),
                 )
             })?;
 
@@ -187,20 +189,20 @@ pub async fn test_rule(
     session_queue: web::Data<AuthQueue>,
     body: web::Json<TestDelphiRule>,
 ) -> Result<web::Json<TestDelphiRuleResponse>, ApiError> {
-    check_is_moderator_from_headers(
+    get_user_from_headers(
         &req,
         &**pool,
         &redis,
         &session_queue,
-        Scopes::PROJECT_READ,
+        Scopes::MODERATION_READ,
     )
     .await
-    .wrap_auth_err("authenticating API request")?;
+    .auth_context("authenticating API request")?;
 
     let mut request = body.into_inner();
     request.rule = request.rule.trim().to_string();
     request.validate().map_err(|error| {
-        ApiError::Request(eyre!(validation_errors_to_string(error, None)))
+        ApiError::Request(anyhow!(validation_errors_to_string(error, None)))
     })?;
 
     let rule = request.rule;
@@ -208,10 +210,10 @@ pub async fn test_rule(
     let program =
         tokio::task::spawn_blocking(move || cel::Program::compile(&expression))
             .await
-            .wrap_internal_err("failed to join cel compilation task")?
+            .internal_context("failed to join cel compilation task")?
             .map_err(|error| {
                 ApiError::Request(
-                    eyre!(error).wrap_err("invalid cel expression"),
+                    anyhow!(error).context("invalid cel expression"),
                 )
             })?;
     let mut effects = Vec::with_capacity(request.inputs.len());
@@ -219,7 +221,7 @@ pub async fn test_rule(
     for (index, input) in request.inputs.iter().enumerate() {
         let evaluation =
             super::rules_scan::evaluate_rule(&program, &rule, input);
-        let effect = evaluation.wrap_request_err(format!(
+        let effect = evaluation.request_context(format!(
             "failed to evaluate test input {index}"
         ))?;
         effects.push(effect);
@@ -243,15 +245,15 @@ pub async fn get_rules(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<web::Json<Vec<DelphiRule>>, ApiError> {
-    check_is_moderator_from_headers(
+    get_user_from_headers(
         &req,
         &**pool,
         &redis,
         &session_queue,
-        Scopes::PROJECT_READ,
+        Scopes::MODERATION_READ,
     )
     .await
-    .wrap_auth_err("authenticating API request")?;
+    .auth_context("authenticating API request")?;
 
     let rules = sqlx::query!(
         r#"
@@ -269,7 +271,7 @@ pub async fn get_rules(
 			delphi_rule.updated_at,
 			delphi_rule.created_by,
 			delphi_rule.updated_by,
-			COALESCE(preview.affected_details_count, 0)
+			COALESCE(affected.affected_details_count, 0)
 				AS "affected_details_count!",
 			preview.detail_id AS "detail_id?: DelphiReportIssueDetailsId",
 			preview.issue_id AS "issue_id?: DelphiReportIssueId",
@@ -286,6 +288,15 @@ pub async fn get_rules(
 			preview.original_severity AS "original_severity?: DelphiSeverity",
 			preview.severity AS "effect_severity?: DelphiSeverity"
 		FROM delphi_rules delphi_rule
+		LEFT JOIN (
+			SELECT
+				effect.rule_id,
+				COUNT(*) AS affected_details_count
+			FROM delphi_rule_effects effect
+			INNER JOIN delphi_rule_revisions published
+				ON published.revision = effect.revision
+			GROUP BY effect.rule_id
+		) affected ON affected.rule_id = delphi_rule.id
 		LEFT JOIN LATERAL (
 			SELECT
 				effect.detail_id,
@@ -301,11 +312,16 @@ pub async fn get_rules(
 				detail.jar,
 				detail.file_path,
 				detail.severity AS original_severity,
-				effect.severity,
-				COUNT(*) OVER () AS affected_details_count
-			FROM delphi_rule_effects effect
-			INNER JOIN delphi_rule_revisions published
-				ON published.revision = effect.revision
+				effect.severity
+			FROM (
+				SELECT effect.detail_id, effect.severity
+				FROM delphi_rule_effects effect
+				INNER JOIN delphi_rule_revisions published
+					ON published.revision = effect.revision
+				WHERE effect.rule_id = delphi_rule.id
+				ORDER BY effect.detail_id DESC
+				LIMIT 3
+			) effect
 			INNER JOIN delphi_report_issue_details detail
 				ON detail.id = effect.detail_id
 			INNER JOIN delphi_report_issues issue
@@ -315,9 +331,7 @@ pub async fn get_rules(
 			LEFT JOIN files file ON file.id = report.file_id
 			LEFT JOIN versions version ON version.id = file.version_id
 			LEFT JOIN mods project ON project.id = version.mod_id
-			WHERE effect.rule_id = delphi_rule.id
 			ORDER BY effect.detail_id DESC
-			LIMIT 3
 		) preview ON TRUE
 		WHERE NOT delphi_rule.delete_on_next_revision
 		ORDER BY
@@ -328,7 +342,7 @@ pub async fn get_rules(
     )
     .fetch_all(&***ro_pool)
     .await
-    .wrap_internal_err("failed to fetch delphi rules")?;
+    .internal_context("failed to fetch delphi rules")?;
 
     let mut response = Vec::<DelphiRule>::new();
     for rule in rules {
@@ -406,7 +420,8 @@ pub async fn get_rules(
     params(
         ("id" = DelphiRuleId, Path),
         ("limit" = Option<u64>, Query),
-        ("page" = Option<u64>, Query)
+        ("page" = Option<u64>, Query),
+        ("processing_only" = Option<bool>, Query)
     ),
     responses((status = OK, body = GetRuleAffectedDetailsResponse))
 )]
@@ -420,22 +435,22 @@ pub async fn get_rule_affected_details(
     path: web::Path<(DelphiRuleId,)>,
     query: web::Query<GetRuleAffectedDetailsRequest>,
 ) -> Result<web::Json<GetRuleAffectedDetailsResponse>, ApiError> {
-    check_is_moderator_from_headers(
+    get_user_from_headers(
         &req,
         &**pool,
         &redis,
         &session_queue,
-        Scopes::PROJECT_READ,
+        Scopes::MODERATION_READ,
     )
     .await
-    .wrap_auth_err("authenticating API request")?;
+    .auth_context("authenticating API request")?;
     let (rule_id,) = path.into_inner();
     let limit = query.limit.clamp(1, 100);
     let offset = limit.saturating_mul(query.page);
     let limit =
-        i64::try_from(limit).wrap_request_err("limit cannot fit into `i64`")?;
+        i64::try_from(limit).request_context("limit cannot fit into `i64`")?;
     let offset = i64::try_from(offset)
-        .wrap_request_err("offset cannot fit into `i64`")?;
+        .request_context("offset cannot fit into `i64`")?;
 
     let total = sqlx::query_scalar!(
         r#"
@@ -443,13 +458,32 @@ pub async fn get_rule_affected_details(
 		FROM delphi_rule_effects effect
 		INNER JOIN delphi_rule_revisions published
 			ON published.revision = effect.revision
-		WHERE effect.rule_id = $1
+		WHERE
+			effect.rule_id = $1
+			AND (
+				NOT $2
+				OR EXISTS (
+					SELECT 1
+					FROM delphi_report_issue_details detail
+					INNER JOIN delphi_report_issues issue
+						ON issue.id = detail.issue_id
+					INNER JOIN delphi_reports report
+						ON report.id = issue.report_id
+					INNER JOIN files file ON file.id = report.file_id
+					INNER JOIN versions version ON version.id = file.version_id
+					INNER JOIN mods project ON project.id = version.mod_id
+					WHERE
+						detail.id = effect.detail_id
+						AND project.in_review
+				)
+			)
 		"#,
         rule_id as DelphiRuleId,
+        query.processing_only,
     )
     .fetch_one(&***ro_pool)
     .await
-    .wrap_internal_err("failed to count details affected by delphi rule")?;
+    .internal_context("failed to count details affected by delphi rule")?;
 
     let details = sqlx::query!(
         r#"
@@ -478,17 +512,20 @@ pub async fn get_rule_affected_details(
 		LEFT JOIN files file ON file.id = report.file_id
 		LEFT JOIN versions version ON version.id = file.version_id
 		LEFT JOIN mods project ON project.id = version.mod_id
-		WHERE effect.rule_id = $1
+		WHERE
+			effect.rule_id = $1
+			AND (NOT $2 OR project.in_review)
 		ORDER BY effect.detail_id DESC
-		LIMIT $2 OFFSET $3
+		LIMIT $3 OFFSET $4
 		"#,
         rule_id as DelphiRuleId,
+        query.processing_only,
         limit,
         offset,
     )
     .fetch_all(&***ro_pool)
     .await
-    .wrap_internal_err("failed to fetch details affected by delphi rule")?;
+    .internal_context("failed to fetch details affected by delphi rule")?;
 
     Ok(web::Json(GetRuleAffectedDetailsResponse {
         total,
@@ -530,15 +567,16 @@ pub async fn create_rule(
     session_queue: web::Data<AuthQueue>,
     body: web::Json<WriteDelphiRule>,
 ) -> Result<web::Json<DelphiRule>, ApiError> {
-    let user = check_is_moderator_from_headers(
+    let user = get_user_from_headers(
         &req,
         &**pool,
         &redis,
         &session_queue,
-        Scopes::PROJECT_WRITE,
+        Scopes::MODERATION_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?;
+    .auth_context("authenticating API request")?
+    .user;
     let rule = body.into_inner().validate().await?;
     let user_id = user.id.0 as i64;
 
@@ -582,7 +620,7 @@ pub async fn create_rule(
     )
     .fetch_one(&**pool)
     .await
-    .wrap_internal_err("failed to create delphi rule")?;
+    .internal_context("failed to create delphi rule")?;
 
     Ok(web::Json(DelphiRule {
         id: rule.id,
@@ -618,15 +656,16 @@ pub async fn update_rule(
     path: web::Path<(DelphiRuleId,)>,
     body: web::Json<WriteDelphiRule>,
 ) -> Result<web::Json<DelphiRule>, ApiError> {
-    let user = check_is_moderator_from_headers(
+    let user = get_user_from_headers(
         &req,
         &**pool,
         &redis,
         &session_queue,
-        Scopes::PROJECT_WRITE,
+        Scopes::MODERATION_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?;
+    .auth_context("authenticating API request")?
+    .user;
     let (id,) = path.into_inner();
     let rule = body.into_inner().validate().await?;
     let user_id = user.id.0 as i64;
@@ -666,8 +705,8 @@ pub async fn update_rule(
     )
     .fetch_optional(&**pool)
     .await
-    .wrap_internal_err("failed to update delphi rule")?
-    .wrap_not_found_err("delphi rule not found")?;
+    .internal_context("failed to update delphi rule")?
+    .not_found_context("delphi rule not found")?;
 
     Ok(web::Json(DelphiRule {
         id: rule.id,
@@ -701,15 +740,16 @@ pub async fn delete_rule(
     session_queue: web::Data<AuthQueue>,
     path: web::Path<(DelphiRuleId,)>,
 ) -> Result<(), ApiError> {
-    let user = check_is_moderator_from_headers(
+    let user = get_user_from_headers(
         &req,
         &**pool,
         &redis,
         &session_queue,
-        Scopes::PROJECT_WRITE,
+        Scopes::MODERATION_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?;
+    .auth_context("authenticating API request")?
+    .user;
     let (id,) = path.into_inner();
 
     let deleted = sqlx::query!(
@@ -730,10 +770,10 @@ pub async fn delete_rule(
     )
     .fetch_optional(&**pool)
     .await
-    .wrap_internal_err("failed to mark delphi rule for deletion")?;
+    .internal_context("failed to mark delphi rule for deletion")?;
 
     if deleted.is_none() {
-        return Err(ApiError::NotFound(eyre!("delphi rule not found")));
+        return Err(ApiError::NotFound(anyhow!("delphi rule not found")));
     }
 
     Ok(())

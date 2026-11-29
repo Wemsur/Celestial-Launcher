@@ -18,19 +18,32 @@ import {
 	InlineEditableText,
 	NewModal,
 	TagItem,
+	useDebugLogger,
+	useScrollViewport,
 	useVIntl,
 } from '@modrinth/ui'
 import { useElementSize, useWindowSize } from '@vueuse/core'
-import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import {
+	computed,
+	inject,
+	nextTick,
+	onErrorCaptured,
+	onMounted,
+	onUnmounted,
+	ref,
+	watch,
+} from 'vue'
 
 import GroupActionButtons from '@/components/ui/library/instance-group/group-action-buttons.vue'
 import InstanceCard from '@/components/ui/library/instance-group/instance-card.vue'
+import UninstalledSharedInstanceCard from '@/components/ui/library/instance-group/uninstalled-shared-instance-card.vue'
 import type {
 	InstanceCard as InstanceCardExposed,
 	InstanceGroup as InstanceGroupType,
 } from '@/components/ui/library/use-library'
 import { useLibrary } from '@/components/ui/library/use-library'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
+import { isUninstalledSharedInstance } from '@/features/library/library-instance'
 import { FAVORITES_GROUP_ID, MAX_INSTANCE_GROUP_NAME_LENGTH } from '@/helpers/instance-groups'
 
 const INSTANCE_GRID_OBSERVER_ACTIVATION_DELAY = 500
@@ -55,7 +68,7 @@ const props = withDefaults(
 
 const { formatMessage } = useVIntl()
 const appSettings = useAppSettings()
-const compactMode = computed(() => appSettings.getFeatureFlag('compact_instance_cards'))
+const compactMode = computed(() => appSettings.compactInstanceCards)
 const { addNotification } = injectNotificationManager()
 const {
 	isSectionCollapsed,
@@ -89,9 +102,23 @@ const { width: windowWidth } = useWindowSize()
 const enteringInstanceIds = ref(new Set<string>())
 const animateCardMoves = ref(false)
 let cardMoveTimer: ReturnType<typeof setTimeout> | undefined
+const groupDebug = useDebugLogger('LibraryGroup')
+onErrorCaptured((error, _instance, info) => {
+	groupDebug('error captured', {
+		group: props.instanceGroup.id,
+		info,
+		message: error instanceof Error ? error.message : String(error),
+		stack: error instanceof Error ? error.stack : undefined,
+	})
+})
 watch(
 	() => props.instanceGroup.instances.map((instance) => instance.id),
 	(ids, previousIds) => {
+		groupDebug('instance ids changed', {
+			group: props.instanceGroup.id,
+			count: ids.length,
+			previousCount: previousIds.length,
+		})
 		if (!props.animationsReady) return
 		if (ids.length === previousIds.length && ids.every((id, index) => id === previousIds[index]))
 			return
@@ -597,7 +624,17 @@ onMounted(() => {
 							:style="instancePosition(index)"
 							@keydown="handleCardTab($event, index)"
 						>
+							<UninstalledSharedInstanceCard
+								v-if="isUninstalledSharedInstance(instance)"
+								:instance="instance"
+								:instance-group-id="instanceGroup.id"
+								:is-selection-anchor="selectionAnchorInstanceId === instance.id"
+								@toggle-selection="
+									(shiftKey: boolean) => emit('toggle-selection', instance.id, shiftKey)
+								"
+							/>
 							<InstanceCard
+								v-else
 								:ref="(component: unknown) => setInstanceComponent(instance.id, component)"
 								:instance="instance"
 								:instance-group-id="instanceGroup.id"

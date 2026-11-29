@@ -1,14 +1,15 @@
 #![recursion_limit = "256"]
 
+use anyhow::anyhow;
 use std::sync::Arc;
 use std::time::Duration;
 
 use actix_web::web;
 use queue::{
-    analytics::AnalyticsQueue, email::EmailQueue, payouts::PayoutsQueue,
-    session::AuthQueue, socket::ActiveSockets,
+    email::EmailQueue, payouts::PayoutsQueue, session::AuthQueue,
+    socket::ActiveSockets,
 };
-use tracing::{debug, info, warn};
+use tracing::{info, warn};
 use xredis::RedisPool;
 
 extern crate clickhouse as clickhouse_crate;
@@ -16,15 +17,16 @@ use clickhouse_crate::Client;
 use util::cors::default_cors;
 use util::gotenberg::GotenbergClient;
 
-use crate::background_task::update_versions;
 use crate::database::{PgPool, ReadOnlyPgPool};
 use crate::env::ENV;
 use crate::queue::billing::{index_billing, index_subscriptions};
-use crate::routes::internal::delphi::rescan::rescan_projects_in_queue;
+use crate::queue::moderation::project_flag::ProjectFlagEngine;
+use crate::routes::internal::delphi::rescan::enqueue_tech_review_files_for_new_delphi_version;
 use crate::util::anrok;
 use crate::util::archon::ArchonClient;
 use crate::util::http::HttpClient;
 use crate::util::ratelimit::{AsyncRateLimiter, GCRAParameters};
+use crate::util::temporal::TemporalClient;
 use crate::util::tiltify::TiltifyClient;
 use sync::friends::{FRIENDS_CHANNEL_NAME, handle_pubsub};
 use url::Url;
@@ -44,6 +46,7 @@ pub mod search;
 pub mod sync;
 pub mod util;
 pub mod validate;
+pub mod workflow;
 
 #[cfg(feature = "test")]
 pub mod test;
@@ -57,6 +60,7 @@ pub struct Pepper {
 pub struct LabrinthConfig {
     pub pool: PgPool,
     pub ro_pool: ReadOnlyPgPool,
+    pub minecraft_meta: web::Data<util::MinecraftMeta>,
     pub redis_pool: RedisPool,
     pub clickhouse: Client,
     pub file_host: web::Data<dyn file_hosting::FileHost>,
@@ -64,8 +68,8 @@ pub struct LabrinthConfig {
     pub ip_salt: Pepper,
     pub search_state: web::Data<search::SearchState>,
     pub session_queue: web::Data<AuthQueue>,
+    pub project_flag_engine: web::Data<ProjectFlagEngine>,
     pub payouts_queue: web::Data<PayoutsQueue>,
-    pub analytics_queue: Arc<AnalyticsQueue>,
     pub active_sockets: web::Data<ActiveSockets>,
     pub rate_limiter: web::Data<AsyncRateLimiter>,
     pub stripe_client: stripe::Client,
@@ -76,6 +80,7 @@ pub struct LabrinthConfig {
     pub http_client: web::Data<HttpClient>,
     pub tiltify_client: web::Data<TiltifyClient>,
     pub kafka_client: web::Data<util::kafka::KafkaClientState>,
+    pub temporal_client: web::Data<TemporalClient>,
     pub webauthn: web::Data<Webauthn>,
 }
 
@@ -83,6 +88,7 @@ pub struct LabrinthConfig {
 pub fn app_setup(
     pool: PgPool,
     ro_pool: ReadOnlyPgPool,
+    minecraft_meta: web::Data<util::MinecraftMeta>,
     redis_pool: RedisPool,
     search_backend: actix_web::web::Data<dyn search::SearchBackend>,
     clickhouse: &mut Client,
@@ -92,6 +98,7 @@ pub fn app_setup(
     email_queue: EmailQueue,
     gotenberg_client: GotenbergClient,
     kafka_client: web::Data<util::kafka::KafkaClientState>,
+    temporal_client: web::Data<TemporalClient>,
     enable_background_tasks: bool,
 ) -> LabrinthConfig {
     info!("Starting labrinth on {}", &ENV.BIND_ADDR);
@@ -114,13 +121,16 @@ pub fn app_setup(
         });
     }
     {
-        let pool_ref = pool.clone();
-        let http_ref = http_client.clone();
+        let pool = pool.clone();
+        let kafka_client = kafka_client.clone();
         actix_rt::spawn(async move {
-            if let Err(err) =
-                rescan_projects_in_queue(&pool_ref, &http_ref).await
+            if let Err(err) = enqueue_tech_review_files_for_new_delphi_version(
+                &pool,
+                &kafka_client,
+            )
+            .await
             {
-                warn!("Delphi rescan failed: {err:#}");
+                warn!("Delphi tech review rescan enqueue failed: {err:#}");
             }
         });
     }
@@ -129,6 +139,14 @@ pub fn app_setup(
         redis_pool.clone(),
         GCRAParameters::new(300, 300),
     ));
+
+    let minecraft_meta_ref = minecraft_meta.clone();
+    scheduler.run(Duration::from_secs(30), move || {
+        let minecraft_meta = minecraft_meta_ref.clone();
+        async move {
+            minecraft_meta.refresh().await;
+        }
+    });
 
     if enable_background_tasks {
         // Changes statuses of scheduled projects/versions
@@ -141,37 +159,6 @@ pub fn app_setup(
                     background_task::release_scheduled(pool_ref).await
                 {
                     warn!("Syncing scheduled releases failed: {e:#}");
-                }
-            }
-        });
-
-        let version_index_interval =
-            Duration::from_secs(ENV.VERSION_INDEX_INTERVAL);
-        let pool_ref = pool.clone();
-        let redis_pool_ref = redis_pool.clone();
-        scheduler.run(version_index_interval, move || {
-            let pool_ref = pool_ref.clone();
-            let redis = redis_pool_ref.clone();
-            async move {
-                if let Err(e) = update_versions(pool_ref, redis).await {
-                    warn!("Version update failed: {e:#}");
-                }
-            }
-        });
-
-        let pool_ref = pool.clone();
-        let client_ref = clickhouse.clone();
-        let redis_pool_ref = redis_pool.clone();
-        scheduler.run(Duration::from_secs(60 * 60 * 6), move || {
-            let pool_ref = pool_ref.clone();
-            let client_ref = client_ref.clone();
-            let redis_ref = redis_pool_ref.clone();
-            async move {
-                if let Err(e) =
-                    background_task::payouts(pool_ref, client_ref, redis_ref)
-                        .await
-                {
-                    warn!("Payout task failed: {e:#}");
                 }
             }
         });
@@ -217,45 +204,20 @@ pub fn app_setup(
     let pool_ref = pool.clone();
     let redis_ref = redis_pool.clone();
     let session_queue_ref = session_queue.clone();
-    scheduler.run(Duration::from_secs(60 * 30), move || {
+    scheduler.run(Duration::from_secs(60 * 5), move || {
         let pool_ref = pool_ref.clone();
         let redis_ref = redis_ref.clone();
         let session_queue_ref = session_queue_ref.clone();
 
         async move {
-            info!("Indexing sessions queue");
-            let result = session_queue_ref.index(&pool_ref, &redis_ref).await;
-            if let Err(e) = result {
-                warn!("Indexing sessions queue failed: {:?}", e);
+            match session_queue_ref.index(&pool_ref, &redis_ref).await {
+                Ok((sessions, pats, oauth_access_tokens)) => info!(
+                    "Flushed auth activity to postgres: updated last_login/IP/user agent for {sessions} sessions, last_used for {pats} PATs and {oauth_access_tokens} OAuth access tokens"
+                ),
+                Err(e) => warn!("Flushing auth activity to postgres failed: {:?}", e),
             }
-            info!("Done indexing sessions queue");
         }
     });
-
-    let analytics_queue = Arc::new(AnalyticsQueue::new());
-    {
-        let client_ref = clickhouse.clone();
-        let analytics_queue_ref = analytics_queue.clone();
-        let pool_ref = pool.clone();
-        let redis_ref = redis_pool.clone();
-        scheduler.run(Duration::from_secs(15), move || {
-            let client_ref = client_ref.clone();
-            let analytics_queue_ref = analytics_queue_ref.clone();
-            let pool_ref = pool_ref.clone();
-            let redis_ref = redis_ref.clone();
-
-            async move {
-                debug!("Indexing analytics queue");
-                let result = analytics_queue_ref
-                    .index(client_ref, &redis_ref, &pool_ref)
-                    .await;
-                if let Err(e) = result {
-                    warn!("Indexing analytics queue failed: {:?}", e);
-                }
-                debug!("Done indexing analytics queue");
-            }
-        });
-    }
 
     let ip_salt = Pepper {
         pepper: ariadne::ids::Base62Id(ariadne::ids::random_base62(11))
@@ -286,9 +248,22 @@ pub fn app_setup(
             .expect("failed to build webauthn"),
     );
 
+    let project_flag_engine = web::Data::new(
+        ProjectFlagEngine::new(
+            ro_pool.clone(),
+            redis_pool.clone(),
+            file_host.clone().into_inner(),
+            crate::env::Config::load()
+                .expect("failed to load project flag configuration")
+                .project_flags,
+        )
+        .expect("failed to create project flag engine"),
+    );
+
     LabrinthConfig {
         pool,
         ro_pool,
+        minecraft_meta,
         redis_pool,
         clickhouse: clickhouse.clone(),
         file_host,
@@ -296,8 +271,8 @@ pub fn app_setup(
         ip_salt,
         search_state,
         session_queue,
+        project_flag_engine,
         payouts_queue: web::Data::new(PayoutsQueue::new()),
-        analytics_queue,
         active_sockets,
         rate_limiter: limiter,
         stripe_client,
@@ -306,6 +281,7 @@ pub fn app_setup(
         http_client,
         tiltify_client,
         kafka_client,
+        temporal_client,
         archon_client: web::Data::new(
             ArchonClient::from_env()
                 .expect("ARCHON_URL and PYRO_API_KEY must be set"),
@@ -328,20 +304,21 @@ pub fn app_data_config(
     labrinth_config: LabrinthConfig,
 ) {
     cfg.app_data(web::FormConfig::default().error_handler(|err, _req| {
-        routes::ApiError::Request(eyre::eyre!("{err}")).into()
+        routes::ApiError::Request(anyhow!("{err}")).into()
     }))
     .app_data(web::PathConfig::default().error_handler(|err, _req| {
-        routes::ApiError::Request(eyre::eyre!("{err}")).into()
+        routes::ApiError::Request(anyhow!("{err}")).into()
     }))
     .app_data(web::QueryConfig::default().error_handler(|err, _req| {
-        routes::ApiError::Request(eyre::eyre!("{err}")).into()
+        routes::ApiError::Request(anyhow!("{err}")).into()
     }))
     .app_data(web::JsonConfig::default().error_handler(|err, _req| {
-        routes::ApiError::Request(eyre::eyre!("{err}")).into()
+        routes::ApiError::Request(anyhow!("{err}")).into()
     }))
     .app_data(web::Data::new(labrinth_config.redis_pool.clone()))
     .app_data(web::Data::new(labrinth_config.pool.clone()))
     .app_data(web::Data::new(labrinth_config.ro_pool.clone()))
+    .app_data(labrinth_config.minecraft_meta.clone())
     .app_data(labrinth_config.file_host.clone())
     .app_data(web::Data::from(
         labrinth_config.search_state.backend.clone(),
@@ -350,10 +327,10 @@ pub fn app_data_config(
     .app_data(labrinth_config.http_client.clone())
     .app_data(labrinth_config.tiltify_client.clone())
     .app_data(labrinth_config.session_queue.clone())
+    .app_data(labrinth_config.project_flag_engine.clone())
     .app_data(labrinth_config.payouts_queue.clone())
     .app_data(labrinth_config.email_queue.clone())
     .app_data(web::Data::new(labrinth_config.ip_salt.clone()))
-    .app_data(web::Data::new(labrinth_config.analytics_queue.clone()))
     .app_data(web::Data::new(labrinth_config.clickhouse.clone()))
     .app_data(labrinth_config.active_sockets.clone())
     .app_data(labrinth_config.archon_client.clone())
@@ -361,6 +338,7 @@ pub fn app_data_config(
     .app_data(web::Data::new(labrinth_config.anrok_client.clone()))
     .app_data(labrinth_config.rate_limiter.clone())
     .app_data(labrinth_config.kafka_client.clone())
+    .app_data(labrinth_config.temporal_client.clone())
     .app_data(labrinth_config.search_state.clone())
     .app_data(labrinth_config.webauthn.clone());
 }

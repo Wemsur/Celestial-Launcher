@@ -1,6 +1,7 @@
 import type { ComputedRef, Ref } from 'vue'
 
 import type { ButtonMenuOption } from '#ui/components/base/buttons'
+import type { UpdateAllSelection } from '#ui/components/modal/update-all-modal/update-all-modal-types'
 import { createContext } from '#ui/providers/create-context'
 
 import type {
@@ -8,6 +9,7 @@ import type {
 	ContentActionWarning,
 	ContentCardTableItem,
 	ContentItem,
+	ContentSide,
 	ManagedContentCardData,
 } from '../types'
 
@@ -38,15 +40,19 @@ export interface ContentManagerContext {
 	// Guards
 	isBusy: Ref<boolean> | ComputedRef<boolean>
 	busyMessage?: Ref<string | null> | ComputedRef<string | null>
+	disableWhileMutating?: boolean
 	skipNonEssentialWarnings?: Ref<boolean> | ComputedRef<boolean>
 	disableAddContent?: Ref<boolean> | ComputedRef<boolean>
 	disableAddContentTooltip?: string
 
 	// Labelling
 	contentTypeLabel: Ref<string> | ComputedRef<string>
+	currentGameVersion?: Ref<string> | ComputedRef<string>
+	currentLoader?: Ref<string> | ComputedRef<string>
 
 	// Core actions
-	toggleEnabled: (item: ContentItem) => Promise<void>
+	toggleEnabled?: (item: ContentItem) => Promise<void>
+	setEnabledFor?: (item: ContentItem, side: ContentSide, enabled: boolean) => Promise<void>
 	deleteItem: (item: ContentItem) => Promise<void>
 	refresh: () => Promise<void>
 	browse: () => void
@@ -68,11 +74,16 @@ export interface ContentManagerContext {
 
 	// Update support (optional per-platform)
 	hasUpdateSupport: boolean
+	bulkUpdatesInBackground?: boolean
 	updateItem?: (id: string) => void
 	checkVersion?: (item: ContentItem) => void | Promise<void>
 	bulkUpdateAll?: (onProgress?: (status: BulkOperationStatus) => void) => Promise<void>
 	bulkUpdateItem?: (item: ContentItem) => Promise<void>
 	bulkUpdateItems?: (items: ContentItem[]) => Promise<void>
+	bulkUpdateSelections?: (
+		selections: UpdateAllSelection[],
+		onProgress?: (completed: number) => void,
+	) => Promise<void>
 
 	// Managed-content actions (optional)
 	runManagedContentPrimaryAction?: (event?: MouseEvent) => void
@@ -104,6 +115,8 @@ export interface ContentManagerContext {
 
 	// Filter persistence key — when set, filter and sort settings are saved/restored via sessionStorage
 	filterPersistKey?: string
+	// Route query param the search box syncs to, so back navigation restores the search
+	searchQueryParam?: string
 	showSharedContentFilter?: Ref<boolean> | ComputedRef<boolean>
 }
 

@@ -384,7 +384,7 @@ fn extract_zip(bytes: &[u8], dest: &Path) -> crate::Result<()> {
         let Some(relative) = entry.enclosed_name() else {
             return Err(crate::ErrorKind::InputError(format!(
                 "Archive entry '{}' has an unsafe path",
-                entry.name()
+                entry.name()?
             ))
             .into());
         };

@@ -162,7 +162,7 @@ impl MinecraftDownloadSources {
 	) -> crate::Result<DownloadedFile> {
 		let candidates = self.candidates(original, role, has_trusted_file(sha1, size))?;
 		if !candidates.iter().any(|candidate| candidate.mirror) {
-			return fetch::fetch_file(candidates[0].url.as_str(), sha1, None, None, &state.fetch_semaphore, &state.pool, progress).await;
+			return fetch::fetch_file(candidates[0].url.as_str(), sha1, None, None, &state.fetch_semaphore, &state.pool, progress, &state.directories.store_staging_dir()).await;
 		}
 		let sha1 = sha1.expect("mirror candidates require a trusted hash");
 		let size = size.expect("mirror candidates require a known size");
@@ -187,7 +187,7 @@ impl MinecraftDownloadSources {
 				tracing::debug!(host, attempt = attempts, mirror = candidate.mirror, "Trying Minecraft file source");
 				match fetch::fetch_checked_file(
 					candidate.url.clone(), sha1, size, &allowed_hosts,
-					&state.fetch_semaphore, progress.as_deref_mut(), STALL_TIMEOUT,
+					&state.fetch_semaphore, progress.as_deref_mut(), STALL_TIMEOUT, &state.directories.store_staging_dir(),
 				).await {
 					Ok(file) => {
 						tracing::debug!(host, ?role, mirror = candidate.mirror, "Minecraft file source verified");

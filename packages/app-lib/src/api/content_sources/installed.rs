@@ -142,7 +142,7 @@ async fn instance_dir_of(
 ) -> crate::Result<PathBuf> {
     let scope =
         crate::state::instances::commands::resolve_content_scope(
-            instance_id, None, state,
+            instance_id, None, &state.pool,
         )
         .await?;
     let path = scope.instance.path.clone();

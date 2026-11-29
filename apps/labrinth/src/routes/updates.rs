@@ -1,5 +1,6 @@
 use crate::util::error::ApiContext as _;
 use crate::util::error::Context as _;
+use anyhow::anyhow;
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
@@ -11,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::auth::checks::{filter_visible_versions, is_visible_project};
 use crate::auth::get_user_from_headers;
 use crate::database;
-use crate::database::models::legacy_loader_fields::MinecraftGameVersion;
+use crate::models::minecraft::legacy_game_version_name;
 use crate::models::pats::Scopes;
 use crate::models::projects::VersionType;
 use crate::queue::session::AuthQueue;
@@ -58,8 +59,8 @@ pub async fn forge_updates(
 
     let project = database::models::DBProject::get(&id, &**pool, &redis)
         .await
-        .wrap_api_err("fetching project from database")?
-        .wrap_request_err_with(|| ERROR.to_string())?;
+        .internal_context("fetching project from database")?
+        .request_context_with(|| ERROR.to_string())?;
 
     let user_option = get_user_from_headers(
         &req,
@@ -69,14 +70,13 @@ pub async fn forge_updates(
         Scopes::PROJECT_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     if !is_visible_project(&project.inner, &user_option, &pool, false)
         .await
-        .wrap_api_err("checking project visibility")?
+        .api_context("checking project visibility")?
     {
-        return Err(ApiError::Request(eyre::eyre!("{ERROR}")));
+        return Err(ApiError::Request(anyhow!("{ERROR}")));
     }
 
     let versions = database::models::DBVersion::get_many(
@@ -85,7 +85,7 @@ pub async fn forge_updates(
         &redis,
     )
     .await
-    .wrap_internal_err("fetching versions from database")?;
+    .internal_context("fetching versions from database")?;
 
     let loaders = match &*neo.neoforge {
         "only" => |x: &String| *x == "neoforge",
@@ -99,12 +99,11 @@ pub async fn forge_updates(
             .filter(|x| x.loaders.iter().any(loaders))
             .collect(),
         &user_option,
-        &pool,
         &ro_pool,
         &redis,
     )
     .await
-    .wrap_api_err("fetching compatible update versions")?;
+    .api_context("fetching compatible update versions")?;
 
     versions.sort_by_key(|b| Reverse(b.date_published));
 
@@ -123,12 +122,16 @@ pub async fn forge_updates(
         // For forge in particular, we will hardcode it to use GameVersions rather than generic loader fields, as this is minecraft-java exclusive
         // Will have duplicates between game_versions (for non-forge loaders), but that's okay as
         // before v3 this was stored to the project and not the version
-        let game_versions: Vec<String> = version
-            .fields
-            .iter()
-            .find(|(key, _)| key.as_str() == MinecraftGameVersion::FIELD_NAME)
-            .and_then(|(_, value)| {
-                serde_json::from_value::<Vec<String>>(value.clone()).ok()
+        let game_versions = version
+            .components
+            .minecraft_mod
+            .as_ref()
+            .map(|component| {
+                component
+                    .game_versions
+                    .iter()
+                    .map(|name| legacy_game_version_name(&name.0).to_owned())
+                    .collect::<Vec<_>>()
             })
             .unwrap_or_default();
 

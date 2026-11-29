@@ -582,7 +582,7 @@
     "message": "Windows"
   },
   "app-marketing.features.importing.description": {
-    "message": "Sevdiğin profilleri önceden kullandığın başlatıcıdan buraya aktar, saniyeler içinde Modrinth App'i kullanmaya başla!"
+    "message": "Önceki launcher'dan tüm mevcut oyun sürümlerinizi aktarın ve Modrinth App'i saniyeler içinde kullanmaya başlayın!"
   },
   "app-marketing.features.importing.gdlauncher-alt": {
     "message": "GDLauncher"
@@ -592,6 +592,12 @@
   },
   "app-marketing.features.importing.title": {
     "message": "Profil aktarma"
+  },
+  "app-marketing.features.manage-skins.description": {
+    "message": "Uygulamadan minecraft skinleriniz arasında geçiş yapın."
+  },
+  "app-marketing.features.manage-skins.title": {
+    "message": "Skin seçici"
   },
   "app-marketing.features.mod-management.actions": {
     "message": "Eylemler"
@@ -618,7 +624,7 @@
     "message": "Sürüm"
   },
   "app-marketing.features.open-source.description": {
-    "message": "Modrinth'in başlatıcısı tamamen açık kaynak kodludur. <github-link>GitHub</github-link> sayfamızda kaynak kodunu inceleyebilirsin!"
+    "message": "Modrinth App tamamen açık kaynak kodludur. <github-link>GitHub</github-link> sayfamızda kaynak kodunu inceleyebilirsin!"
   },
   "app-marketing.features.open-source.title": {
     "message": "Açık kaynak"
@@ -630,7 +636,7 @@
     "message": "% CPU"
   },
   "app-marketing.features.performance.description": {
-    "message": "Modrinth Uygulaması, yalnızca 150 MB RAM kullanarak birçok önde gelen mod yöneticisinden daha iyi performans gösterir!"
+    "message": "Modrinth App, bilinen çoğu başlatıcıdan daha hızlı ve performanslıdır!"
   },
   "app-marketing.features.performance.discord": {
     "message": "Discord"
@@ -664,6 +670,12 @@
   },
   "app-marketing.features.play.title": {
     "message": "Favori modlarınız ile oynayın"
+  },
+  "app-marketing.features.settings-sync.description": {
+    "message": "Tüm oturumlarınızda aynı ayarları, kaynak paketlerini ve daha fazlasını kullanın."
+  },
+  "app-marketing.features.settings-sync.title": {
+    "message": "Ayarlarınızı eşitleyin"
   },
   "app-marketing.features.sharing.description": {
     "message": "Modrinth'teki herhangi binlerce mod ile mod paketi oluşturun, paylaşın ve oynayın."
@@ -869,6 +881,9 @@
   "auth.sign-in.choose-account": {
     "message": "Modrinth App'de kullanılacak bir hesap seçin"
   },
+  "auth.sign-in.choose-existing-account": {
+    "message": "Mevcut bir hesabı kullan"
+  },
   "auth.sign-in.continue-with-email": {
     "message": "Email ile devam et"
   },
@@ -884,8 +899,8 @@
   "auth.sign-in.last-sign-in": {
     "message": "Son kullanılan hesap"
   },
-  "auth.sign-in.launcher.complete.description": {
-    "message": "Sizi Modrinth App'e yönlendiriyoruz. Eğer hiçbir şey yaşanmazsa, aşağıdaki butonu kullanın."
+  "auth.sign-in.launcher.callback.title": {
+    "message": "Modrinth Uygulaması oturum açma geri çağırma"
   },
   "auth.sign-in.launcher.complete.go-to-website": {
     "message": "Modrinth.com'a git"
@@ -893,11 +908,23 @@
   "auth.sign-in.launcher.complete.return-button": {
     "message": "Modrinth App'i aç"
   },
-  "auth.sign-in.launcher.complete.title": {
-    "message": "Oturum açtınız"
+  "auth.sign-in.launcher.handoff-failed": {
+    "message": "Modrinth App'e giriş tamamlanamadı. Tekrar deneyin."
+  },
+  "auth.sign-in.launcher.opening.description": {
+    "message": "Uygulama açılmazsa, oturum açma işlemini tamamlamak için aşağıdaki düğmeyi kullanın."
+  },
+  "auth.sign-in.launcher.opening.title": {
+    "message": "Modrinth Uygulaması açılıyor..."
+  },
+  "auth.sign-in.launcher.reauthenticate.title": {
+    "message": "Modrinth'e giriş yapın"
   },
   "auth.sign-in.no-account": {
     "message": "Hesabınız yok mu?"
+  },
+  "auth.sign-in.reauthenticate.use-different-account": {
+    "message": "Farklı bir hesap kullanın"
   },
   "auth.sign-in.sign-in-with": {
     "message": "Modrinth'e giriş yapın"
@@ -928,6 +955,9 @@
   },
   "auth.sign-up.title.sign-up-with": {
     "message": "Hesap oluştur"
+  },
+  "auth.two-factor.incorrect-code": {
+    "message": "İki faktörlü kod hatalı. Tekrar deneyin veya bir yedek kod kullanın."
   },
   "auth.verify-email.action.account-settings": {
     "message": "Hesap ayarları"
@@ -977,20 +1007,11 @@
   "collection.button.discover-mods": {
     "message": "Modları keşfedin"
   },
-  "collection.button.edit-icon": {
-    "message": "Simgeyi düzenle"
-  },
   "collection.button.remove-icon": {
     "message": "Simgeyi kaldır"
   },
   "collection.button.remove-project": {
     "message": "Projeyi kaldır"
-  },
-  "collection.button.replace-icon": {
-    "message": "Simgeyi değiştir"
-  },
-  "collection.button.select-icon": {
-    "message": "Simge seç"
   },
   "collection.button.unfollow-project": {
     "message": "Projeyi takip etmeyi bırak"
@@ -1004,14 +1025,20 @@
   "collection.description": {
     "message": "{description} - Modrinth'te {username} tarafından oluşturulan {name} koleksiyonunu göster"
   },
+  "collection.description-placeholder": {
+    "message": "Bu bir koleksiyonudur:"
+  },
   "collection.description.following": {
     "message": "Takip ettiğin projelerden oluşturulmuş otomatik koleksiyon."
   },
-  "collection.editing": {
-    "message": "Koleksiyon düzenleniyor"
+  "collection.edit": {
+    "message": "Koleksiyonu Düzenle"
   },
   "collection.error.not-found": {
     "message": "Koleksiyon bulunamadı"
+  },
+  "collection.icon-label": {
+    "message": "İkon"
   },
   "collection.label.created-at": {
     "message": "{ago} tarihinde oluşturuldu"
@@ -1027,6 +1054,9 @@
   },
   "collection.label.updated-at": {
     "message": "{ago} güncellendi"
+  },
+  "collection.name-placeholder": {
+    "message": "Koleksiyonun adını girin..."
   },
   "collection.return-link.dashboard-collections": {
     "message": "Koleksiyonların"
@@ -1106,6 +1136,9 @@
   "conversation-thread.error.sending-message": {
     "message": "Mesaj gönderilirken hata oluştu"
   },
+  "conversation-thread.image.open-externally": {
+    "message": "Harici Olarak Aç"
+  },
   "conversation-thread.reply-editor.placeholder.reply": {
     "message": "Konuya yanıt ver..."
   },
@@ -1127,14 +1160,23 @@
   "conversation-thread.reply-modal.help-center-note": {
     "message": "Moderasyon ekibiyle iletişime geçmeniz gerekiyorsa, lütfen <help-center-link>Modrinth Yardım Merkezi</help-center-link> adresini kullanın ve destekle iletişime geçmek için sağ alt köşedeki mavi sohbet simgesine tıklayın."
   },
+  "conversation-thread.reply.addresses": {
+    "message": "Bu yanıt, talep edilen şu açıklamaları içermektedir:"
+  },
+  "conversation-thread.reply.facet": {
+    "message": "{issue} için açıklama"
+  },
+  "conversation-thread.reply.unknown-issue": {
+    "message": "Moderasyon sorunu"
+  },
   "conversation-thread.resubmit-modal.confirmation.description": {
     "message": "Moderatörlerin mesajlarını yanıtladığımı onaylıyorum"
   },
   "conversation-thread.resubmit-modal.confirmation.label": {
     "message": "Moderatörlerin yorumlarını uygun şekilde yanıtladığımı onaylıyorum."
   },
-  "conversation-thread.resubmit-modal.description": {
-    "message": "<project-title>{projectTitle}</project-title> projesini moderatörler tarafından yeniden incelenmek üzere gönderiyorsunuz."
+  "conversation-thread.resubmit-modal.description.auto-approval": {
+    "message": "<project-title>{projectTitle}</project-title> projesini yeniden gönderiyorsun. Bütün moderasyon sorunları çözüldüyse,  otomatilk olarak onaylanabilir. Yoksa moderatörlerin incelemesine gönderilecek."
   },
   "conversation-thread.resubmit-modal.header.resubmitting": {
     "message": "İnceleme için yeniden gönderiliyor"
@@ -1147,6 +1189,9 @@
   },
   "conversation-thread.resubmit-modal.warning": {
     "message": "Moderatörlerin yorumlarını ele almadan tekrar tekrar gönderim yapmak, hesabınızın askıya alınmasına neden olabilir."
+  },
+  "conversation-thread.submit-modal.description": {
+    "message": "<project-title>{projectTitle}</project-title> projesini moderatörler tarafından incelenmek üzere gönderiyorsun."
   },
   "create-project-version.create-modal.stage.add-files.admonition": {
     "message": "Ek dosyalar, alternatif sürümler veya varyantlar için değil, kaynak kodu gibi destekleyici kaynaklar içindir."
@@ -1430,29 +1475,17 @@
   "create.project.visibility-unlisted": {
     "message": "Liste dışı"
   },
-  "dashboard.affiliate-links.create.button": {
-    "message": "Ortaklık bağlantısı oluştur"
+  "create.restricted-alert.description": {
+    "message": "Bir moderatör bu izni hesabından kaldırdı."
   },
-  "dashboard.affiliate-links.empty.no-codes": {
-    "message": "Yönlendirme kodu bulunamadı."
+  "create.restricted-alert.header": {
+    "message": "Eylem kısıtlandı"
   },
-  "dashboard.affiliate-links.error.title": {
-    "message": "Ortaklık bağlantıları yüklenemedi"
+  "create.version.restricted-text": {
+    "message": "Bir moderatör bu izni hesabınızdan kaldırdı."
   },
-  "dashboard.affiliate-links.header": {
-    "message": "Ortaklık bağlantıların"
-  },
-  "dashboard.affiliate-links.revoke-confirm.body": {
-    "message": "Bu işlem `{id}` ortaklık kodunu kalıcı olarak iptal edecek ve bu kodla paylaşılmış mevcut bağlantıların hiçbiri artık geçerli olmayacaktır."
-  },
-  "dashboard.affiliate-links.revoke-confirm.button": {
-    "message": "İptal et"
-  },
-  "dashboard.affiliate-links.revoke-confirm.title": {
-    "message": "''{title}'' ortaklık bağlantınızı iptal etmek istediğinizden emin misiniz?"
-  },
-  "dashboard.affiliate-links.search": {
-    "message": "Ortaklık bağlantılarını ara..."
+  "create.version.restricted-title": {
+    "message": "Eylem kısıtlandı"
   },
   "dashboard.analytics.from-projects": {
     "message": "{count} {count, plural, one {project} other {projects}}'den"
@@ -2183,9 +2216,6 @@
   "discover.install.error.unsupported-content-type": {
     "message": "Bu içerik türü, \"Discover\" platformundan bir sunucuya yüklenemez."
   },
-  "discover.install.heading.reset-modpack": {
-    "message": "Sıfırlama sonrası yüklenecek mod paketi seçiliyor"
-  },
   "discover.seo.description": {
     "message": "Modrinth'deki binlerce Minecraft {projectType}'ini arayın ve anında, doğru sonuçlarla keşfedin. Filtrelerimiz sayesinde en iyi Minecraft {projectType}'i hızlı bir şekilde bulabilirsiniz."
   },
@@ -2237,8 +2267,8 @@
   "error.generic.default.list_item.1": {
     "message": "<status-link>Durum sayfamızdan</status-link> Modrinth'in çöküp çökmediğini kontrol edin."
   },
-  "error.generic.default.list_item.2": {
-    "message": "Bu yaşanmaya devam ederse Modrinth Ekibini <discord-link>Discord sunucumuza</discord-link> katılarak bilgilendirmek isteyebilirsin."
+  "error.generic.default.list_item.support": {
+    "message": "Bu yaşanmaya devam ederse Modrinth Ekibini <support-link>destek merkezinden</support-link> ulaşabilirsiniz."
   },
   "error.generic.default.list_title": {
     "message": "Lütfen bir kaç dakika içinde tekrar dene."
@@ -2329,6 +2359,9 @@
   },
   "hosting-marketing.faq.cpu-kind": {
     "message": "Modrinth Hosting sunucuları ne tür işlemcilerle çalışır?"
+  },
+  "hosting-marketing.faq.cpu-kind.answer": {
+    "message": "Modrinth Hosting sunucuları, DDR5 bellek ile AMD Ryzen 7950X veya 9950X eşdeğeri işlemcilerle çalıştırılır."
   },
   "hosting-marketing.faq.currency": {
     "message": "Fiyatlar hangi para birimindedir?"
@@ -2672,9 +2705,6 @@
   "layout.action.file-lookup": {
     "message": "Dosya bulma"
   },
-  "layout.action.manage-affiliates": {
-    "message": "Ortaklık linklerini yönet"
-  },
   "layout.action.manage-server-notices": {
     "message": "Sunucu bildirimlerini yönet"
   },
@@ -2698,9 +2728,6 @@
   },
   "layout.action.review-projects": {
     "message": "Proje incelemesi"
-  },
-  "layout.action.tech-review": {
-    "message": "Teknoloji incelemesi"
   },
   "layout.action.user-lookup": {
     "message": "Kullanıcı arama"
@@ -2960,6 +2987,9 @@
   "layout.publish.email-verification-required.title": {
     "message": "E-posta doğrulaması gerekli"
   },
+  "messages.noResults": {
+    "message": "Aramanızla eşleşen sonuç bulunamadı!"
+  },
   "modal.shared-instance.open-in-app.benefit.install": {
     "message": "Onların oynadığı herşeyi otomatik olarak yükle"
   },
@@ -2984,11 +3014,62 @@
   "modal.shared-instance.open-in-app.why-use": {
     "message": "Neden Modrinth App'i kullanmalısın"
   },
+  "moderation.appearance.apply": {
+    "message": "Temayı uygula"
+  },
+  "moderation.appearance.copied": {
+    "message": "Kopyalandı!"
+  },
+  "moderation.appearance.copy": {
+    "message": "JSON'u kopyala"
+  },
+  "moderation.appearance.download": {
+    "message": "JSON'u indir"
+  },
+  "moderation.appearance.export": {
+    "message": "Temayı dışa aktar"
+  },
+  "moderation.appearance.file": {
+    "message": "JSON dosyasını seç"
+  },
+  "moderation.appearance.file-error": {
+    "message": "Dosya okunamadı. 64 KB'den küçük bir JSON dosyası seç."
+  },
+  "moderation.appearance.import": {
+    "message": "Temayı içeri aktar"
+  },
+  "moderation.c2pa-scan.no-ai-files": {
+    "message": "Yapay zeka tarafından üretilen bir dosya bulunamadı."
+  },
   "moderation.exclude-technical-review": {
     "message": "TR Hariç"
   },
+  "moderation.keybinds.change": {
+    "message": "{setting}: {binding}. Atamayı değiştirmek için etkinleştirin."
+  },
+  "moderation.keybinds.listen": {
+    "message": "Bir tuşa basın…"
+  },
+  "moderation.keybinds.not-bound": {
+    "message": "Bağlı değil"
+  },
+  "moderation.keybinds.reset-default": {
+    "message": "Varsayılana sıfırla"
+  },
+  "moderation.keybinds.title": {
+    "message": "Tuş Atamaları"
+  },
+  "moderation.keybinds.transfer.apply": {
+    "message": "Tuş atamalarını uygula"
+  },
+  "moderation.keybinds.transfer.copied": {
+    "message": "Kopyalandı!"
+  },
   "moderation.moderate": {
     "message": "Yönet"
+  },
+  "moderation.page.delphi-rules": {
+    "message": "Delphi kuralları"
   },
   "moderation.page.external-projects": {
     "message": "Harici projeler"
@@ -3002,8 +3083,17 @@
   "moderation.page.reports": {
     "message": "Bildiriler"
   },
-  "moderation.page.technicalReview": {
-    "message": "Teknik inceleme"
+  "moderation.project-review.unlistedCount": {
+    "message": "{count} liste dışı"
+  },
+  "moderation.settings.off": {
+    "message": "Kapalı"
+  },
+  "moderation.settings.on": {
+    "message": "Açık"
+  },
+  "moderation.settings.search": {
+    "message": "Arama ayarları..."
   },
   "modpack-scan-modal.batch.label": {
     "message": "Grup başına {amount}"
@@ -3392,6 +3482,9 @@
   "project-member-header.success-join": {
     "message": "Proje ekibine katıldınız"
   },
+  "project-moderation-nags.project-submitted-for-review": {
+    "message": "Projeniz değerlendirme için gönderilmiştir!"
+  },
   "project-moderation-nags.publishing-checklist": {
     "message": "Yayımlama kontrol listesi"
   },
@@ -3509,9 +3602,6 @@
   "project.actions.rescan-modpack": {
     "message": "Mod paketini yeniden incele"
   },
-  "project.actions.review-project": {
-    "message": "Projeyi incele"
-  },
   "project.actions.servers-promo.description": {
     "message": "Modrinth Hosting arkadaşlarınla uğraşsız oynamanın en kolay yolu!"
   },
@@ -3547,6 +3637,18 @@
   },
   "project.description.title": {
     "message": "Açıklama"
+  },
+  "project.disclosures.lock-status.fully-locked": {
+    "message": "Tamamen kilitli"
+  },
+  "project.disclosures.lock-status.label": {
+    "message": "Kilit durumu"
+  },
+  "project.disclosures.lock-status.unlocked": {
+    "message": "Kilitli değil"
+  },
+  "project.disclosures.retry": {
+    "message": "Yeniden Dene"
   },
   "project.download.base-game-version-incompatible-tooltip": {
     "message": "Bu oyun sürümü projenin bu sürümü ile uygun değil."
@@ -3800,6 +3902,12 @@
   "project.notification.icon-updated.title": {
     "message": "Proje simgesi güncellendi"
   },
+  "project.notification.review-save-failed.description": {
+    "message": "Doğrulamanın başarısız olmasına neden olan düzenlemeleri projenize kaydedemezsiniz."
+  },
+  "project.notification.review-save-failed.title": {
+    "message": "İncelemedeki proje kaydedilemedi"
+  },
   "project.notification.updated.message": {
     "message": "Projeniz güncellendi."
   },
@@ -3836,6 +3944,15 @@
   "project.settings.delete-project.title": {
     "message": "Projeyi kaldır"
   },
+  "project.settings.description.title": {
+    "message": "Açıklama"
+  },
+  "project.settings.description.updated": {
+    "message": "Açıklama güncellendi"
+  },
+  "project.settings.description.updated-text": {
+    "message": "Projenizin açıklaması güncellendi."
+  },
   "project.settings.disclosures.advertising.description.1": {
     "message": "Projeniz reklam, sponsorluk veya diğer çalışmaların tanıtımını içeriyorsa bunu etkinleştirmeniz gerekir."
   },
@@ -3845,17 +3962,11 @@
   "project.settings.disclosures.advertising.title": {
     "message": "Reklam içerir"
   },
-  "project.settings.disclosures.ai.description": {
-    "message": "Bu proje önemli miktarda yapay zeka tarafından oluşturulan kod içeriyorsa, büyük ölçüde yapay zeka tarafından oluşturulan herhangi bir varlık içeriyorsa, projenin işlevselliği üretken yapay zeka kullanımına dayanıyorsa veya projenizin sayfasının açıklama veya yayınlama gibi herhangi bir şeyi üretken yapay zekaya dayanıyorsa bunu etkinleştirmeniz gerekir."
-  },
   "project.settings.disclosures.ai.note-placeholder": {
     "message": "örn. AI tarafından oluşturulmuş Çince ve Arapça çeviriler."
   },
   "project.settings.disclosures.ai.title": {
     "message": "AI tarafından oluşturulmuş içerik"
-  },
-  "project.settings.disclosures.ai.types-description": {
-    "message": "AI ne için kullanılıyor?"
   },
   "project.settings.disclosures.archived.banner-preview": {
     "message": "Afiş önizlemesi"
@@ -3910,9 +4021,6 @@
   },
   "project.settings.disclosures.lock-status.fully-locked.warning": {
     "message": "Bu bilgilendirme metninin düzenlenmesi veya kaldırılması gerekiyorsa lütfen <contact-support-link>destek ekibiyle iletişime geçin</contact-support-link>."
-  },
-  "project.settings.disclosures.paid-features.description": {
-    "message": "Projeniz gerçek parayla satın alınabilecek özellikler içeriyorsa bunu etkinleştirmeniz gerekir."
   },
   "project.settings.disclosures.paid-features.feature-placeholder": {
     "message": "örn. Patreon üyelerine ödül olarak sunulan kozmetik ürünler"
@@ -4037,6 +4145,12 @@
   "project.settings.general.url.title": {
     "message": "URL"
   },
+  "project.settings.license.custom": {
+    "message": "Özel"
+  },
+  "project.settings.license.optional-label": {
+    "message": "isteğe bağlı"
+  },
   "project.settings.monetization.description": {
     "message": "Modrinth’teki projeler otomatik olarak <rewards-program-link>Ödül Programı</rewards-program-link>’na kaydedilir. Bu projeden gelir elde etmek istemiyorsanız (veya yasal nedenlerle edemiyorsanız), buradan kapatabilirsiniz."
   },
@@ -4075,6 +4189,15 @@
   },
   "project.settings.permissions.delete-all-groups-confirmation.description": {
     "message": "Bu işlem, bu proje için {count, plural, one {# atıf grubunu} other {# atıf grubunu}} ve içindeki tüm dosyaları kalıcı olarak silecektir. Bu işlem geri alınamaz."
+  },
+  "project.settings.permissions.delete-all-groups-confirmation.title": {
+    "message": "Tüm atıf gruplarını sil?"
+  },
+  "project.settings.permissions.delete-all-groups-error": {
+    "message": "Tüm atıf grupları silinemedi"
+  },
+  "project.settings.permissions.delete-all-groups-success": {
+    "message": "Tüm atıf grupları silindi."
   },
   "project.settings.permissions.empty-state.description": {
     "message": "Projenizin hiçbir sürümü harici içerik içermiyor, bu nedenle bu bölümü doldurmanıza gerek yoktur."
@@ -4169,6 +4292,9 @@
   "project.settings.server.server-online": {
     "message": "Sunucu çevrimiçi!"
   },
+  "project.settings.server.srv-records-hint": {
+    "message": "<srv-tooltip>SRV kayıtlarına</srv-tooltip> sahipseniz bir bağlantı noktası eklemenize gerek yoktur. Aksi takdirde 25565 olmayan bir bağlantı noktası kullanıyorsanız bunu dahil edebilirsiniz :12345"
+  },
   "project.settings.tags.all-tags-selected-warning": {
     "message": "Mevcut tüm {count} etiketi seçtiniz. Lütfen yalnızca projeniz için geçerli olan etiketleri seçin."
   },
@@ -4187,6 +4313,12 @@
   "project.settings.tags.group-title.categories": {
     "message": "{showType, select,yes {{types} kategorileri}other {Kategoriler}}"
   },
+  "project.settings.tags.group-title.features": {
+    "message": "{showType, select, yes {{types} özellikler} other {Özellikler}}"
+  },
+  "project.settings.tags.performance-impact-description": {
+    "message": "{type} gerçekçi performans etkisini seçin. Eğer {type} farklı performans etkisi düzeylerine göre yapılandırılabiliyorsa, birden fazla seçenek seçin."
+  },
   "project.settings.tags.resolutions-description": {
     "message": "{type} içindeki dokuların çözünürlüğünü seçin."
   },
@@ -4195,6 +4327,15 @@
   },
   "project.settings.tags.title": {
     "message": "Etiketler"
+  },
+  "project.settings.tags.too-many-tags-project-warning": {
+    "message": "{count} adet etiket seçtiniz. Sunucunuzun odağını korumak ve daha kolay bulunmasını sağlamak için lütfen bu sayıyı 8 veya daha azına indirmeyi düşünün."
+  },
+  "project.settings.tags.too-many-tags-server-hard-warning": {
+    "message": "{count} adet etiket seçtiniz. Sunucunuzun odağını korumak ve daha kolay bulunmasını sağlamak için lütfen bu sayıyı 18 veya daha azına indirin."
+  },
+  "project.settings.tags.too-many-tags-server-soft-warning": {
+    "message": "{count} adet etiket seçtiniz. Sunucunuzun odağını korumak ve daha kolay bulunmasını sağlamak için bu sayıyı 12 veya daha azına indirmeyi düşünün."
   },
   "project.settings.tags.upload-version-first.heading": {
     "message": "Etiket eklemeden önce sürümleri yükleyin"
@@ -4213,6 +4354,9 @@
   },
   "project.versions.delete-button": {
     "message": "Sil"
+  },
+  "project.versions.delete-confirm.description": {
+    "message": "Bu sürümü sonsuza kadar kaldıracaktır (cidden sonsuza kadar)."
   },
   "project.versions.delete-confirm.title": {
     "message": "Bu sürümü kaldırmak istediğinizden emin misiniz?"
@@ -4301,17 +4445,11 @@
   "report.note.copyright.2": {
     "message": "Eğer bir DMCA kaldırma talebi (yasal bir eylem olan) iletmeyi kastediyorsanız, bunun yerine <copyright-policy-link>Telif Hakkı Politikası</copyright-policy-link>'na göz atın."
   },
-  "report.note.fully-ai-generated.1": {
-    "message": "Kurallarımızı, tamamen yapay zekâ ile üretilmiş projeleri yasaklayacak şekilde güncelledik. Yapımcılara, tamamen yapay zekâ ile üretilmiş projelerini güncellemeleri veya kaldırmaları için bir süre tanıyoruz; bu sürenin ardından bu projelerle ilgili şikâyetleri kabul etmeye başlayacağız."
-  },
   "report.note.malicious.1": {
     "message": "Kötü niyetli ve yanıltıcı içeriklerin bildirimi, kod örnekleri gibi bu davranışın sağlam kanıtlarını içermeli."
   },
   "report.note.malicious.2": {
     "message": "Microsoft Defender, VirusTotal veya AI malware tespitlerinden çıkan özetler, yeterli kanıt biçimlerinden değildir ve kabul edilmeyecektir."
-  },
-  "report.note.missing-disclosure.1": {
-    "message": "İçerik açıklamaları, yeni eklediğimiz bir özelliktir. Yapımcılara, eksik veya yanlış açıklamalar için raporları kabul etmeye başlamadan önce açıklamalarını güncellemek için bir süre tanıyoruz."
   },
   "report.please-report": {
     "message": "Lütfen bildirin:"
@@ -4902,7 +5040,7 @@
     "message": "Girilen kod yanlış!"
   },
   "settings.account.two-factor.field.code.description": {
-    "message": "Devam etmek için iki aşamalı doğrulama kodunuzu girin."
+    "message": "Doğrulama uygulamanızdaki kodu girin veya yedek kodlarınızdan birini kullanın."
   },
   "settings.account.two-factor.field.code.label": {
     "message": "Çift aşamalı kodu girin"
@@ -5150,6 +5288,9 @@
   "settings.billing.plan.title": {
     "message": "{size} Plan"
   },
+  "settings.billing.price.includes-tax": {
+    "message": "{amount} vergi içerir"
+  },
   "settings.billing.price.per-interval": {
     "message": "{price} / {interval}"
   },
@@ -5273,15 +5414,6 @@
   "settings.pats.modal.create.title": {
     "message": "Kişisel erişim token'i (PAT) oluştur"
   },
-  "settings.pats.modal.delete.action": {
-    "message": "Bu tokeni sil"
-  },
-  "settings.pats.modal.delete.description": {
-    "message": "Bu işlem, bu tokeni sonsuza dek (gerçekten de sonsuza dek) kaldıracak."
-  },
-  "settings.pats.modal.delete.title": {
-    "message": "Bu tokeni silmek istediğinizden emin misiniz?"
-  },
   "settings.pats.modal.edit.title": {
     "message": "Kişisel erişim tokenini (PAT'ı) düzenle"
   },
@@ -5306,14 +5438,8 @@
   "settings.sessions.action.revoke-session": {
     "message": "Oturumu iptal et"
   },
-  "settings.sessions.created-ago": {
-    "message": "{ago} oluşturuldu"
-  },
   "settings.sessions.current-session": {
     "message": "Mevcut oturum"
-  },
-  "settings.sessions.description": {
-    "message": "Şu an Modrinth hesabınızla giriş yapılmış tüm cihazlar burada. Her birinden teker teker çıkış yapabilirsiniz.\n\nEğer tanımadığınız bir girdi varsa, o cihazdan çıkış yapın ve Modrinth hesabınızın parolasını derhal değiştirin."
   },
   "settings.sessions.last-accessed-ago": {
     "message": "En son {ago} erişildi"
@@ -5374,6 +5500,21 @@
   },
   "ui.newsletter-button.tooltip": {
     "message": "Modrinth haber mektuplarına abone ol"
+  },
+  "ui.two-factor-code.authentication-code": {
+    "message": "Altı haneli doğrulama kodu"
+  },
+  "ui.two-factor-code.backup-code": {
+    "message": "Yedek kod"
+  },
+  "ui.two-factor-code.backup-code.placeholder": {
+    "message": "Yedek kod girin"
+  },
+  "ui.two-factor-code.use-authentication-code": {
+    "message": "Doğrulama kodunu girin"
+  },
+  "ui.two-factor-code.use-backup-code": {
+    "message": "Yedek kodu kullan"
   },
   "version.all-versions": {
     "message": "Tüm sürümler"

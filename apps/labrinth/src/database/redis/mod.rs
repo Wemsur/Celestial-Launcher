@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::env::ENV;
-use eyre::{Result, WrapErr};
+use anyhow::{Context, Result};
 
 struct RedisConfig {
     inner: xredis::RedisConfig,
@@ -27,12 +27,14 @@ impl RedisConfig {
             ENV.REDIS_CACHE_LOCKING_STRATEGY,
             ENV.REDIS_READ_REPLICA_STRATEGY,
         )
-        .wrap_err("loading Redis configuration from environment")?;
+        .context("loading Redis configuration from environment")?;
         let cache_settings = xredis::CacheSettings {
             default_expiry: ENV.REDIS_DEFAULT_EXPIRY,
             actual_expiry: ENV.REDIS_ACTUAL_EXPIRY,
             version_default_expiry: ENV.REDIS_VERSION_DEFAULT_EXPIRY,
             version_actual_expiry: ENV.REDIS_VERSION_ACTUAL_EXPIRY,
+            session_default_expiry: ENV.REDIS_SESSION_DEFAULT_EXPIRY,
+            session_actual_expiry: ENV.REDIS_SESSION_ACTUAL_EXPIRY,
             encoding_format: ENV.REDIS_ENCODING_FORMAT,
             compression_algorithm: ENV.REDIS_COMPRESSION_ALGORITHM,
             compression_level: ENV.REDIS_COMPRESSION_LEVEL,
@@ -70,13 +72,9 @@ mod tests {
     use crate::database::models::flow_item::DBFlow;
     use crate::database::models::ids::{
         DBNotificationId, DBProjectId, DBTeamId, DBThreadId, DBUserId,
-        DBVersionId, LoaderFieldEnumId, LoaderFieldEnumValueId, LoaderFieldId,
-        LoaderId,
+        DBVersionId, LoaderId,
     };
-    use crate::database::models::loader_fields::{
-        Loader, LoaderFieldEnumValue, LoaderMetadata, VersionField,
-        VersionFieldValue,
-    };
+    use crate::database::models::loader_item::{Loader, LoaderMetadata};
     use crate::database::models::notification_item::DBNotification;
     use crate::database::models::project_item::{
         DBProject, ProjectQueryResult,
@@ -88,8 +86,8 @@ mod tests {
     use crate::models::exp::{self, minecraft};
     use crate::models::notifications::NotificationBody;
     use crate::models::projects::{
-        MonetizationStatus, ProjectStatus, SideTypesMigrationReviewStatus,
-        VersionStatus,
+        MonetizationStatus, ProjectReviewOutcome, ProjectVisibility,
+        SideTypesMigrationReviewStatus, VersionStatus,
     };
 
     fn postcard_round_trip<T>(value: &T) -> T
@@ -99,18 +97,6 @@ mod tests {
         let serialized =
             postcard::to_allocvec(value).expect("serializing with postcard");
         postcard::from_bytes(&serialized).expect("deserializing with postcard")
-    }
-
-    fn loader_field_enum_value(ty: &str, major: bool) -> LoaderFieldEnumValue {
-        LoaderFieldEnumValue {
-            id: LoaderFieldEnumValueId(1),
-            enum_id: LoaderFieldEnumId(2),
-            value: "1.21.8".to_string(),
-            ordering: None,
-            created: Utc::now(),
-            ty: Some(ty.to_string()),
-            major: Some(major),
-        }
     }
 
     fn db_project() -> DBProject {
@@ -127,8 +113,9 @@ mod tests {
             updated: now,
             approved: Some(now),
             queued: None,
-            status: ProjectStatus::Approved,
-            requested_status: None,
+            visibility: ProjectVisibility::Public,
+            in_review: false,
+            review_outcome: ProjectReviewOutcome::Approved,
             downloads: 3,
             follows: 4,
             icon_url: None,
@@ -185,7 +172,6 @@ mod tests {
                 loader: "paper".to_string(),
                 icon: "icon".to_string(),
                 supported_project_types: vec!["plugin".to_string()],
-                supported_games: vec!["minecraft-java".to_string()],
                 metadata: LoaderMetadata { platform },
             };
             let round_tripped = postcard_round_trip(&loader);
@@ -197,97 +183,17 @@ mod tests {
                 round_tripped.supported_project_types,
                 loader.supported_project_types
             );
-            assert_eq!(round_tripped.supported_games, loader.supported_games);
             assert_eq!(round_tripped.metadata.platform, platform);
         }
     }
 
     #[test]
-    fn loader_field_enum_values_round_trip_with_postcard() {
-        let metadata_values = [
-            (None, None),
-            (Some("snapshot"), Some(false)),
-            (Some("alpha"), Some(false)),
-            (Some("beta"), Some(true)),
-            (Some("release"), Some(true)),
-            (Some("beta"), Some(false)),
-            (Some("release"), Some(false)),
-        ];
-
-        for (ty, major) in metadata_values {
-            let enum_value = LoaderFieldEnumValue {
-                id: LoaderFieldEnumValueId(1),
-                enum_id: LoaderFieldEnumId(2),
-                value: "1.21.8".to_string(),
-                ordering: None,
-                created: Utc::now(),
-                ty: ty.map(str::to_string),
-                major,
-            };
-
-            assert_eq!(postcard_round_trip(&enum_value), enum_value);
-        }
-    }
-
-    #[test]
-    fn loader_field_enum_value_keeps_flattened_json_layout() {
-        let enum_value = loader_field_enum_value("release", true);
-        let json = serde_json::to_value(&enum_value)
-            .expect("serializing loader field enum value as JSON");
-
-        assert_eq!(json.get("type"), Some(&serde_json::json!("release")));
-        assert_eq!(json.get("major"), Some(&serde_json::json!(true)));
-        assert!(json.get("metadata").is_none());
-        assert_eq!(
-            serde_json::from_value::<LoaderFieldEnumValue>(json)
-                .expect("deserializing loader field enum value from JSON"),
-            enum_value
-        );
-    }
-
-    #[test]
-    fn non_enum_version_fields_round_trip_with_postcard() {
-        let values = [
-            VersionFieldValue::Integer(5),
-            VersionFieldValue::Text("value".to_string()),
-            VersionFieldValue::Boolean(true),
-            VersionFieldValue::ArrayInteger(vec![1, 2]),
-            VersionFieldValue::ArrayText(vec!["one".to_string()]),
-            VersionFieldValue::ArrayBoolean(vec![true, false]),
-        ];
-
-        for value in values {
-            let field = VersionField {
-                version_id: DBVersionId(1),
-                field_id: LoaderFieldId(2),
-                field_name: "field".to_string(),
-                value,
-            };
-
-            assert_eq!(postcard_round_trip(&field), field);
-        }
-    }
-
-    #[test]
     fn flattened_cache_values_round_trip_with_postcard() {
-        let enum_value = loader_field_enum_value("release", true);
-        postcard_round_trip(&enum_value);
-
         let version = VersionQueryResult {
             inner: db_version(),
             files: Vec::new(),
-            version_fields: vec![VersionField {
-                version_id: DBVersionId(1),
-                field_id: LoaderFieldId(2),
-                field_name: "game_versions".to_string(),
-                value: VersionFieldValue::Enum(
-                    LoaderFieldEnumId(2),
-                    enum_value,
-                ),
-            }],
             loaders: vec!["fabric".to_string()],
             project_types: vec!["mod".to_string()],
-            games: vec!["minecraft-java".to_string()],
             dependencies: Vec::new(),
             components: exp::VersionQuery::default(),
         };
@@ -299,14 +205,28 @@ mod tests {
             additional_categories: Vec::new(),
             versions: vec![DBVersionId(1)],
             project_types: vec!["mod".to_string()],
-            games: vec!["minecraft-java".to_string()],
             urls: Vec::new(),
             gallery_items: Vec::new(),
             thread_id: DBThreadId(1),
-            aggregate_version_fields: Vec::new(),
+            minecraft_mod_metadata: None,
             components: exp::ProjectQuery::default(),
         };
         postcard_round_trip(&project);
+        let response = crate::models::projects::Project::from(project.clone());
+        assert_eq!(
+            response.status,
+            crate::models::v2::projects::ProjectStatus::Approved
+        );
+        assert_eq!(
+            crate::models::v2::projects::ProjectStatus::from_project(&response),
+            response.status
+        );
+        let mut queued = project;
+        queued.inner.in_review = true;
+        assert_eq!(
+            crate::models::projects::Project::from(queued).status,
+            crate::models::v2::projects::ProjectStatus::Processing
+        );
     }
 
     #[test]

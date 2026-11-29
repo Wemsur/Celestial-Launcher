@@ -582,7 +582,7 @@
     "message": "Windows"
   },
   "app-marketing.features.importing.description": {
-    "message": "Importeer al je favoriete profielen vanuit de launcher die je eerder gebruikte, en ga binnen enkele seconden aan de slag met de Modrinth-app!"
+    "message": "Importeer al je bestaande spel instanties vanuit de launcher die je eerder gebruikte, en ga binnen enkele seconden aan de slag met de Modrinth-app!"
   },
   "app-marketing.features.importing.gdlauncher-alt": {
     "message": "GDLauncher"
@@ -591,7 +591,13 @@
     "message": "MultiMC"
   },
   "app-marketing.features.importing.title": {
-    "message": "Laat je profielen importeren"
+    "message": "Instanties importeren"
+  },
+  "app-marketing.features.manage-skins.description": {
+    "message": "Schakel direct tussen al je Minecraft skins vanuit de app."
+  },
+  "app-marketing.features.manage-skins.title": {
+    "message": "Skinkiezer"
   },
   "app-marketing.features.mod-management.actions": {
     "message": "Acties"
@@ -618,7 +624,7 @@
     "message": "Versie"
   },
   "app-marketing.features.open-source.description": {
-    "message": "De launcher van Modrinth is volledig open source. Je kunt de broncode bekijken op onze <github-link>GitHub</github-link>!"
+    "message": "De Modrinth-app is volledig open source. Je kunt de broncode bekijken op onze <github-link>GitHub</github-link>!"
   },
   "app-marketing.features.open-source.title": {
     "message": "Open Source"
@@ -630,7 +636,7 @@
     "message": "% CPU"
   },
   "app-marketing.features.performance.description": {
-    "message": "De Modrinth-app presteert beter dan veel van de toonaangevende mod-managers, en verbruikt daarbij slechts 150 MB RAM!"
+    "message": "De Modrinth-app presteert beter dan veel van de toonaangevende mod-managers!"
   },
   "app-marketing.features.performance.discord": {
     "message": "Discord"
@@ -664,6 +670,12 @@
   },
   "app-marketing.features.play.title": {
     "message": "Speel met je favorieten mods"
+  },
+  "app-marketing.features.settings-sync.description": {
+    "message": "Gebruik dezelfde opties, resourcepacks en meer voor al je instanties."
+  },
+  "app-marketing.features.settings-sync.title": {
+    "message": "Synchroniseer je instellingen"
   },
   "app-marketing.features.sharing.description": {
     "message": "Maak, deel en speel modpacks met een van de duizenden mods en modpacks die hier op Modrinth worden gehost."
@@ -869,6 +881,9 @@
   "auth.sign-in.choose-account": {
     "message": "Kies een account om in de Modrinth-app te gebruiken"
   },
+  "auth.sign-in.choose-existing-account": {
+    "message": "Gebruik een bestaand account"
+  },
   "auth.sign-in.continue-with-email": {
     "message": "Doorgaan met e-mail"
   },
@@ -884,8 +899,8 @@
   "auth.sign-in.last-sign-in": {
     "message": "Laatst gebruikt"
   },
-  "auth.sign-in.launcher.complete.description": {
-    "message": "We sturen je terug naar de Modrinth-app. Als er niets gebeurt, klik dan op de onderstaande knop."
+  "auth.sign-in.launcher.callback.title": {
+    "message": "Modrinth App inlog callback"
   },
   "auth.sign-in.launcher.complete.go-to-website": {
     "message": "Ga naar Modrinth.com"
@@ -893,11 +908,23 @@
   "auth.sign-in.launcher.complete.return-button": {
     "message": "Modrinth-app openen"
   },
-  "auth.sign-in.launcher.complete.title": {
-    "message": "Je bent aangemeld"
+  "auth.sign-in.launcher.handoff-failed": {
+    "message": "Kon inloggen in de Modrinth App niet afmaken. Probeer opnieuw"
+  },
+  "auth.sign-in.launcher.opening.description": {
+    "message": "Als de app niet wordt geopend, gebruik dan de knop hieronder om je aan te melden."
+  },
+  "auth.sign-in.launcher.opening.title": {
+    "message": "Modrinth-app aan het openen..."
+  },
+  "auth.sign-in.launcher.reauthenticate.title": {
+    "message": "Inloggen bij de Modrinth App"
   },
   "auth.sign-in.no-account": {
     "message": "Heb je nog geen account?"
+  },
+  "auth.sign-in.reauthenticate.use-different-account": {
+    "message": "Gebruik een ander account"
   },
   "auth.sign-in.sign-in-with": {
     "message": "Log in bij Modrinth"
@@ -925,6 +952,9 @@
   },
   "auth.sign-up.title.sign-up-with": {
     "message": "Een account aanmaken"
+  },
+  "auth.two-factor.incorrect-code": {
+    "message": "De tweestapsverificatiecode is onjuist. Probeer het opnieuw of gebruik een back-upcode."
   },
   "auth.verify-email.action.account-settings": {
     "message": "Account instellingen"
@@ -974,20 +1004,11 @@
   "collection.button.discover-mods": {
     "message": "Mods ontdekken"
   },
-  "collection.button.edit-icon": {
-    "message": "Bewerk icoon"
-  },
   "collection.button.remove-icon": {
     "message": "Pictogram verwijderen"
   },
   "collection.button.remove-project": {
     "message": "Verwijder project"
-  },
-  "collection.button.replace-icon": {
-    "message": "Pictogram vervangen"
-  },
-  "collection.button.select-icon": {
-    "message": "Select icon"
   },
   "collection.button.unfollow-project": {
     "message": "Ontvolg project"
@@ -1001,14 +1022,20 @@
   "collection.description": {
     "message": "{description} - Bekijk de collectie {name} gemaakt door {username} op Modrinth"
   },
+  "collection.description-placeholder": {
+    "message": "Dit is een collectie van..."
+  },
   "collection.description.following": {
     "message": "Automatisch gegenereerde collectie van alle projecten die je volgt."
   },
-  "collection.editing": {
-    "message": "Verzameling bewerken"
+  "collection.edit": {
+    "message": "Bewaar collectie"
   },
   "collection.error.not-found": {
     "message": "Collectie niet gevonden"
+  },
+  "collection.icon-label": {
+    "message": "Icoon"
   },
   "collection.label.created-at": {
     "message": "{ago} gemaakt"
@@ -1024,6 +1051,9 @@
   },
   "collection.label.updated-at": {
     "message": "{ago} bijgewerkt"
+  },
+  "collection.name-placeholder": {
+    "message": "Voer een collectienaam in..."
   },
   "collection.return-link.dashboard-collections": {
     "message": "Jouw verzamerlingen"
@@ -1103,6 +1133,9 @@
   "conversation-thread.error.sending-message": {
     "message": "Fout tijdens het versturen van bericht"
   },
+  "conversation-thread.image.open-externally": {
+    "message": "Extern openen"
+  },
   "conversation-thread.reply-editor.placeholder.reply": {
     "message": "Reageer op het thread..."
   },
@@ -1124,14 +1157,26 @@
   "conversation-thread.reply-modal.help-center-note": {
     "message": "Als je contact wilt opnemen met het moderatorteam, ga dan naar het <help-center-link>Modrinth Helpcentrum</help-center-link> en klik op het blauwe ballonnetje rechtsonder om contact op te nemen met de ondersteuning."
   },
+  "conversation-thread.reply.addresses": {
+    "message": "Dit antwoord behandelt de volgende gevraagde toelichtingen:"
+  },
+  "conversation-thread.reply.changed-thread": {
+    "message": "De geselecteerde thread is gewijzigd. Open het opnieuw voordat je reageert."
+  },
+  "conversation-thread.reply.facet": {
+    "message": "Toelichting op {issue}"
+  },
+  "conversation-thread.reply.unknown-issue": {
+    "message": "Moderatieprobleem"
+  },
   "conversation-thread.resubmit-modal.confirmation.description": {
     "message": "Conformeer dat ik de opmerking van de moderator heb geadresseerd"
   },
   "conversation-thread.resubmit-modal.confirmation.label": {
     "message": "Ik conformeer dat ik de opmerking van de moderator heb geadresseerd."
   },
-  "conversation-thread.resubmit-modal.description": {
-    "message": "Je verstuurd <project-title>{projectTitle}</project-title> om opnieuw door de moderators gereviewd te laten worden."
+  "conversation-thread.resubmit-modal.description.auto-approval": {
+    "message": "Je levert <project-title>{projectTitle}</project-title> opnieuw in. Als alle moderatieproblemen zijn opgelost, kan het automatisch worden goedgekeurd. Anders wordt het ter beoordeling naar de moderators gestuurd."
   },
   "conversation-thread.resubmit-modal.header.resubmitting": {
     "message": "Heropsturen voor beoordeling"
@@ -1144,6 +1189,12 @@
   },
   "conversation-thread.resubmit-modal.warning": {
     "message": "Herhaaldelijk berichten plaatsen zonder in te gaan op de opmerkingen van de moderators kan leiden tot een opschorting van je account."
+  },
+  "conversation-thread.resubmit-required-actions-tooltip": {
+    "message": "Je moet alle nodige acties hierboven uitvoeren voordat je kan herindienen."
+  },
+  "conversation-thread.submit-modal.description": {
+    "message": "Je levert <project-title>{projectTitle}</project-title> in om te worden beoordeeld door de moderators."
   },
   "create-project-version.create-modal.stage.add-files.admonition": {
     "message": "Aanvullende bestanden zijn bedoeld voor ondersteunende bronnen zoals source code, niet voor alternatieve versies of varianten."
@@ -1427,29 +1478,20 @@
   "create.project.visibility-unlisted": {
     "message": "Verborgen"
   },
-  "dashboard.affiliate-links.create.button": {
-    "message": "Maak een affiliate-link"
+  "create.restricted-alert.description": {
+    "message": "Een moderator heeft deze toestemming van je account verwijderd."
   },
-  "dashboard.affiliate-links.empty.no-codes": {
-    "message": "Er zijn geen affiliatecodes gevonden."
+  "create.restricted-alert.header": {
+    "message": "Actie beperkt"
   },
-  "dashboard.affiliate-links.error.title": {
-    "message": "Fout bij het laden van affiliatelinks"
+  "create.restricted-alert.view-standing": {
+    "message": "Bekijk accountstatus"
   },
-  "dashboard.affiliate-links.header": {
-    "message": "Je partnerlinks"
+  "create.version.restricted-text": {
+    "message": "Een moderator heeft deze toestemming van je account verwijderd. Zie Accountstatus in je accountinstellingen voor meer informatie."
   },
-  "dashboard.affiliate-links.revoke-confirm.body": {
-    "message": "Hierdoor wordt de affiliatecode `{id}` permanent ingetrokken en zijn alle bestaande links met deze code die zijn gedeeld, niet langer geldig."
-  },
-  "dashboard.affiliate-links.revoke-confirm.button": {
-    "message": "Intrekken"
-  },
-  "dashboard.affiliate-links.revoke-confirm.title": {
-    "message": "Weet je zeker dat je je affiliate-link ''{title}'' wilt intrekken?"
-  },
-  "dashboard.affiliate-links.search": {
-    "message": "Zoek affiliatelinks..."
+  "create.version.restricted-title": {
+    "message": "Actie beperkt"
   },
   "dashboard.analytics.from-projects": {
     "message": "van {count} {count, plural, one {project} other {projects}}"
@@ -1564,6 +1606,12 @@
   },
   "dashboard.creator-withdraw-modal.fee-breakdown-usd-equivalent": {
     "message": "Dollar gelijkwaardige"
+  },
+  "dashboard.creator-withdraw-modal.kyc.blocked-region-body": {
+    "message": "Vanwege wettelijke beperkingen kunnen we geen geld naar {region} sturen."
+  },
+  "dashboard.creator-withdraw-modal.kyc.blocked-region-header": {
+    "message": "Geld opnemen is niet mogelijk in deze regio"
   },
   "dashboard.creator-withdraw-modal.kyc.business-entity": {
     "message": "Zakelijke entiteit"
@@ -2180,9 +2228,6 @@
   "discover.install.error.unsupported-content-type": {
     "message": "Dit inhoudstype kan niet vanuit Ontdekken op een server worden geïnstalleerd."
   },
-  "discover.install.heading.reset-modpack": {
-    "message": "Een modpack selecteren om te installeren na het resetten"
-  },
   "discover.seo.description": {
     "message": "Zoek en blader door duizenden Minecraft {projectType} op Modrinth met directe, nauwkeurige zoekresultaten. Met onze filters vind je snel de beste Minecraft {projectType}."
   },
@@ -2234,8 +2279,8 @@
   "error.generic.default.list_item.1": {
     "message": "Controleer of Modrinth een storing heeft op onze <status-link>Status pagina</status-link>."
   },
-  "error.generic.default.list_item.2": {
-    "message": "Als dit blijft gebeuren, kun je dit het beste aan het Modrinth-team laten weten door lid te worden van onze <discord-link>Discord-server</discord-link>."
+  "error.generic.default.list_item.support": {
+    "message": "Als dit blijft gebeuren, wil je misschien ons Modrinth Team laten weten via ons <support-link>support portal</support-link>"
   },
   "error.generic.default.list_title": {
     "message": "Probeer alstublieft opnieuw in een paar minuten."
@@ -2672,9 +2717,6 @@
   "layout.action.file-lookup": {
     "message": "Bestand opzoeken"
   },
-  "layout.action.manage-affiliates": {
-    "message": "Beheer partner links"
-  },
   "layout.action.manage-server-notices": {
     "message": "Beheer server mededelingen"
   },
@@ -2698,9 +2740,6 @@
   },
   "layout.action.review-projects": {
     "message": "Project beoordeling"
-  },
-  "layout.action.tech-review": {
-    "message": "Technologie beoordeling"
   },
   "layout.action.user-lookup": {
     "message": "Gebruiker zoeken"
@@ -2960,6 +2999,9 @@
   "layout.publish.email-verification-required.title": {
     "message": "E-mailverificatie vereist"
   },
+  "messages.noResults": {
+    "message": "Geen resultaten gevonden!"
+  },
   "modal.shared-instance.open-in-app.benefit.install": {
     "message": "Alles wat ze spelen automatisch installeren"
   },
@@ -2984,8 +3026,80 @@
   "modal.shared-instance.open-in-app.why-use": {
     "message": "Waarom de Modrinth-app gebruiken"
   },
+  "moderation.appearance.apply": {
+    "message": "Pas thema toe"
+  },
+  "moderation.appearance.copied": {
+    "message": "Gekopieerd!"
+  },
+  "moderation.appearance.copy": {
+    "message": "JSON kopiëren"
+  },
+  "moderation.appearance.copy-error": {
+    "message": "Kon niet automatisch kopiëren. Selecteer en kopieer de JSON hieronder."
+  },
+  "moderation.appearance.download": {
+    "message": "Download JSON"
+  },
+  "moderation.appearance.export": {
+    "message": "Exporteer thema"
+  },
+  "moderation.appearance.export-help": {
+    "message": "Kopieer je thema als JSON of download het om later te delen of te importeren."
+  },
+  "moderation.appearance.file": {
+    "message": "Kies JSON-bestand"
+  },
+  "moderation.appearance.file-error": {
+    "message": "Kon dit bestand niet lezen. Kies een JSON-bestand kleiner dan 64 KB."
+  },
+  "moderation.appearance.import": {
+    "message": "Importeer thema"
+  },
+  "moderation.appearance.import-help": {
+    "message": "Plak de thema JSON of kies een JSON-bestand en pas het vervolgens toe om een voorbeeld van je weergave te bekijken."
+  },
+  "moderation.appearance.invalid": {
+    "message": "Ongeldig thema. Gebruik een versie 1 review-weergave-export met alle zeven waarden, geldige hex-kleuren, een transparantie van 0–100 en een randdikte van 0–8."
+  },
+  "moderation.appearance.json": {
+    "message": "Thema-JSON"
+  },
+  "moderation.c2pa-scan.failed": {
+    "message": "Fout bij het scannen op AI-bestanden."
+  },
+  "moderation.c2pa-scan.no-ai-files": {
+    "message": "Geen AI-gegenereerde bestanden gevonden."
+  },
   "moderation.exclude-technical-review": {
     "message": "TR uitsluiten"
+  },
+  "moderation.keybinds.change": {
+    "message": "{setting}: {binding}. Activeer om de sneltoets te wijzigen."
+  },
+  "moderation.keybinds.composer": {
+    "message": "Discussiereacties en privénotities"
+  },
+  "moderation.keybinds.conflict-summary": {
+    "message": "{count, plural, one {# actie heeft overlappende sneltoetsen.} other {# acties hebben overlappende sneltoetsen.}} Deze sneltoetsen kunnen met elkaar conflicteren als ze tegelijkertijd beschikbaar zijn. Wijzig een sneltoets, of druk op Escape tijdens het opnemen om deze te verwijderen."
+  },
+  "moderation.keybinds.conflicts": {
+    "message": "Overlapt met: {actions}"
+  },
+  "moderation.keybinds.decisions": {
+    "message": "Beoordelingsresultaten en wachtrij"
+  },
+  "moderation.keybinds.global": {
+    "message": "Wissel van host en kopieer URL's"
+  },
+  "moderation.keybinds.items": {
+    "message": "Items beoordelen en controleren"
+  },
+  "moderation.keybinds.listen": {
+    "message": "Druk op een toets…"
+  },
+  "moderation.keybinds.navigation": {
+    "message": "Reviewnavigatie en -panelen"
   },
   "moderation.moderate": {
     "message": "Modereer"
@@ -3004,9 +3118,6 @@
   },
   "moderation.page.reports": {
     "message": "Inlichtingen"
-  },
-  "moderation.page.technicalReview": {
-    "message": "Technische beoordeling"
   },
   "modpack-scan-modal.batch.label": {
     "message": "{amount} per batch"
@@ -3515,9 +3626,6 @@
   "project.actions.rescan-modpack": {
     "message": "Modpack opnieuw scannen"
   },
-  "project.actions.review-project": {
-    "message": "Beoordeel project"
-  },
   "project.actions.servers-promo.description": {
     "message": "Modrinth Hosting is de makkelijkste manier om zonder gedoe met je vrienden te spelen!"
   },
@@ -3857,26 +3965,20 @@
   "project.settings.delete-project.title": {
     "message": "Verwijder project"
   },
-  "project.settings.disclosures.advertising.description.1": {
-    "message": "Je moet dit inschakelen als je project advertenties, sponsoring of promoties van andere werken bevat."
-  },
   "project.settings.disclosures.advertising.note-placeholder": {
     "message": "bijv: voegt de Modrinth SMP-server automatisch toe aan je serverlijst."
   },
   "project.settings.disclosures.advertising.title": {
     "message": "Bevat advertenties"
   },
-  "project.settings.disclosures.ai.description": {
-    "message": "Je moet deze optie inschakelen als dit project een aanzienlijke hoeveelheid door AI gegenereerde code bevat, als er\n\t\t\t\tbronnen zijn die grotendeels door AI zijn gegenereerd, als de functionaliteit van het project afhankelijk is van het gebruik van\n\t\t\t\tgeneratieve AI, of als een onderdeel van de pagina van uw project, zoals de beschrijving of de publicatie,\n\t\t\t\tafhankelijk is van generatieve AI."
+  "project.settings.disclosures.ai-functionality.title": {
+    "message": "Bevat generatieve AI-functionaliteit"
   },
   "project.settings.disclosures.ai.note-placeholder": {
     "message": "Bijvoorbeeld: De Chinese en Arabische vertalingen zijn door AI gegenereerd."
   },
   "project.settings.disclosures.ai.title": {
     "message": "Bevat ai-gegenereerde content"
-  },
-  "project.settings.disclosures.ai.types-description": {
-    "message": "Waarvoor wordt generatieve AI gebruikt?"
   },
   "project.settings.disclosures.archived.banner-preview": {
     "message": "Voorbeeld van de banner"
@@ -3934,9 +4036,6 @@
   },
   "project.settings.disclosures.lock-status.fully-locked.warning": {
     "message": "Neem contact op met de <contact-support-link>supportafdeling</contact-support-link> als deze verklaring moet worden bewerkt of verwijderd."
-  },
-  "project.settings.disclosures.paid-features.description": {
-    "message": "Je moet dit inschakelen als je project functies bevat die je kunt verkrijgen door geld uit de echte wereld te besteden."
   },
   "project.settings.disclosures.paid-features.feature-placeholder": {
     "message": "bijvoorbeeld: cosmetische producten beschikbaar als Patreon-beloning"
@@ -4060,12 +4159,6 @@
   },
   "project.settings.general.url.title": {
     "message": "URL"
-  },
-  "project.settings.links.donation.duplicate-type": {
-    "message": "Je hebt al een andere {platform} link."
-  },
-  "project.settings.links.donation.no-type": {
-    "message": "Selecteer een platform voor deze donatie link."
   },
   "project.settings.monetization.description": {
     "message": "Projecten op Modrinth worden automatisch ingeschreven in het <rewards-program-link>Beloningen Programma</rewards-program-link>. Als je geen inkomsten wilt (of niet kunt verdienen om juridische redenen) van dit project, kun je het hier uitschakelen."
@@ -4370,29 +4463,17 @@
   "report.not-for.dmca.description": {
     "message": "Zie onze <policy-link>Auteursrechtbeleid</policy-link>."
   },
-  "report.note.ai-images.1": {
-    "message": "We hebben zojuist onze regels bijgewerkt om AI-gegenereerde afbeeldingen te verbieden in pictogrammen, galerijen en beschrijvingen. We geven makers een vrijwaringsperiode om AI-afbeeldingen uit hun projecten te verwijderen voordat we rapporten voor hen gaan accepteren."
-  },
-  "report.note.check-back-later": {
-    "message": "Kom later terug zodra de genadeperiode is afgelopen. Rapporten van dit type worden op dit moment niet geaccepteerd."
-  },
   "report.note.copyright.1": {
     "message": "Houd er rekening mee dat je *geen* DMCA-verzoek tot verwijdering indient, maar een melding van opnieuw geüploade inhoud."
   },
   "report.note.copyright.2": {
     "message": "Als je in plaats hiervan een DMCA-verzoek tot verwijdering (een juridische procedure) wilde indienen, raadpleeg dan ons <copyright-policy-link>auteursrechtbeleid</copyright-policy-link>."
   },
-  "report.note.fully-ai-generated.1": {
-    "message": "We hebben zojuist onze regels bijgewerkt om AI-gegenereerde projecten volledig te verbieden. We geven makers een vrijwaringsperiode om door AI-gegenereerde projecten volledig bij te werken of op te nemen voordat we rapporten voor hen accepteren."
-  },
   "report.note.malicious.1": {
     "message": "Rapporten voor malware en niet geaccepteerde content moeten bewijs hebben zoals code voorbeelden."
   },
   "report.note.malicious.2": {
     "message": "Samenvattingen van Microsoft Defender, VirusTotal, of AI malware is geen goede vorm van bewijs en zal niet geaccepteerd worden."
-  },
-  "report.note.missing-disclosure.1": {
-    "message": "Content onthullingen zijn een nieuwe functie die we zojuist hebben toegevoegd. We geven de makers een vrijwaringsperiode om hun onthullingen up-to-date te krijgen voordat we rapporten voor ontbrekende of onjuiste onthullingen gaan accepteren."
   },
   "report.please-report": {
     "message": "Graag rapporteer:"
@@ -4985,9 +5066,6 @@
   "settings.account.two-factor.error.incorrect-code": {
     "message": "De ingevoerde code is onjuist!"
   },
-  "settings.account.two-factor.field.code.description": {
-    "message": "Voer een twee factor authenticatie code in om door te gaan."
-  },
   "settings.account.two-factor.field.code.label": {
     "message": "Voer de twee factor authenticatie code in"
   },
@@ -5345,15 +5423,6 @@
   "settings.pats.modal.create.title": {
     "message": "Persoonlijke toegangstoken aanmaken"
   },
-  "settings.pats.modal.delete.action": {
-    "message": "Verwijder deze token"
-  },
-  "settings.pats.modal.delete.description": {
-    "message": "Dit zal deze token voor altijd verwijderen (echt voor altijd)."
-  },
-  "settings.pats.modal.delete.title": {
-    "message": "Weet u zeker dat u deze token wilt verwijderen?"
-  },
   "settings.pats.modal.edit.title": {
     "message": "Persoonlijke toegangstoken bewerken"
   },
@@ -5378,14 +5447,8 @@
   "settings.sessions.action.revoke-session": {
     "message": "Sessie beëindigen"
   },
-  "settings.sessions.created-ago": {
-    "message": "Gemaakt {ago}"
-  },
   "settings.sessions.current-session": {
     "message": "Huidige sessie"
-  },
-  "settings.sessions.description": {
-    "message": "Hier vind je alle apparaten die momenteel zijn aangemeld bij je Modrinth-account. Je kunt je op elk apparaat afzonderlijk afmelden.\n\nAls je een vermelding ziet die je niet herkent, meld je dan af op dat apparaat en wijzig onmiddellijk het wachtwoord van je Modrinth-account."
   },
   "settings.sessions.last-accessed-ago": {
     "message": "Laatst geopend {ago}"

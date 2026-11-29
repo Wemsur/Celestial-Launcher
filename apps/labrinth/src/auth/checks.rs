@@ -1,3 +1,4 @@
+use crate::auth::UserWithScopes;
 use crate::database;
 use crate::database::models::project_item::ProjectQueryResult;
 use crate::database::models::version_item::VersionQueryResult;
@@ -5,6 +6,7 @@ use crate::database::models::{DBCollection, DBOrganization, DBTeamMember};
 use crate::database::{DBProject, DBVersion, models};
 use crate::database::{PgPool, ReadOnlyPgPool};
 use crate::models::ids::FileId;
+use crate::models::pats::Scopes;
 use crate::models::projects::{
     MissingAttributionFile, OverrideSource, Version,
 };
@@ -13,13 +15,14 @@ use crate::queue::file_scan::get_files_missing_attribution;
 use crate::routes::ApiError;
 use crate::util::error::ApiContext as _;
 use crate::util::error::Context as _;
+use anyhow::anyhow;
 use futures::TryStreamExt;
 use itertools::Itertools;
 use xredis::RedisPool;
 
 pub fn require_verified_email(user: &User) -> Result<(), ApiError> {
     if !user.email_verified.unwrap_or(false) {
-        return Err(ApiError::Auth(eyre::eyre!(
+        return Err(ApiError::Auth(anyhow!(
             "Please verify your email before publishing!"
         )));
     }
@@ -30,14 +33,14 @@ pub fn require_verified_email(user: &User) -> Result<(), ApiError> {
 pub trait ValidateAuthorized {
     fn validate_authorized(
         &self,
-        user_option: Option<&User>,
+        user_option: Option<&UserWithScopes>,
     ) -> Result<(), ApiError>;
 }
 
 pub trait ValidateAllAuthorized {
     fn validate_all_authorized(
         self,
-        user_option: Option<&User>,
+        user_option: Option<&UserWithScopes>,
     ) -> Result<(), ApiError>;
 }
 
@@ -48,7 +51,7 @@ where
 {
     fn validate_all_authorized(
         self,
-        user_option: Option<&User>,
+        user_option: Option<&UserWithScopes>,
     ) -> Result<(), ApiError> {
         self.into_iter()
             .try_for_each(|c| c.validate_authorized(user_option))
@@ -57,7 +60,7 @@ where
 
 pub async fn is_visible_project(
     project_data: &DBProject,
-    user_option: &Option<User>,
+    user_option: &Option<UserWithScopes>,
     pool: &PgPool,
     hide_unlisted: bool,
 ) -> Result<bool, ApiError> {
@@ -73,7 +76,7 @@ pub async fn is_visible_project(
 
 pub async fn is_team_member_project(
     project_data: &DBProject,
-    user_option: &Option<User>,
+    user_option: &Option<UserWithScopes>,
     pool: &PgPool,
 ) -> Result<bool, ApiError> {
     filter_enlisted_projects_ids(vec![project_data], user_option, pool)
@@ -83,7 +86,7 @@ pub async fn is_team_member_project(
 
 pub async fn filter_visible_projects(
     mut projects: Vec<ProjectQueryResult>,
-    user_option: &Option<User>,
+    user_option: &Option<UserWithScopes>,
     pool: &PgPool,
     hide_unlisted: bool,
 ) -> Result<Vec<crate::models::projects::Project>, ApiError> {
@@ -94,7 +97,7 @@ pub async fn filter_visible_projects(
         hide_unlisted,
     )
     .await
-    .wrap_api_err("filtering visible project ids")?;
+    .api_context("filtering visible project ids")?;
     projects.retain(|x| filtered_project_ids.contains(&x.inner.id));
     Ok(projects.into_iter().map(|x| x.into()).collect())
 }
@@ -106,7 +109,7 @@ pub async fn filter_visible_projects(
 // This is essentially whether you can know of the project's existence
 pub async fn filter_visible_project_ids(
     projects: Vec<&DBProject>,
-    user_option: &Option<User>,
+    user_option: &Option<UserWithScopes>,
     pool: &PgPool,
     hide_unlisted: bool,
 ) -> Result<Vec<crate::database::models::DBProjectId>, ApiError> {
@@ -116,10 +119,12 @@ pub async fn filter_visible_project_ids(
     // Return projects that are not hidden or we are a mod of
     for project in projects {
         if (if hide_unlisted {
-            project.status.is_searchable()
+            project.is_searchable()
         } else {
-            !project.status.is_hidden()
-        }) || user_option.as_ref().is_some_and(|x| x.role.is_mod())
+            !project.is_hidden()
+        }) || user_option
+            .as_ref()
+            .is_some_and(|x| x.scopes.contains(Scopes::MODERATION_READ))
         {
             return_projects.push(project.id);
         } else if user_option.is_some() {
@@ -132,7 +137,7 @@ pub async fn filter_visible_project_ids(
         return_projects.extend(
             filter_enlisted_projects_ids(check_projects, user_option, pool)
                 .await
-                .wrap_api_err("filtering enlisted projects ids")?,
+                .api_context("filtering enlisted projects ids")?,
         );
     }
 
@@ -144,13 +149,13 @@ pub async fn filter_visible_project_ids(
 // This is useful for getting visibility of versions, or seeing analytics or sensitive team-restricted data of a project
 pub async fn filter_enlisted_projects_ids(
     projects: Vec<&DBProject>,
-    user_option: &Option<User>,
+    user_option: &Option<UserWithScopes>,
     pool: &PgPool,
 ) -> Result<Vec<crate::database::models::DBProjectId>, ApiError> {
     let mut return_projects = vec![];
 
     if let Some(user) = user_option {
-        let user_id: models::ids::DBUserId = user.id.into();
+        let user_id: models::ids::DBUserId = user.user.id.into();
 
         sqlx::query!(
             "
@@ -183,14 +188,14 @@ pub async fn filter_enlisted_projects_ids(
         })
         .try_collect::<Vec<()>>()
         .await
-        .wrap_internal_err("fetching query results from database")?;
+        .internal_context("fetching query results from database")?;
     }
     Ok(return_projects)
 }
 
 pub async fn is_visible_version(
     version_data: &DBVersion,
-    user_option: &Option<User>,
+    user_option: &Option<UserWithScopes>,
     pool: &PgPool,
     redis: &RedisPool,
 ) -> Result<bool, ApiError> {
@@ -199,38 +204,53 @@ pub async fn is_visible_version(
         .map(|x| !x.is_empty())
 }
 
+/// Whether the user is on the version's team, or holds `moderation_scope`.
 pub async fn is_team_member_version(
     version_data: &DBVersion,
-    user_option: &Option<User>,
+    user_option: &Option<UserWithScopes>,
+    moderation_scope: Scopes,
     pool: &PgPool,
     redis: &RedisPool,
 ) -> Result<bool, ApiError> {
-    filter_enlisted_version_ids(vec![version_data], user_option, pool, redis)
-        .await
-        .map(|x| !x.is_empty())
+    filter_enlisted_version_ids(
+        vec![version_data],
+        user_option,
+        moderation_scope,
+        pool,
+        redis,
+    )
+    .await
+    .map(|x| !x.is_empty())
 }
 
 pub async fn filter_visible_versions(
     mut versions: Vec<VersionQueryResult>,
-    user_option: &Option<User>,
-    pool: &PgPool,
+    user_option: &Option<UserWithScopes>,
     ro_pool: &ReadOnlyPgPool,
     redis: &RedisPool,
 ) -> Result<Vec<crate::models::projects::Version>, ApiError> {
     let filtered_version_ids = filter_visible_version_ids(
         versions.iter().map(|x| &x.inner).collect_vec(),
         user_option,
-        pool,
+        ro_pool,
         redis,
     )
     .await
-    .wrap_api_err("filtering visible version ids")?;
+    .api_context("filtering visible version ids")?;
+    let filtered_version_ids = filtered_version_ids
+        .into_iter()
+        .collect::<std::collections::HashSet<_>>();
     versions.retain(|x| filtered_version_ids.contains(&x.inner.id));
 
-    let version_ids: Vec<_> = versions.iter().map(|v| v.inner.id).collect();
-    let missing = get_files_missing_attribution(&**ro_pool, &version_ids)
-        .await
-        .unwrap_or_default();
+    let missing = get_files_missing_attribution(
+        &**ro_pool,
+        &versions
+            .iter()
+            .map(|v| (v.inner.id, v.inner.project_id))
+            .collect_vec(),
+    )
+    .await
+    .unwrap_or_default();
 
     Ok(versions
         .into_iter()
@@ -265,13 +285,15 @@ pub async fn filter_visible_versions(
 impl ValidateAuthorized for models::DBOAuthClient {
     fn validate_authorized(
         &self,
-        user_option: Option<&User>,
+        user_option: Option<&UserWithScopes>,
     ) -> Result<(), ApiError> {
         if let Some(user) = user_option {
-            return if user.role.is_mod() || user.id == self.created_by.into() {
+            return if user.scopes.contains(Scopes::MODERATION_WRITE)
+                || user.user.id == self.created_by.into()
+            {
                 Ok(())
             } else {
-                Err(ApiError::Auth(eyre::eyre!(
+                Err(ApiError::Auth(anyhow!(
                     "You don't have sufficient permissions to interact with this OAuth application",
                 )))
             };
@@ -283,7 +305,7 @@ impl ValidateAuthorized for models::DBOAuthClient {
 
 pub async fn filter_visible_version_ids(
     versions: Vec<&DBVersion>,
-    user_option: &Option<User>,
+    user_option: &Option<UserWithScopes>,
     pool: &PgPool,
     redis: &RedisPool,
 ) -> Result<Vec<crate::database::models::DBVersionId>, ApiError> {
@@ -298,7 +320,7 @@ pub async fn filter_visible_version_ids(
     let visible_project_ids = filter_visible_project_ids(
         DBProject::get_many_ids(&project_ids, pool, redis)
             .await
-            .wrap_api_err("fetching projects for visibility filtering")?
+            .internal_context("fetching projects for visibility filtering")?
             .iter()
             .map(|x| &x.inner)
             .collect(),
@@ -307,18 +329,25 @@ pub async fn filter_visible_version_ids(
         false,
     )
     .await
-    .wrap_api_err("filtering visible project IDs")?;
+    .api_context("filtering visible project IDs")?;
 
     // Then, get enlisted versions (Versions that are a part of a project we are a member of)
-    let enlisted_version_ids =
-        filter_enlisted_version_ids(versions.clone(), user_option, pool, redis)
-            .await
-            .wrap_api_err("filtering enlisted version ids")?;
+    let enlisted_version_ids = filter_enlisted_version_ids(
+        versions.clone(),
+        user_option,
+        Scopes::MODERATION_READ,
+        pool,
+        redis,
+    )
+    .await
+    .api_context("filtering enlisted version ids")?;
 
-    let version_ids: Vec<_> = versions.iter().map(|v| v.id).collect();
-    let withheld_versions = get_files_missing_attribution(pool, &version_ids)
-        .await
-        .unwrap_or_default();
+    let withheld_versions = get_files_missing_attribution(
+        pool,
+        &versions.iter().map(|v| (v.id, v.project_id)).collect_vec(),
+    )
+    .await
+    .unwrap_or_default();
 
     // Return versions that are not hidden, we are a mod of, or we are enlisted on the team of
     for version in versions {
@@ -330,7 +359,9 @@ pub async fn filter_visible_version_ids(
         if (!version.status.is_hidden()
             && !is_withheld
             && visible_project_ids.contains(&version.project_id))
-            || user_option.as_ref().is_some_and(|x| x.role.is_mod())
+            || user_option
+                .as_ref()
+                .is_some_and(|x| x.scopes.contains(Scopes::MODERATION_READ))
             || enlisted_version_ids.contains(&version.id)
         {
             return_versions.push(version.id);
@@ -340,9 +371,12 @@ pub async fn filter_visible_version_ids(
     Ok(return_versions)
 }
 
+/// Filters out versions whose team the user is on, or all versions if the
+/// user holds `moderation_scope`.
 pub async fn filter_enlisted_version_ids(
     versions: Vec<&DBVersion>,
-    user_option: &Option<User>,
+    user_option: &Option<UserWithScopes>,
+    moderation_scope: Scopes,
     pool: &PgPool,
     redis: &RedisPool,
 ) -> Result<Vec<crate::database::models::DBVersionId>, ApiError> {
@@ -355,7 +389,7 @@ pub async fn filter_enlisted_version_ids(
     let authorized_project_ids = filter_enlisted_projects_ids(
         DBProject::get_many_ids(&project_ids, pool, redis)
             .await
-            .wrap_api_err("fetching projects for membership filtering")?
+            .internal_context("fetching projects for membership filtering")?
             .iter()
             .map(|x| &x.inner)
             .collect(),
@@ -363,10 +397,12 @@ pub async fn filter_enlisted_version_ids(
         pool,
     )
     .await
-    .wrap_api_err("filtering projects by membership")?;
+    .api_context("filtering projects by membership")?;
 
     for version in versions {
-        if user_option.as_ref().is_some_and(|x| x.role.is_mod())
+        if user_option
+            .as_ref()
+            .is_some_and(|x| x.scopes.contains(moderation_scope))
             || (user_option.is_some()
                 && authorized_project_ids.contains(&version.project_id))
         {
@@ -379,7 +415,7 @@ pub async fn filter_enlisted_version_ids(
 
 pub async fn is_visible_collection(
     collection_data: &DBCollection,
-    user_option: &Option<User>,
+    user_option: &Option<UserWithScopes>,
     hide_unlisted: bool,
 ) -> Result<bool, ApiError> {
     let mut authorized = (if hide_unlisted {
@@ -389,7 +425,8 @@ pub async fn is_visible_collection(
     }) && !collection_data.projects.is_empty();
     if let Some(user) = &user_option
         && !authorized
-        && (user.role.is_mod() || user.id == collection_data.user_id.into())
+        && (user.scopes.contains(Scopes::MODERATION_READ)
+            || user.user.id == collection_data.user_id.into())
     {
         authorized = true;
     }
@@ -398,7 +435,7 @@ pub async fn is_visible_collection(
 
 pub async fn filter_visible_collections(
     collections: Vec<DBCollection>,
-    user_option: &Option<User>,
+    user_option: &Option<UserWithScopes>,
     hide_unlisted: bool,
 ) -> Result<Vec<crate::models::collections::Collection>, ApiError> {
     let mut return_collections = Vec::new();
@@ -410,7 +447,9 @@ pub async fn filter_visible_collections(
         } else {
             !collection.status.is_hidden()
         }) && !collection.projects.is_empty())
-            || user_option.as_ref().is_some_and(|x| x.role.is_mod())
+            || user_option
+                .as_ref()
+                .is_some_and(|x| x.scopes.contains(Scopes::MODERATION_READ))
         {
             return_collections.push(collection.into());
         } else if user_option.is_some() {
@@ -421,7 +460,8 @@ pub async fn filter_visible_collections(
     for collection in check_collections {
         // Collections are simple- if we are the owner or a mod, we can see it
         if let Some(user) = user_option
-            && (user.role.is_mod() || user.id == collection.user_id.into())
+            && (user.scopes.contains(Scopes::MODERATION_READ)
+                || user.user.id == collection.user_id.into())
         {
             return_collections.push(collection.into());
         }
@@ -432,33 +472,33 @@ pub async fn filter_visible_collections(
 
 pub async fn is_visible_organization(
     organization: &DBOrganization,
-    viewing_user: &Option<User>,
+    viewing_user: &Option<UserWithScopes>,
     pool: &PgPool,
     redis: &RedisPool,
 ) -> Result<bool, ApiError> {
     let members =
         DBTeamMember::get_from_team_full(organization.team_id, pool, redis)
             .await
-            .wrap_internal_err("fetching team members from database")?;
+            .internal_context("fetching team members from database")?;
 
     // This is meant to match the same projects as the `Project::is_searchable` method, but we're not using
     // it here because that'd entail pulling in all projects for the organization
     let has_searchable_projects = sqlx::query_scalar!(
-        "SELECT TRUE FROM mods WHERE organization_id = $1 AND status IN ('approved', 'archived') LIMIT 1",
+        "SELECT TRUE FROM mods WHERE organization_id = $1 AND visibility = 'public' AND review_outcome = 'approved' LIMIT 1",
         organization.id as database::models::ids::DBOrganizationId
     )
     .fetch_optional(pool)
-    .await.wrap_internal_err("checking organization for searchable projects")?
+    .await.internal_context("checking organization for searchable projects")?
     .flatten()
     .unwrap_or(false);
 
     let visible = has_searchable_projects
         || members.iter().filter(|member| member.accepted).count() > 1
         || viewing_user.as_ref().is_some_and(|viewing_user| {
-            viewing_user.role.is_mod()
+            viewing_user.scopes.contains(Scopes::MODERATION_READ)
                 || members
                     .iter()
-                    .any(|member| member.user_id == viewing_user.id.into())
+                    .any(|member| member.user_id == viewing_user.user.id.into())
         });
 
     Ok(visible)

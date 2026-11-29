@@ -11,6 +11,13 @@ pub async fn get() -> crate::Result<OnboardingChecklist> {
     get_onboarding_checklist(&state.pool).await
 }
 
+#[tracing::instrument]
+pub async fn mark_created_instance() -> crate::Result<()> {
+    let state = State::get().await?;
+    emit_onboarding_checklist(get_onboarding_checklist(&state.pool).await?).await?;
+    Ok(())
+}
+
 pub(crate) async fn mark_logged_into_minecraft() -> crate::Result<()> {
     mark(OnboardingChecklistItem::LoggedIntoMinecraft).await
 }

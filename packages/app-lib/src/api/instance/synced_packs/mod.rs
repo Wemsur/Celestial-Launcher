@@ -7,21 +7,25 @@ mod worker;
 
 pub(crate) use worker::{PackSyncWorker, queue_reconciliation};
 
+pub(crate) use storage::migrate_store;
+
 pub use operations::{
     desync_pack, get_pack_sync_preview, list_synced_packs, remove_synced_pack,
     set_synced_pack_enabled, sync_pack, upload_synced_pack,
 };
 pub(super) use operations::{seed_from_instance, sync_new_pack};
+pub(crate) use reconciliation::reconcile_after_content_change;
 pub(super) use reconciliation::{
     capture_resource_pack_selection_change, decorate_content, detach,
-    prepare_instance_update, reconcile, reconcile_after_content_change,
-    schedule_reconciliation,
+    prepare_instance_update, reconcile, schedule_reconciliation,
 };
 pub(crate) use worker::flush;
 
 use crate::state::{
     ContentItem, InstanceMetadata, ProjectType, SyncedOption, Version,
 };
+use crate::{ErrorKind, InvalidPack};
+use anyhow::bail;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -41,6 +45,10 @@ struct PackLibrary {
 struct SyncedPack {
     item: ContentItem,
     sha1: String,
+    #[serde(default)]
+    blob_sha512: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    migration_error: Option<String>,
     game_versions: Vec<String>,
     #[serde(default)]
     selected: Option<bool>,
@@ -86,18 +94,10 @@ fn pack_option(project_type: ProjectType) -> crate::Result<SyncedOption> {
     let option = match project_type {
         ProjectType::ResourcePack => SyncedOption::ResourcePacks,
         ProjectType::DataPack => SyncedOption::DataPacks,
-        _ => {
-            return Err(crate::ErrorKind::InputError(
-                "Only resource packs and data packs can be synced.".to_string(),
-            )
-            .into());
-        }
+        _ => bail!(ErrorKind::InvalidPack(InvalidPack::UnsupportedType)),
     };
     if !option.is_available() {
-        return Err(crate::ErrorKind::InputError(
-            "Data pack syncing is currently disabled.".to_string(),
-        )
-        .into());
+        bail!(ErrorKind::InvalidPack(InvalidPack::DataPacksDisabled));
     }
     Ok(option)
 }
@@ -127,12 +127,7 @@ fn same_path(left: &str, right: &str) -> bool {
 }
 
 fn pack_path(pack: &SyncedPack, file_name: &str) -> String {
-    format!(
-        "{}/{}{}",
-        pack.item.project_type.get_folder(),
-        file_name,
-        if pack.item.enabled { "" } else { ".disabled" },
-    )
+    format!("{}/{}", pack.item.project_type.get_folder(), file_name,)
 }
 
 /// Whether a changed content path can affect pack syncing.

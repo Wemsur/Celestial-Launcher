@@ -125,19 +125,13 @@ onMounted(() => {
 				<NewsletterButton />
 				<ButtonLink
 					v-tooltip="`RSS feed`"
-					aria-label="RSS feed"
 					href="/news/feed/rss.xml"
 					target="_blank"
 					class="!w-9 !rounded-full !px-0"
 				>
 					<RssIcon />
 				</ButtonLink>
-				<ButtonLink
-					v-tooltip="`Changelog`"
-					href="/news/changelog"
-					aria-label="Changelog"
-					class="!w-9 !rounded-full !px-0"
-				>
+				<ButtonLink v-tooltip="`Changelog`" href="/news/changelog" class="!w-9 !rounded-full !px-0">
 					<GitGraphIcon />
 				</ButtonLink>
 			</div>
@@ -152,7 +146,7 @@ onMounted(() => {
 					<span v-if="authorCount - 1 === index && authorCount > 1">and</span>
 					<span class="flex items-center">
 						<nuxt-link
-							:to="`/user/${author.id}`"
+							:to="`/user/${author.username}`"
 							class="inline-flex items-center gap-1 font-semibold hover:underline hover:brightness-[--hover-brightness]"
 						>
 							<Avatar :src="author.avatar_url" circle size="24px" />

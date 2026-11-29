@@ -1,25 +1,25 @@
-use crate::database::models as db_models;
-use crate::database::models::categories::LinkPlatform;
 use crate::database::models::{project_item, version_item};
 use crate::database::{PgPool, ReadOnlyPgPool};
 use crate::file_hosting::FileHost;
-use crate::models::disclosures::ProjectDisclosureType;
-use crate::models::projects::{
-    Link, MonetizationStatus, Project, ProjectStatus, Version,
-};
+use crate::models::link_platform::LinkPlatform;
+use crate::models::pats::Scopes;
+use crate::models::projects::{Link, MonetizationStatus, Project};
 use crate::models::v2::projects::{
-    DonationLink, LegacyProject, LegacySideType, LegacyVersion,
+    DonationLink, LegacyProject, LegacySideType, LegacyVersion, ProjectStatus,
 };
 use crate::models::v2::search::LegacySearchResults;
 use crate::queue::session::AuthQueue;
 use crate::routes::v3::projects::ProjectIds;
 use crate::routes::{ApiError, v2_reroute, v3};
 use crate::search::{SearchBackend, SearchRequest, SearchState};
+use crate::util::MinecraftMeta;
 use crate::util::error::ApiContext as _;
 use crate::util::error::Context as _;
+use crate::util::temporal::TemporalClient;
 use actix_web::{HttpRequest, HttpResponse, delete, get, patch, post, web};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use strum::IntoEnumIterator;
 use validator::Validate;
 use xredis::RedisPool;
 
@@ -51,7 +51,7 @@ pub fn config(cfg: &mut actix_web::web::ServiceConfig) {
     );
 }
 
-/// Search projects.  
+/// Search projects.
 #[utoipa::path(
 	tag = "search",
     get,
@@ -63,7 +63,6 @@ pub fn config(cfg: &mut actix_web::web::ServiceConfig) {
         ("offset" = Option<String>, Query, description = "Search result offset"),
         ("limit" = Option<String>, Query, description = "Maximum number of search results"),
         ("show_metadata" = Option<bool>, Query, description = "Whether to include search metadata"),
-        ("typesense_config" = Option<String>, Query, description = "Typesense request configuration"),
         ("new_filters" = Option<String>, Query, description = "Search filters"),
         ("filters" = Option<String>, Query, description = "Legacy search filters"),
         ("version" = Option<String>, Query, description = "Legacy search version")
@@ -84,7 +83,7 @@ pub async fn project_search(
     // in the API calls except that 'versions:x' is now 'game_versions:x'
     let facets: Option<Vec<Vec<String>>> = if let Some(facets) = info.facets {
         let facets = serde_json::from_str::<Vec<Vec<String>>>(&facets)
-            .wrap_request_err("deserializing JSON data")?;
+            .request_context("deserializing JSON data")?;
 
         Some(
             facets
@@ -127,7 +126,7 @@ pub async fn project_search(
     let results = search_backend
         .search_for_project(&info, &redis)
         .await
-        .wrap_api_err("searching projects")?;
+        .api_context("searching projects")?;
 
     let results = LegacySearchResults::from(results);
 
@@ -174,7 +173,7 @@ pub struct RandomProjects {
     pub count: u32,
 }
 
-/// Get random projects.  
+/// Get random projects.
 #[utoipa::path(
 	tag = "projects",
     get,
@@ -190,7 +189,7 @@ pub struct RandomProjects {
 #[get("/projects_random")]
 pub async fn random_projects_get(
     web::Query(count): web::Query<RandomProjects>,
-    pool: web::Data<PgPool>,
+    ro_pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
 ) -> Result<HttpResponse, ApiError> {
     let count = v3::projects::RandomProjects {
@@ -200,29 +199,27 @@ pub async fn random_projects_get(
 
     let response = v3::projects::random_projects_get(
         web::Query(count),
-        pool.clone(),
+        ro_pool.clone(),
         redis.clone(),
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
     .or_else(v2_reroute::flatten_404_error)
-    .wrap_api_err("flattening v2 not-found response")?;
+    .api_context("flattening v2 not-found response")?;
     // Convert response to V2 format
     match v2_reroute::extract_ok_json::<Vec<Project>>(response).await {
         Ok(project) => {
             let legacy_projects =
-                LegacyProject::from_many(project, &pool, &redis)
+                LegacyProject::from_many(project, &ro_pool, &redis)
                     .await
-                    .wrap_internal_err(
-                        "executing `LegacyProject::from_many`",
-                    )?;
+                    .internal_context("executing `LegacyProject::from_many`")?;
             Ok(HttpResponse::Ok().json(legacy_projects))
         }
         Err(response) => Ok(response),
     }
 }
 
-/// Get multiple projects by ID or slug.  
+/// Get multiple projects by ID or slug.
 #[utoipa::path(
 	tag = "projects",
     get,
@@ -236,39 +233,53 @@ pub async fn random_projects_get(
 pub async fn projects_get(
     req: HttpRequest,
     web::Query(ids): web::Query<ProjectIds>,
-    pool: web::Data<PgPool>,
+    ro_pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
+    let project_refs = serde_json::from_str::<Vec<String>>(&ids.ids)
+        .request_context("deserializing project references")?;
+    if let Some(response) = crate::routes::redirect_query_refs(
+        &req,
+        "ids",
+        &project_refs,
+        &ro_pool,
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_READ,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     // Call V3 project creation
     let response = v3::projects::projects_get(
         req,
         web::Query(ids),
-        pool.clone(),
+        ro_pool.clone(),
         redis.clone(),
         session_queue,
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
     .or_else(v2_reroute::flatten_404_error)
-    .wrap_api_err("flattening v2 not-found response")?;
+    .api_context("flattening v2 not-found response")?;
 
     // Convert response to V2 format
     match v2_reroute::extract_ok_json::<Vec<Project>>(response).await {
         Ok(project) => {
             let legacy_projects =
-                LegacyProject::from_many(project, &pool, &redis)
+                LegacyProject::from_many(project, &ro_pool, &redis)
                     .await
-                    .wrap_internal_err(
-                        "executing `LegacyProject::from_many`",
-                    )?;
+                    .internal_context("executing `LegacyProject::from_many`")?;
             Ok(HttpResponse::Ok().json(legacy_projects))
         }
         Err(response) => Ok(response),
     }
 }
 
-/// Get a project by ID or slug.  
+/// Get a project by ID or slug.
 #[utoipa::path(
 	context_path = "/project",
 	tag = "projects",
@@ -289,16 +300,29 @@ pub async fn projects_get(
 pub async fn project_get(
     req: HttpRequest,
     info: web::Path<(String,)>,
-    pool: web::Data<PgPool>,
+    ro_pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        &ro_pool,
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_READ,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     // Convert V2 data to V3 data
     // Call V3 project creation
     let project = match v3::projects::project_get_internal(
         req,
         info,
-        pool.clone(),
+        ro_pool.clone(),
         redis.clone(),
         session_queue,
     )
@@ -314,30 +338,18 @@ pub async fn project_get(
     // Convert response to V2 format
     let version_item = match project.versions.first() {
         Some(vid) => {
-            version_item::DBVersion::get((*vid).into(), &**pool, &redis)
+            version_item::DBVersion::get((*vid).into(), &***ro_pool, &redis)
                 .await
-                .wrap_internal_err("fetching version from database")?
+                .internal_context("fetching version from database")?
         }
         None => None,
     };
-    let has_archived_disclosure =
-        db_models::DBProjectDisclosure::projects_with_type(
-            ProjectDisclosureType::Archived,
-            &[project.id.into()],
-            &**pool,
-        )
-        .await
-        .wrap_internal_err("fetching archival disclosure status")?
-        .contains(&project.id.into());
-    let mut project = LegacyProject::from(project, version_item);
-    if has_archived_disclosure && project.status == ProjectStatus::Approved {
-        project.status = ProjectStatus::Archived;
-    }
+    let project = LegacyProject::from(project, version_item);
     Ok(HttpResponse::Ok().json(project))
 }
 
 //checks the validity of a project id or slug
-/// Check that a project ID or slug exists.  
+/// Check that a project ID or slug exists.
 #[utoipa::path(
 	context_path = "/project",
 	tag = "projects",
@@ -356,10 +368,25 @@ pub async fn project_get(
 )]
 #[get("/{id}/check")]
 pub async fn project_get_check(
+    req: HttpRequest,
     info: web::Path<(String,)>,
     pool: web::Data<PgPool>,
     redis: web::Data<RedisPool>,
+    session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_READ,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     // Returns an id only, do not need to convert
     v3::projects::project_get_check_internal(info, pool, redis)
         .await
@@ -372,7 +399,7 @@ struct DependencyInfo {
     pub versions: Vec<LegacyVersion>,
 }
 
-/// Get dependency projects and versions for a project.  
+/// Get dependency projects and versions for a project.
 #[utoipa::path(
 	context_path = "/project/{project_id}",
 	tag = "projects",
@@ -398,6 +425,19 @@ pub async fn dependency_list(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "project_id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_READ,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     // TODO: tests, probably
     let response = v3::projects::dependency_list_internal(
         req,
@@ -409,7 +449,7 @@ pub async fn dependency_list(
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
-    .wrap_api_err("flattening v2 not-found response")?;
+    .api_context("flattening v2 not-found response")?;
 
     match v2_reroute::extract_ok_json::<
         crate::routes::v3::projects::DependencyInfo,
@@ -423,7 +463,7 @@ pub async fn dependency_list(
                 &redis,
             )
             .await
-            .wrap_internal_err(
+            .internal_context(
                 "converting dependency projects to legacy responses",
             )?;
             let converted_versions = dependency_info
@@ -448,7 +488,7 @@ pub struct EditProject {
         custom(function = "crate::util::validate::validate_name")
     )]
     pub title: Option<String>,
-    #[validate(length(min = 3, max = 256))]
+    #[validate(length(max = 256))]
     pub description: Option<String>,
     #[validate(length(max = 65536))]
     pub body: Option<String>,
@@ -540,7 +580,7 @@ pub struct EditProject {
     pub monetization_status: Option<MonetizationStatus>,
 }
 
-/// Update a project.  
+/// Update a project.
 #[utoipa::path(
 	context_path = "/project",
 	tag = "projects",
@@ -566,6 +606,7 @@ pub struct EditProject {
 #[patch("/{id}")]
 #[allow(clippy::too_many_arguments)]
 pub async fn project_edit(
+    minecraft_meta: web::Data<MinecraftMeta>,
     req: HttpRequest,
     info: web::Path<(String,)>,
     pool: web::Data<PgPool>,
@@ -573,7 +614,21 @@ pub async fn project_edit(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     let v2_new_project = new_project.into_inner();
     let client_side = v2_new_project.client_side;
     let server_side = v2_new_project.server_side;
@@ -624,17 +679,20 @@ pub async fn project_edit(
     // In v2, setting donation links resets all other donation links
     // (resetting to the new ones)
     if let Some(donation_urls) = v2_new_project.donation_urls {
+        crate::models::v2::projects::validate_donation_platforms(
+            &donation_urls,
+        )?;
         // Fetch current donation links from project so we know what to delete
         let fetched_example_project =
             project_item::DBProject::get(&info.0, &**pool, &redis)
                 .await
-                .wrap_api_err("fetching project from database")?;
+                .internal_context("fetching project from database")?;
         let donation_links = fetched_example_project
             .map(|x| {
                 x.urls
                     .into_iter()
                     .filter_map(|l| {
-                        if l.donation {
+                        if l.platform.is_donation() {
                             Some(Link::from(l)) // TODO: tests
                         } else {
                             None
@@ -662,11 +720,15 @@ pub async fn project_edit(
         categories: v2_new_project.categories,
         additional_categories: v2_new_project.additional_categories,
         license_url: v2_new_project.license_url,
-        link_urls: Some(new_links),
+        link_urls: (!new_links.is_empty()).then_some(new_links),
         license_id: v2_new_project.license_id,
         slug: v2_new_project.slug,
         status: v2_new_project.status,
         requested_status: v2_new_project.requested_status,
+        visibility: None,
+        in_review: None,
+        review_outcome: None,
+        review_reason: None,
         moderation_message: v2_new_project.moderation_message,
         moderation_message_body: v2_new_project.moderation_message_body,
         monetization_status: v2_new_project.monetization_status,
@@ -681,6 +743,7 @@ pub async fn project_edit(
     // This returns 204 or failure so we don't need to do anything with it
     let project_id = info.clone().0;
     let mut response = v3::projects::project_edit_internal(
+        minecraft_meta.clone(),
         req.clone(),
         info,
         pool.clone(),
@@ -689,6 +752,7 @@ pub async fn project_edit(
         session_queue.clone(),
         search_state.clone(),
         true,
+        &temporal,
     )
     .await
     .or_else(v2_reroute::flatten_404_error)?;
@@ -704,40 +768,52 @@ pub async fn project_edit(
             &redis,
         )
         .await
-        .wrap_api_err("fetching project from database")?;
+        .internal_context("fetching project from database")?;
         let version_ids = project_item.map(|x| x.versions).unwrap_or_default();
         let versions =
             version_item::DBVersion::get_many(&version_ids, &**pool, &redis)
                 .await
-                .wrap_internal_err("fetching versions from database")?;
+                .internal_context("fetching versions from database")?;
         for version in versions {
-            let version = Version::from(version);
-            let mut fields = version.fields;
+            let environment = version
+                .inner
+                .components
+                .minecraft_mod
+                .as_ref()
+                .and_then(|component| component.environment);
             let (current_client_side, current_server_side) =
-                v2_reroute::convert_v3_side_types_to_v2_side_types(
-                    &fields, None,
+                v2_reroute::convert_minecraft_environment_to_v2_side_types(
+                    environment.unwrap_or(
+                        crate::models::exp::minecraft::Environment::Unknown,
+                    ),
+                    None,
                 );
-            let client_side = client_side.unwrap_or(current_client_side);
-            let server_side = server_side.unwrap_or(current_server_side);
-            fields.extend(v2_reroute::convert_v2_side_types_to_v3_side_types(
-                client_side,
-                server_side,
-            ));
+            let environment = super::version_creation::environment_from_sides(
+                client_side.unwrap_or(current_client_side),
+                server_side.unwrap_or(current_server_side),
+            );
+            let component = crate::models::exp::minecraft::ModVersionEdit {
+                game_versions: None,
+                environment: Some(Some(environment)),
+                mrpack_loaders: None,
+            };
 
             response = v3::versions::version_edit_helper(
+                minecraft_meta.clone(),
                 req.clone(),
-                (version.id,),
+                (version.inner.id.into(),),
                 pool.clone(),
                 redis.clone(),
                 v3::versions::EditVersion {
-                    fields,
+                    minecraft_mod: Some(component),
                     ..Default::default()
                 },
                 session_queue.clone(),
                 search_state.clone(),
+                &temporal,
             )
             .await
-            .wrap_api_err("editing project")?;
+            .api_context("editing project")?;
         }
     }
     Ok(response)
@@ -806,7 +882,7 @@ pub struct BulkEditProject {
     pub discord_url: Option<Option<String>>,
 }
 
-/// Bulk-edit multiple projects.  
+/// Bulk-edit multiple projects.
 #[utoipa::path(
 	tag = "projects",
     patch,
@@ -834,7 +910,24 @@ pub async fn projects_edit(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
+    let project_refs = serde_json::from_str::<Vec<String>>(&ids.ids)
+        .request_context("deserializing project references")?;
+    if let Some(response) = crate::routes::redirect_query_refs(
+        &req,
+        "ids",
+        &project_refs,
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     let bulk_edit_project = bulk_edit_project.into_inner();
 
     let mut link_urls = HashMap::new();
@@ -842,12 +935,12 @@ pub async fn projects_edit(
     // If we are *setting* donation links, we will set every possible donation link to None, as
     // setting will delete all of them then 're-add' the ones we want to keep
     if let Some(donation_url) = bulk_edit_project.donation_urls {
-        let link_platforms = LinkPlatform::list(&**pool, &redis)
-            .await
-            .wrap_internal_err("fetching link platform from Redis")?;
-        for link in link_platforms {
-            if link.donation {
-                link_urls.insert(link.name, None);
+        crate::models::v2::projects::validate_donation_platforms(
+            &donation_url,
+        )?;
+        for platform in LinkPlatform::iter() {
+            if platform.is_donation() {
+                link_urls.insert(platform.to_string(), None);
             }
         }
         // add
@@ -858,6 +951,9 @@ pub async fn projects_edit(
 
     // For every delete, we will set the link to None
     if let Some(donation_url) = bulk_edit_project.remove_donation_urls {
+        crate::models::v2::projects::validate_donation_platforms(
+            &donation_url,
+        )?;
         for donation_url in donation_url {
             link_urls.insert(donation_url.id, None);
         }
@@ -865,6 +961,9 @@ pub async fn projects_edit(
 
     // For every add, we will set the link to the new url
     if let Some(donation_url) = bulk_edit_project.add_donation_urls {
+        crate::models::v2::projects::validate_donation_platforms(
+            &donation_url,
+        )?;
         for donation_url in donation_url {
             link_urls.insert(donation_url.id, Some(donation_url.url));
         }
@@ -921,6 +1020,7 @@ pub async fn projects_edit(
         redis,
         session_queue,
         search_state,
+        &temporal,
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
@@ -931,7 +1031,7 @@ pub struct Extension {
     pub ext: String,
 }
 
-/// Change a project's icon.  
+/// Change a project's icon.
 #[utoipa::path(
 	context_path = "/project",
 	tag = "projects",
@@ -969,7 +1069,21 @@ pub async fn project_icon_edit(
     payload: web::Payload,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     // Returns NoContent, so no need to convert
     v3::projects::project_icon_edit_internal(
         web::Query(v3::projects::Extension { ext: ext.ext }),
@@ -981,12 +1095,13 @@ pub async fn project_icon_edit(
         payload,
         session_queue,
         search_state,
+        &temporal,
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
 }
 
-/// Delete a project's icon.  
+/// Delete a project's icon.
 #[utoipa::path(
 	context_path = "/project",
 	tag = "projects",
@@ -1014,7 +1129,21 @@ pub async fn delete_project_icon(
     file_host: web::Data<dyn FileHost>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     // Returns NoContent, so no need to convert
     v3::projects::delete_project_icon_internal(
         req,
@@ -1024,6 +1153,7 @@ pub async fn delete_project_icon(
         file_host,
         session_queue,
         search_state,
+        &temporal,
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
@@ -1039,7 +1169,7 @@ pub struct GalleryCreateQuery {
     pub ordering: Option<i64>,
 }
 
-/// Add a gallery image to a project.  
+/// Add a gallery image to a project.
 #[utoipa::path(
 	context_path = "/project",
 	tag = "projects",
@@ -1090,7 +1220,21 @@ pub async fn add_gallery_item(
     payload: web::Payload,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     // Returns NoContent, so no need to convert
     v3::projects::add_gallery_item_internal(
         web::Query(v3::projects::Extension { ext: ext.ext }),
@@ -1108,6 +1252,7 @@ pub async fn add_gallery_item(
         payload,
         session_queue,
         search_state,
+        &temporal,
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
@@ -1135,7 +1280,7 @@ pub struct GalleryEditQuery {
     pub ordering: Option<i64>,
 }
 
-/// Update a gallery image.  
+/// Update a gallery image.
 #[utoipa::path(
 	context_path = "/project",
 	tag = "projects",
@@ -1170,7 +1315,21 @@ pub async fn edit_gallery_item(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     // Returns NoContent, so no need to convert
     v3::projects::edit_gallery_item_internal(
         req,
@@ -1185,6 +1344,7 @@ pub async fn edit_gallery_item(
         redis,
         session_queue,
         search_state,
+        &temporal,
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
@@ -1195,7 +1355,7 @@ pub struct GalleryDeleteQuery {
     pub url: String,
 }
 
-/// Delete a gallery image.  
+/// Delete a gallery image.
 #[utoipa::path(
 	context_path = "/project",
 	tag = "projects",
@@ -1224,7 +1384,21 @@ pub async fn delete_gallery_item(
     file_host: web::Data<dyn FileHost>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     // Returns NoContent, so no need to convert
     v3::projects::delete_gallery_item_internal(
         req,
@@ -1234,12 +1408,13 @@ pub async fn delete_gallery_item(
         file_host,
         session_queue,
         search_state,
+        &temporal,
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
 }
 
-/// Delete a project by ID or slug.  
+/// Delete a project by ID or slug.
 #[utoipa::path(
 	context_path = "/project",
 	tag = "projects",
@@ -1266,7 +1441,21 @@ pub async fn project_delete(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_DELETE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     // Returns NoContent, so no need to convert
     v3::projects::project_delete_internal(
         req,
@@ -1275,13 +1464,14 @@ pub async fn project_delete(
         redis,
         session_queue,
         search_state,
+        &temporal,
     )
     .await
     .map(|()| HttpResponse::NoContent().body(""))
     .or_else(v2_reroute::flatten_404_error)
 }
 
-/// Follow a project.  
+/// Follow a project.
 #[utoipa::path(
 	context_path = "/project",
 	tag = "projects",
@@ -1308,13 +1498,26 @@ pub async fn project_follow(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::USER_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     // Returns NoContent, so no need to convert
     v3::projects::project_follow_internal(req, info, pool, redis, session_queue)
         .await
         .or_else(v2_reroute::flatten_404_error)
 }
 
-/// Unfollow a project.  
+/// Unfollow a project.
 #[utoipa::path(
 	context_path = "/project",
 	tag = "projects",
@@ -1341,6 +1544,19 @@ pub async fn project_unfollow(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::USER_WRITE,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     // Returns NoContent, so no need to convert
     v3::projects::project_unfollow_internal(
         req,

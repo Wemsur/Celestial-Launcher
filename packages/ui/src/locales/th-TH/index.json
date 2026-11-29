@@ -2,29 +2,113 @@
   "action.no-permission": {
     "defaultMessage": "คุณไม่มีสิทธิ์"
   },
-  "affiliate.create.title.placeholder": {
-    "defaultMessage": "เช่น YouTube"
+  "app.appearance-settings.native-decorations.description": {
+    "defaultMessage": "ใช้แถบชื่อเรื่องและปุ่มควบคุมหน้าต่างของระบบปฏิบัติการ จำเป็นต้องรีสตาร์ทแอป"
   },
-  "affiliate.create.user.placeholder": {
-    "defaultMessage": "ใส่ชื่อผู้ใช้"
+  "app.appearance-settings.native-decorations.title": {
+    "defaultMessage": "กรอบหน้าต่างระบบ"
   },
-  "affiliate.createdBy": {
-    "defaultMessage": "สร้างโดย {user}"
+  "app.instance.admonitions.shared-instance.changes-header": {
+    "defaultMessage": "การเปลี่ยนแปลงของคุณยังไม่ได้ถูกแชร์"
+  },
+  "app.instance.admonitions.shared-instance.publish-button": {
+    "defaultMessage": "ส่งการอัปเดต"
+  },
+  "app.instance.admonitions.shared-instance.publishing-button": {
+    "defaultMessage": "กำลังส่งการอัปเดต..."
+  },
+  "app.instance.admonitions.shared-instance.reviewing-button": {
+    "defaultMessage": "กำลังตรวจสอบ..."
+  },
+  "app.instance.share.members.empty": {
+    "defaultMessage": "ยังไม่มีผู้ใช้ได้เข้าร่วม"
+  },
+  "app.instance.share.members.no-filter-results": {
+    "defaultMessage": "ไม่มีผู้ใช้ที่ตรงกับตัวกรองของคุณ"
+  },
+  "app.server-settings.failed-to-load-server": {
+    "defaultMessage": "โหลดการตั้งค่าเซิร์ฟเวอร์ไม่สำเร็จ"
+  },
+  "badge.alpha": {
+    "defaultMessage": "อัลฟา"
   },
   "badge.beta": {
     "defaultMessage": "เบต้า"
   },
+  "badge.beta-release": {
+    "defaultMessage": "รุ่นเบต้า"
+  },
   "badge.new": {
     "defaultMessage": "ใหม่"
+  },
+  "badge.release": {
+    "defaultMessage": "ตัวเต็ม"
+  },
+  "billing.resubscribe-modal.add-payment-method": {
+    "defaultMessage": "เพิ่มวิธีการชำระเงิน"
   },
   "billing.resubscribe-modal.cancel": {
     "defaultMessage": "ยกเลิก"
   },
-  "billing.resubscribe-modal.ram": {
-    "defaultMessage": "{ramGb} กิกะไบต์ RAM"
+  "billing.resubscribe-modal.change-payment-method": {
+    "defaultMessage": "เปลี่ยน"
   },
-  "billing.resubscribe-modal.storage": {
-    "defaultMessage": "{storageGb} กิกะไบต์ พื้นที่จัดเก็บ"
+  "billing.resubscribe-modal.charged-now": {
+    "defaultMessage": "คุณจะถูกเรียกเก็บเงิน {total} ในวันนี้ และทุกๆ {period} จนกว่าคุณจะยกเลิก คุณสามารถยกเลิกได้ทุกเมื่อจากหน้าการตั้งค่าของคุณ"
+  },
+  "billing.resubscribe-modal.charged-on-date": {
+    "defaultMessage": "คุณจะถูกเรียกเก็บเงิน {total} ในวันที่ <charge-date>{date}</charge-date> และทุกๆ {period} จนกว่าคุณจะยกเลิก คุณสามารถยกเลิกได้ทุกเมื่อจากหน้าการตั้งค่าของคุณ"
+  },
+  "billing.resubscribe-modal.description": {
+    "defaultMessage": "คุณกำลังจะกลับมาสมัครบริการ <server-name>{serverName}</server-name> อีกครั้ง การสมัครบริการของคุณจะได้รับการต่ออายุและเซิร์ฟเวอร์ของคุณจะทำงานต่อไปโดยไม่หยุดชะงัก"
+  },
+  "billing.resubscribe-modal.error.payment-method": {
+    "defaultMessage": "เปลี่ยนวิธีการชำระเงินของคุณไม่สำเร็จ"
+  },
+  "billing.resubscribe-modal.error.text": {
+    "defaultMessage": "ไม่สามารถสมัครบริการอีกครั้งได้ เนื่องจากโหลดรายละเอียดการสมัครบริการไม่สำเร็จ"
+  },
+  "billing.resubscribe-modal.error.title": {
+    "defaultMessage": "ข้อผิดพลาด"
+  },
+  "billing.resubscribe-modal.failed-load": {
+    "defaultMessage": "โหลดรายละเอียดการสมัครบริการไม่สำเร็จ"
+  },
+  "billing.resubscribe-modal.no-payment-method": {
+    "defaultMessage": "ยังไม่ได้เลือกวิธีการชำระเงิน"
+  },
+  "billing.resubscribe-modal.plan-item": {
+    "defaultMessage": "โฮสติ้ง Modrinth ({plan})"
+  },
+  "billing.resubscribe-modal.plan.custom": {
+    "defaultMessage": "กำหนดเอง"
+  },
+  "billing.resubscribe-modal.plan.large": {
+    "defaultMessage": "ใหญ่"
+  },
+  "billing.resubscribe-modal.plan.medium": {
+    "defaultMessage": "กลาง"
+  },
+  "billing.resubscribe-modal.plan.small": {
+    "defaultMessage": "เล็ก"
+  },
+  "billing.resubscribe-modal.preview-error": {
+    "defaultMessage": "เราไม่สามารถคำนวณค่าใช้จ่ายในการสมัครบริการอีกครั้งได้ โปรดตรวจสอบให้แน่ใจว่าวิธีการชำระเงินของคุณมีที่อยู่ออกบิล แล้วลองใหม่อีกครั้ง"
+  },
+  "billing.resubscribe-modal.recurring-notice": {
+    "defaultMessage": "เมื่อคลิก \"สมัครบริการอีกครั้ง\" คุณกำลังฟื้นคืนการสมัครบริการแบบรายเดือน/ตามรอบเวลา"
+  },
+  "billing.resubscribe-modal.resubscribe": {
+    "defaultMessage": "สมัครบริการอีกครั้ง"
+  },
+  "billing.resubscribe-modal.tax-item": {
+    "defaultMessage": "ภาษี"
+  },
+  "billing.resubscribe-modal.title": {
+    "defaultMessage": "สมัครบริการโฮสติ้ง Modrinth อีกครั้ง"
+  },
+  "browse.view-prefix": {
+    "defaultMessage": "ดู:"
   },
   "button.accept": {
     "defaultMessage": "ยอมรับ"
@@ -40,6 +124,9 @@
   },
   "button.close": {
     "defaultMessage": "ปิด"
+  },
+  "button.confirm": {
+    "defaultMessage": "ยืนยัน"
   },
   "button.continue": {
     "defaultMessage": "ดำเนินการต่อ"
@@ -77,6 +164,9 @@
   "button.more-options": {
     "defaultMessage": "ตัวเลือกเพิ่มเติม"
   },
+  "button.move": {
+    "defaultMessage": "ย้าย"
+  },
   "button.next": {
     "defaultMessage": "ถัดไป"
   },
@@ -89,14 +179,23 @@
   "button.refresh": {
     "defaultMessage": "รีเฟรช"
   },
+  "button.remove": {
+    "defaultMessage": "ลบ"
+  },
   "button.remove-image": {
     "defaultMessage": "ลบรูป"
+  },
+  "button.rename": {
+    "defaultMessage": "เปลี่ยนชื่อ"
   },
   "button.report": {
     "defaultMessage": "รายงาน"
   },
   "button.reset": {
     "defaultMessage": "คืนค่า"
+  },
+  "button.retry": {
+    "defaultMessage": "ลองอีกครั้ง"
   },
   "button.save": {
     "defaultMessage": "บันทึก"
@@ -127,6 +226,9 @@
   },
   "changelog.justNow": {
     "defaultMessage": "ตอนนี้"
+  },
+  "content.card.synced": {
+    "defaultMessage": "ซิงก์ข้ามทุกชุดเซิร์ฟเวอร์แล้ว"
   },
   "content.page-layout.update-all": {
     "defaultMessage": "อัปเดตทั้งหมด"
@@ -160,6 +262,21 @@
   },
   "content.selection-bar.selected-count-simple": {
     "defaultMessage": "{count, number} เลือกแล้ว"
+  },
+  "creation-flow.button.import-instances": {
+    "defaultMessage": "นำเข้า {count, plural, one {# ชุดเซิร์ฟเวอร์} other {# ชุดเซิร์ฟเวอร์}}"
+  },
+  "creation-flow.modal.import-instance.detecting-launcher-instances": {
+    "defaultMessage": "กำลังตรวจจับชุดเซิร์ฟเวอร์จากตัวเปิดใช้งาน..."
+  },
+  "creation-flow.modal.import-instance.launcher-instances.title": {
+    "defaultMessage": "ชุดเซิร์ฟเวอร์ของตัวเปิดใช้งาน"
+  },
+  "creation-flow.modal.import-instance.notification.no-instances-found.text": {
+    "defaultMessage": "ไม่พบชุดเซิร์ฟเวอร์ที่สามารถนำเข้าได้ที่เส้นทางที่ระบุ"
+  },
+  "creation-flow.modal.import-instance.notification.no-instances-found.title": {
+    "defaultMessage": "ไม่พบชุดเซิร์ฟเวอร์ใด ๆ"
   },
   "files.editor.failed-to-open-text": {
     "defaultMessage": "ไม่สามารถโหลดไฟล์เนื้อหา"
@@ -242,8 +359,11 @@
   "hosting.content.failed-to-bulk-delete": {
     "defaultMessage": "ไม่สามารถลบเนื้อหาได้"
   },
-  "hosting.content.failed-to-bulk-disable": {
-    "defaultMessage": "ไม่สามารถปิดใช้งานเนื้อหาได้"
+  "hosting.loader.reset-to-onboarding-success-description": {
+    "defaultMessage": "เซิร์ฟเวอร์ถูกส่งกลับไปยังขั้นตอนการตั้งค่าเริ่มต้นแล้ว"
+  },
+  "hosting.loader.reset-to-onboarding-success-title": {
+    "defaultMessage": "รีเซ็ตเซิร์ฟเวอร์ไปยังขั้นตอนเริ่มต้นใช้งานแล้ว"
   },
   "icon-select.edit": {
     "defaultMessage": "แก้ไขไอคอน"
@@ -284,11 +404,23 @@
   "instance.worlds.game_mode.unknown": {
     "defaultMessage": "ไม่ทราบเกมโหมด"
   },
+  "instances.content-install.compatible-count": {
+    "defaultMessage": "{count} ชุดเซิร์ฟเวอร์ที่เข้ากันได้ {count, plural, one {ชุดเซิร์ฟเวอร์} other {ชุดเซิร์ฟเวอร์}}"
+  },
+  "instances.content-install.existing-tab": {
+    "defaultMessage": "ชุดเซิร์ฟเวอร์ที่มีอยู่"
+  },
   "instances.content-install.game-version-placeholder": {
     "defaultMessage": "เลือกเวอร์ชั่น"
   },
   "instances.content-install.header": {
     "defaultMessage": "ติดตั้งโปรเจกต์"
+  },
+  "instances.content-install.hide-unavailable": {
+    "defaultMessage": "ซ่อนรายการที่ไม่พร้อมใช้งาน"
+  },
+  "instances.content-install.incompatible-tooltip": {
+    "defaultMessage": "ชุดเซิร์ฟเวอร์นี้ใช้ตัวโหลดหรือเวอร์ชันเกมที่แตกต่างจากที่โครงการนี้รองรับ"
   },
   "instances.content-install.install-button": {
     "defaultMessage": "ติดตั้ง"
@@ -299,6 +431,9 @@
   "instances.content-install.instance-type": {
     "defaultMessage": "ประเถทอินสแตนซ์"
   },
+  "instances.content-install.loader-label": {
+    "defaultMessage": "ตัวโหลด"
+  },
   "instances.content-install.name-label": {
     "defaultMessage": "ชื่อ"
   },
@@ -308,8 +443,116 @@
   "instances.content-install.new-tab": {
     "defaultMessage": "อินสแตนซ์อันใหม่"
   },
+  "instances.content-install.no-instances": {
+    "defaultMessage": "ไม่พบชุดเซิร์ฟเวอร์ที่เข้ากันได้"
+  },
   "instances.content-install.search-placeholder": {
     "defaultMessage": "ค้นหาอินสแตนซ์"
+  },
+  "instances.content-install.show-unavailable": {
+    "defaultMessage": "แสดงรายการที่ไม่พร้อมใช้งาน"
+  },
+  "instances.managed-content-modal.disabled": {
+    "defaultMessage": "ปิดใช้งานแล้ว"
+  },
+  "instances.managed-content-modal.download-file": {
+    "defaultMessage": "ดาวน์โหลดไฟล์"
+  },
+  "instances.managed-content-modal.empty-description": {
+    "defaultMessage": "แหล่งที่มานี้ไม่ได้รวมเนื้อหาที่จัดการไว้ใดๆ"
+  },
+  "instances.managed-content-modal.empty-title": {
+    "defaultMessage": "ไม่พบเนื้อหาใดๆ"
+  },
+  "instances.managed-content-modal.enabled": {
+    "defaultMessage": "เปิดใช้งานแล้ว"
+  },
+  "instances.managed-content-modal.header": {
+    "defaultMessage": "เนื้อหาที่จัดการไว้"
+  },
+  "instances.managed-content-modal.loading": {
+    "defaultMessage": "กำลังโหลดเนื้อหา..."
+  },
+  "instances.managed-content-modal.no-results": {
+    "defaultMessage": "ไม่พบโครงการที่ตรงกับการค้นหาของคุณ"
+  },
+  "instances.managed-content-modal.open-in-slicer": {
+    "defaultMessage": "เปิดใน Slicer"
+  },
+  "instances.managed-content-modal.search-placeholder": {
+    "defaultMessage": "ค้นหา {count, number} {count, plural, one {โครงการ} other {โครงการต่างๆ}}"
+  },
+  "instances.updater-modal.badge.current": {
+    "defaultMessage": "ปัจจุบัน"
+  },
+  "instances.updater-modal.badge.incompatible": {
+    "defaultMessage": "ไม่เข้ากัน"
+  },
+  "instances.updater-modal.downgrade-to": {
+    "defaultMessage": "ดาวน์เกรดเป็น {version}"
+  },
+  "instances.updater-modal.header": {
+    "defaultMessage": "อัปเดตเวอร์ชัน"
+  },
+  "instances.updater-modal.header-modpack": {
+    "defaultMessage": "เปลี่ยนเวอร์ชันม็อดแพ็ก"
+  },
+  "instances.updater-modal.header-switch": {
+    "defaultMessage": "เปลี่ยนเวอร์ชัน"
+  },
+  "instances.updater-modal.hide-incompatible": {
+    "defaultMessage": "ซ่อนสิ่งที่เข้ากันไม่ได้"
+  },
+  "instances.updater-modal.incompatibility-warning": {
+    "defaultMessage": "เวอร์ชันนี้ไม่ได้ถูกทำเครื่องหมายว่าเข้ากันได้กับชุดเซิร์ฟเวอร์นี้ การพึ่งพาจะไม่ถูกติดตั้งโดยอัตโนมัติ"
+  },
+  "instances.updater-modal.incompatibility-warning-header": {
+    "defaultMessage": "เลือกเวอร์ชัน"
+  },
+  "instances.updater-modal.incompatible-update.description": {
+    "defaultMessage": "{version} ไม่ได้ถูกทำเครื่องหมายว่าเข้ากันได้กับการติดตั้งนี้ อาจทำให้ไม่สามารถเริ่มทำงานหรือทำงานผิดปกติได้"
+  },
+  "instances.updater-modal.incompatible-update.header": {
+    "defaultMessage": "อัปเดตเป็นเวอร์ชันที่ไม่เข้ากัน?"
+  },
+  "instances.updater-modal.incompatible-update.proceed": {
+    "defaultMessage": "อัปเดตอยู่ดี"
+  },
+  "instances.updater-modal.install-anyway": {
+    "defaultMessage": "ติดตั้งอยู่ดี"
+  },
+  "instances.updater-modal.loading-changelog": {
+    "defaultMessage": "กำลังโหลดบันทึกการเปลี่ยนแปลง..."
+  },
+  "instances.updater-modal.loading-versions": {
+    "defaultMessage": "กำลังโหลดเวอร์ชัน..."
+  },
+  "instances.updater-modal.no-changelog": {
+    "defaultMessage": "ไม่มีบันทึกการเปลี่ยนแปลงสำหรับเวอร์ชันนี้ให้แสดง"
+  },
+  "instances.updater-modal.no-versions": {
+    "defaultMessage": "ไม่พบเวอร์ชันใดๆ"
+  },
+  "instances.updater-modal.search-placeholder": {
+    "defaultMessage": "ค้นหาเวอร์ชัน..."
+  },
+  "instances.updater-modal.select-version": {
+    "defaultMessage": "เลือกเวอร์ชันเพื่อดูบันทึกการเปลี่ยนแปลง"
+  },
+  "instances.updater-modal.show-incompatible": {
+    "defaultMessage": "แสดงสิ่งที่เข้ากันไม่ได้"
+  },
+  "instances.updater-modal.switch-to": {
+    "defaultMessage": "เปลี่ยนเป็น {version}"
+  },
+  "instances.updater-modal.update-to": {
+    "defaultMessage": "อัปเดตเป็น {version}"
+  },
+  "instances.updater-modal.warning-app": {
+    "defaultMessage": "การอัปเดตอาจทำให้ชุดเซิร์ฟเวอร์ของคุณเสียหาย โปรดตรวจสอบบันทึกการเปลี่ยนแปลงของเวอร์ชันและสำรองข้อมูลก่อน"
+  },
+  "instances.updater-modal.warning-web": {
+    "defaultMessage": "การอัปเดตอาจทำลายโลกของคุณ โปรดตรวจสอบบันทึกการเปลี่ยนแปลงของเวอร์ชันและสำรองข้อมูลก่อน"
   },
   "label.available": {
     "defaultMessage": "ว่างอยู่ {amount}"
@@ -379,6 +622,9 @@
   },
   "label.singleplayer": {
     "defaultMessage": "เล่นคนเดียว"
+  },
+  "label.success": {
+    "defaultMessage": "สำเร็จ"
   },
   "label.title": {
     "defaultMessage": "ชื่อ"
@@ -473,6 +719,36 @@
   "payment-method.virtual-visa-plural": {
     "defaultMessage": "Virtual Visas"
   },
+  "profile.block-user.admonition-body": {
+    "defaultMessage": "{username} จะไม่สามารถส่งคำขอเป็นเพื่อน เชิญคุณไปยังชุดเซิร์ฟเวอร์ที่แชร์ หรือเชิญคุณไปยังเซิร์ฟเวอร์โฮสติ้ง Modrinth ได้"
+  },
+  "profile.block-user.success-description": {
+    "defaultMessage": "{username} ถูกบล็อกแล้ว"
+  },
+  "profile.block-user.success-title": {
+    "defaultMessage": "ผู้ใช้ถูกบล็อก"
+  },
+  "profile.button.shared-instances": {
+    "defaultMessage": "ดูชุดเซิร์ฟเวอร์ที่แชร์"
+  },
+  "profile.force-password-reset.success-description": {
+    "defaultMessage": "ลิงก์สำหรับรีเซ็ตรหัสผ่านถูกส่งไปยัง {username} เรียบร้อยแล้ว"
+  },
+  "profile.force-password-reset.success-title": {
+    "defaultMessage": "รีเซ็ตรหัสผ่าน"
+  },
+  "profile.reset-2fa.success-description": {
+    "defaultMessage": "ยกเลิกการยืนยันตัวตนสองขั้นตอนของ {username} เรียบร้อยแล้ว"
+  },
+  "profile.reset-2fa.success-title": {
+    "defaultMessage": "รีเซ็ตการยืนยันตัวตนสองขั้นตอน"
+  },
+  "profile.restrict-user.remove-success-description": {
+    "defaultMessage": "ข้อจำกัดของ {username} ถูกยกเลิกแล้ว"
+  },
+  "profile.restrict-user.remove-success-title": {
+    "defaultMessage": "ยกเลิกข้อจำกัดแล้ว"
+  },
   "project-type.all": {
     "defaultMessage": "ทั้งหมด"
   },
@@ -491,8 +767,14 @@
   "project-type.server.category": {
     "defaultMessage": "เซิร์ฟเวอร์"
   },
+  "project-type.shader.capital": {
+    "defaultMessage": "{count, plural, one {Shader} other {Shaders}}"
+  },
   "project-type.shader.category": {
-    "defaultMessage": "แสงเงา"
+    "defaultMessage": "Shaders"
+  },
+  "project-type.shader.lowercase": {
+    "defaultMessage": "{count, plural, one {shader} other {shaders}}"
   },
   "project.about.compatibility.game.minecraftJava": {
     "defaultMessage": "Minecraft: Java Edition"
@@ -611,8 +893,38 @@
   "search.filter_type.server_content_type": {
     "defaultMessage": "ประเภท"
   },
+  "search.filter_type.shader_loader": {
+    "defaultMessage": "Loader"
+  },
+  "servers.access-page.activity-log-filter.instances": {
+    "defaultMessage": "ชุดเซิร์ฟเวอร์"
+  },
+  "servers.audit-log.column.world.tooltip-description": {
+    "defaultMessage": "ชุดเซิร์ฟเวอร์คือสภาพแวดล้อมที่มีการควบคุมซึ่งมีเนื้อหาและไฟล์โลกที่ติดตั้งไว้เป็นของตัวเอง"
+  },
+  "servers.listing.resubscribe-label": {
+    "defaultMessage": "สมัครบริการอีกครั้ง"
+  },
   "servers.listing.server-icon-alt": {
     "defaultMessage": "เซิร์ฟเวอร์ไอคอน"
+  },
+  "servers.manage.resubscribe-error.text": {
+    "defaultMessage": "เกิดข้อผิดพลาดขณะสมัครบริการเซิร์ฟเวอร์ Modrinth ของคุณอีกครั้ง"
+  },
+  "servers.manage.resubscribe-error.title": {
+    "defaultMessage": "เกิดข้อผิดพลาดในการสมัครบริการอีกครั้ง"
+  },
+  "servers.manage.resubscribe-submitted.text": {
+    "defaultMessage": "หากเซิร์ฟเวอร์ถูกยกเลิกอยู่ในขณะนี้ อาจใช้เวลาสูงสุด 10 นาที ในการลองเรียกเก็บเงินอีกครั้ง"
+  },
+  "servers.manage.resubscribe-submitted.title": {
+    "defaultMessage": "ส่งคำขอสมัครบริการอีกครั้งเรียบร้อยแล้ว"
+  },
+  "servers.manage.resubscribe-success.text": {
+    "defaultMessage": "สมัครบริการเซิร์ฟเวอร์อีกครั้งสำเร็จแล้ว"
+  },
+  "servers.manage.resubscribe-success.title": {
+    "defaultMessage": "สำเร็จ"
   },
   "servers.medal-listing.server-icon-alt": {
     "defaultMessage": "เซิร์ฟเวอร์ไอคอน"
@@ -620,14 +932,14 @@
   "servers.region.prompt": {
     "defaultMessage": "คุณอยากตั้งเซิร์ฟเวอร์ไว้ที่ไหน"
   },
-  "servers.region.western-europe": {
-    "defaultMessage": "ยุโรปตะวันตก"
-  },
   "settings.account.title": {
     "defaultMessage": "บัญชีและความปลอดภัย"
   },
   "settings.authorized-apps.title": {
     "defaultMessage": "แอพที่ได้รับอนุญาต"
+  },
+  "settings.display.project-list-layouts.shader": {
+    "defaultMessage": "หน้า Shader"
   },
   "settings.display.theme.dark": {
     "defaultMessage": "มืด"
@@ -643,6 +955,24 @@
   },
   "settings.language.title": {
     "defaultMessage": "ภาษา"
+  },
+  "settings.social.blocked-users.restriction.shared-instances": {
+    "defaultMessage": "เชิญคุณไปยังชุดเซิร์ฟเวอร์ที่แชร์"
+  },
+  "settings.social.shared-instance-invites.description": {
+    "defaultMessage": "ควบคุมว่าใครสามารถส่งคำเชิญให้คุณไปยังชุดเซิร์ฟเวอร์ที่แชร์ได้"
+  },
+  "tag.category.core-shaders": {
+    "defaultMessage": "Core Shaders"
+  },
+  "tag.loader.vanilla": {
+    "defaultMessage": "Shader แบบวานิลลา"
+  },
+  "user.profile.badge.early-shader-adopter.about.1": {
+    "defaultMessage": "ผู้ใช้รายนี้ช่วยเราทดสอบโครงการ Shader บน Modrinth ก่อนที่เราจะเปิดตัวพวกมันในเดือนมกราคม 2023"
+  },
+  "user.profile.badge.early-shader-adopter.name": {
+    "defaultMessage": "ผู้รับ Shader กลุ่มแรก"
   }
 }
 

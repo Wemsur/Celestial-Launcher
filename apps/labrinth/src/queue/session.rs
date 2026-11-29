@@ -1,10 +1,12 @@
+use crate::database::advisory_lock::AdvisoryLock;
 use crate::database::models::pat_item::DBPersonalAccessToken;
 use crate::database::models::session_item::DBSession;
 use crate::database::models::{
-    DBOAuthAccessTokenId, DBPatId, DBSessionId, DBUserId, DatabaseError,
+    DBOAuthAccessTokenId, DBPatId, DBSessionId, DBUserId,
 };
 use crate::database::{PgPool, PgTransaction};
 use crate::routes::internal::session::SessionMetadata;
+use anyhow::{Context as _, Result};
 use chrono::Utc;
 use itertools::Itertools;
 use std::collections::{HashMap, HashSet};
@@ -23,7 +25,7 @@ impl Default for AuthQueue {
     }
 }
 
-// Batches session accessing transactions every 30 seconds
+// Batches session accessing transactions every 5 minutes
 impl AuthQueue {
     pub fn new() -> Self {
         AuthQueue {
@@ -69,17 +71,33 @@ impl AuthQueue {
         &self,
         pool: &PgPool,
         redis: &RedisPool,
-    ) -> Result<(), DatabaseError> {
+    ) -> Result<(usize, usize, usize)> {
         let session_queue = self.take_sessions().await;
         let pat_queue = Self::take_hashset(&self.pat_queue).await;
         let oauth_access_token_queue =
             Self::take_hashset(&self.oauth_access_token_queue).await;
+        let flushed_counts = (
+            session_queue.len(),
+            pat_queue.len(),
+            oauth_access_token_queue.len(),
+        );
 
         if !session_queue.is_empty()
             || !pat_queue.is_empty()
             || !oauth_access_token_queue.is_empty()
         {
-            let mut transaction = pool.begin().await?;
+            let mut transaction = pool
+                .begin()
+                .await
+                .context("starting database transaction")?;
+            sqlx::query!("SET LOCAL lock_timeout = '60s'")
+                .execute(&mut transaction)
+                .await
+                .context("setting auth queue flush lock timeout")?;
+            AdvisoryLock::AuthQueueFlush
+                .acquire(&mut transaction)
+                .await
+                .context("acquiring auth queue flush lock")?;
             let mut clear_cache_sessions = Vec::new();
 
             for (id, metadata) in session_queue {
@@ -101,7 +119,8 @@ impl AuthQueue {
                     metadata.user_agent,
                 )
                 .execute(&mut transaction)
-                .await?;
+                .await
+                .context("updating session last login in database")?;
             }
 
             use futures::TryStreamExt;
@@ -115,7 +134,8 @@ impl AuthQueue {
             .fetch(&mut transaction)
             .map_ok(|x| (DBSessionId(x.id), x.session, DBUserId(x.user_id)))
             .try_collect::<Vec<(DBSessionId, String, DBUserId)>>()
-            .await?;
+            .await
+            .context("fetching expired sessions from database")?;
 
             for (id, session, user_id) in expired_ids {
                 clear_cache_sessions.push((
@@ -123,10 +143,14 @@ impl AuthQueue {
                     Some(session),
                     Some(user_id),
                 ));
-                DBSession::remove(id, &mut transaction).await?;
+                DBSession::remove(id, &mut transaction)
+                    .await
+                    .context("removing expired session from database")?;
             }
 
-            DBSession::clear_cache(clear_cache_sessions, redis).await?;
+            DBSession::clear_cache(clear_cache_sessions, redis)
+                .await
+                .context("clearing expired session cache")?;
 
             let ids = pat_queue.iter().map(|id| id.0).collect_vec();
             let clear_cache_pats = pat_queue
@@ -144,26 +168,33 @@ impl AuthQueue {
                 Utc::now(),
             )
             .execute(&mut transaction)
-            .await?;
+            .await
+            .context("updating personal access token last used in database")?;
 
             update_oauth_access_token_last_used(
                 oauth_access_token_queue,
                 &mut transaction,
             )
-            .await?;
+            .await
+            .context("updating oauth access token last used in database")?;
 
-            transaction.commit().await?;
-            DBPersonalAccessToken::clear_cache(clear_cache_pats, redis).await?;
+            transaction
+                .commit()
+                .await
+                .context("committing database transaction")?;
+            DBPersonalAccessToken::clear_cache(clear_cache_pats, redis)
+                .await
+                .context("clearing personal access token cache")?;
         }
 
-        Ok(())
+        Ok(flushed_counts)
     }
 }
 
 async fn update_oauth_access_token_last_used(
     oauth_access_token_queue: HashSet<DBOAuthAccessTokenId>,
     transaction: &mut PgTransaction<'_>,
-) -> Result<(), DatabaseError> {
+) -> Result<()> {
     let ids = oauth_access_token_queue.iter().map(|id| id.0).collect_vec();
     sqlx::query!(
         "
@@ -176,6 +207,7 @@ async fn update_oauth_access_token_last_used(
         Utc::now()
     )
     .execute(&mut *transaction)
-    .await?;
+    .await
+    .context("updating oauth access token last used in database")?;
     Ok(())
 }

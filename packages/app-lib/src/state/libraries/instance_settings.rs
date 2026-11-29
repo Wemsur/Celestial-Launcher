@@ -14,6 +14,7 @@ pub(crate) struct JsonInstanceSettings {
 	pub launch_overrides: InstanceLaunchOverrides,
 	pub update_channel: ReleaseChannel,
 	pub synced_options: InstanceSyncedOptions,
+	pub group_ids: Vec<String>,
 }
 
 impl JsonInstanceSettings {
@@ -26,6 +27,7 @@ impl JsonInstanceSettings {
 			launch_overrides: InstanceLaunchOverrides::empty(instance.id.clone()),
 			update_channel: instance.update_channel,
 			synced_options: InstanceSyncedOptions::default(),
+			group_ids: crate::state::instance_groups::group_ids_for(&instance.id),
 		}
 	}
 }
@@ -41,10 +43,16 @@ pub(crate) fn read_json_instance_settings(
 	let mut settings = JsonInstanceSettings::empty(instance);
 	if let Some(celestial) = &celestial {
 		settings.synced_options = celestial.synced_options;
+		if !celestial.groups.is_empty() {
+			settings.group_ids = celestial.groups.clone();
+		}
 	}
 
 	if let Some(json) = json {
 		settings.launch_overrides = json.launch_overrides(&instance.id);
+		if !json.groups.is_empty() {
+			settings.group_ids = json.groups.clone();
+		}
 		settings.game_version = json.game_version;
 		settings.loader = json.loader;
 		settings.loader_version = json.loader_version;
@@ -60,6 +68,7 @@ pub(crate) fn read_json_instance_settings(
 		}
 	}
 
+	settings.group_ids.retain(|id| crate::state::instance_groups::group_exists(id));
 	Ok(settings)
 }
 

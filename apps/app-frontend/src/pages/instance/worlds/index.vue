@@ -77,20 +77,18 @@
 					:highlighted="highlightedWorld === getWorldIdentifier(world)"
 					:supports-server-quick-play="supportsServerQuickPlay"
 					:supports-world-quick-play="supportsWorldQuickPlay"
-					:quarantined="instance.quarantined"
+					:launch-blocked="instance.launch_blocked"
 					:current-protocol="protocolVersion"
 					:playing-instance="playing"
 					:playing-world="worldsMatch(world, worldPlaying)"
 					:starting-instance="startingInstance"
-					:refreshing="world.type === 'server' ? serverData[world.address]?.refreshing : undefined"
-					:server-status="world.type === 'server' ? serverData[world.address]?.status : undefined"
-					:rendered-motd="
-						world.type === 'server' ? serverData[world.address]?.renderedMotd : undefined
-					"
+					:refreshing="getServerData(world)?.refreshing"
+					:server-status="getServerData(world)?.status"
+					:rendered-motd="getServerData(world)?.renderedMotd"
 					:game-mode="world.type === 'singleplayer' ? GAME_MODES[world.game_mode] : undefined"
 					:shortcut-instance-id="instance.id"
 					@play="() => joinWorld(world)"
-					@stop="() => instancePage.stop('InstanceWorlds')"
+					@stop="() => instancePage.stop()"
 					@refresh="() => refreshServer((world as ServerWorld).address)"
 					@edit="
 						() =>
@@ -141,6 +139,7 @@ import {
 	useReadyState,
 	useVIntl,
 } from '@modrinth/ui'
+import { autoToHTML } from '@sfirew/minecraft-motd-parser'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { platform } from '@tauri-apps/plugin-os'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -154,16 +153,16 @@ import EditWorldModal from '@/components/ui/world/modal/EditSingleplayerWorldMod
 import WorldItem from '@/components/ui/world/WorldItem.vue'
 import { useAppEvent } from '@/composables/use-app-event'
 import { handleSevereError } from '@/composables/use-error.js'
-import { trackEvent } from '@/helpers/analytics'
 import { get_project, get_project_v3 } from '@/helpers/cache.js'
 import { set_synced_option } from '@/helpers/instance'
 import { get_game_versions } from '@/helpers/tags'
-import { ensureManagedServerWorldExists, getServerAddress } from '@/helpers/worlds'
 import {
 	delete_world,
 	desync_server,
 	type DesyncServerMode,
+	ensureManagedServerWorldExists,
 	get_instance_protocol_version,
+	getServerAddress,
 	getWorldIdentifier,
 	handleDefaultInstanceUpdateEvent,
 	hasServerQuickPlaySupport,
@@ -183,6 +182,7 @@ import {
 	start_join_server,
 	start_join_singleplayer_world,
 	type World,
+	worldNameMatchesQuery,
 } from '@/helpers/worlds.ts'
 import { injectServerInstall } from '@/providers/server-install'
 
@@ -250,7 +250,7 @@ const instance = computed(() => instancePage.instance.value!)
 const playing = instancePage.playing
 
 function play() {
-	if (instance.value.quarantined) return
+	if (instance.value.launch_blocked) return
 	void instancePage.refreshPlayState()
 }
 
@@ -285,6 +285,37 @@ const worldsReadyPending = useReadyState(worldsQuery)
 
 const worlds = ref<World[]>([])
 const serverData = ref<Record<string, ServerData>>({})
+const headerServerData = computed<ServerData>(() => {
+	const status = instancePage.serverStatus.value
+	return {
+		refreshing: instancePage.serverStatusLoading.value,
+		status,
+		renderedMotd: status?.description ? autoToHTML(status.description) : undefined,
+	}
+})
+
+function isHeaderServerAddress(address: string) {
+	const headerAddress = instancePage.serverAddress.value
+	const normalizedHeaderAddress = headerAddress && normalizeServerAddress(headerAddress)
+	return (
+		instancePage.isServerInstance.value &&
+		!!normalizedHeaderAddress &&
+		normalizeServerAddress(address) === normalizedHeaderAddress
+	)
+}
+
+function isHeaderServerWorld(world: World): world is ServerWorld {
+	return world.type === 'server' && isHeaderServerAddress(world.address)
+}
+
+function getServerData(world: World): ServerData | undefined {
+	if (world.type !== 'server') return undefined
+	return isHeaderServerWorld(world) ? headerServerData.value : serverData.value[world.address]
+}
+
+function manualPingWorlds() {
+	return worlds.value.filter((world) => !isHeaderServerWorld(world))
+}
 
 // Track servers_updated calls on Linux to prevent server ping spam
 const MAX_LINUX_REFRESHES = 3
@@ -310,7 +341,7 @@ watch(
 			// Manual refresh handles its own server pings to avoid double-pinging
 			if (!refreshingAll.value) {
 				void refreshServers(
-					worlds.value,
+					manualPingWorlds(),
 					serverData.value,
 					protocolVersion.value,
 					protocolVersionReady.value,
@@ -412,13 +443,17 @@ async function initWorldsTab() {
 	protocolVersionReady.value = true
 
 	if (worlds.value.length > 0) {
-		refreshServers(worlds.value, serverData.value, protocolVersion.value)
+		refreshServers(manualPingWorlds(), serverData.value, protocolVersion.value)
 	}
 }
 
 void initWorldsTab()
 
 async function refreshServer(address: string) {
+	if (isHeaderServerAddress(address)) {
+		await instancePage.refreshServerStatus()
+		return
+	}
 	if (!serverData.value[address]) {
 		serverData.value[address] = {
 			refreshing: true,
@@ -437,7 +472,7 @@ async function refreshAllWorlds() {
 	refreshingAll.value = true
 	try {
 		// Show loading on server rows immediately while the list refreshes
-		for (const world of worlds.value) {
+		for (const world of manualPingWorlds()) {
 			if (world.type === 'server') {
 				if (!serverData.value[world.address]) {
 					serverData.value[world.address] = { refreshing: true }
@@ -448,12 +483,15 @@ async function refreshAllWorlds() {
 		}
 
 		await queryClient.invalidateQueries({ queryKey: instanceKeys.worlds(instance.value.id) })
-		await refreshServers(
-			worlds.value,
-			serverData.value,
-			protocolVersion.value,
-			protocolVersionReady.value,
-		)
+		await Promise.all([
+			refreshServers(
+				manualPingWorlds(),
+				serverData.value,
+				protocolVersion.value,
+				protocolVersionReady.value,
+			),
+			instancePage.refreshServerStatus(),
+		])
 	} finally {
 		refreshingAll.value = false
 	}
@@ -531,7 +569,7 @@ function handleJoinError(err: Error) {
 }
 
 async function joinWorld(world: World) {
-	if (instance.value.quarantined) return
+	if (instance.value.launch_blocked) return
 	console.log(`Joining world ${getWorldIdentifier(world)}`)
 	startingInstance.value = true
 	worldPlaying.value = world
@@ -539,20 +577,10 @@ async function joinWorld(world: World) {
 		const managedProjectId = instance.value.link?.project_id
 		if (managedProjectId && isManagedServerWorld(world)) {
 			await playServerProject(managedProjectId).catch(handleJoinError)
-			trackEvent('InstanceStart', {
-				loader: instance.value.loader,
-				game_version: instance.value.game_version,
-				source: 'WorldsPage',
-			})
 			startingInstance.value = false
 			return
 		}
 		await start_join_server(instance.value.id, world.address).catch(handleJoinError)
-		trackEvent('InstanceStart', {
-			loader: instance.value.loader,
-			game_version: instance.value.game_version,
-			source: 'WorldsPage',
-		})
 	} else if (world.type === 'singleplayer') {
 		await start_join_singleplayer_world(instance.value.id, world.path).catch(handleJoinError)
 	}
@@ -636,8 +664,8 @@ const filterOptions = computed(() => {
 			options.push({ id: 'vanilla', label: formatMessage(messages.vanillaFilter) })
 			options.push({ id: 'modded', label: formatMessage(messages.moddedFilter) })
 		}
-		const hasOnline = servers.some((x) => !!serverData.value[x.address]?.status)
-		const hasOffline = servers.some((x) => !serverData.value[x.address]?.status)
+		const hasOnline = servers.some((x) => !!getServerData(x)?.status)
+		const hasOffline = servers.some((x) => !getServerData(x)?.status)
 		if (hasOnline && hasOffline) {
 			options.push({ id: 'online', label: formatMessage(messages.onlineFilter) })
 			options.push({ id: 'offline', label: formatMessage(messages.offlineFilter) })
@@ -657,7 +685,7 @@ watch(filterOptions, (options) => {
 
 const filteredWorlds = computed(() =>
 	dedupedWorlds.value.filter((x) => {
-		if (searchFilter.value && !x.name.toLowerCase().includes(searchFilter.value.toLowerCase())) {
+		if (searchFilter.value && !worldNameMatchesQuery(x.name, searchFilter.value)) {
 			return false
 		}
 
@@ -685,7 +713,7 @@ const filteredWorlds = computed(() =>
 
 		let passesStatus = true
 		if (statusFilters.length > 0) {
-			const isOnline = !!serverData.value[x.address]?.status
+			const isOnline = !!getServerData(x)?.status
 			passesStatus =
 				(statusFilters.includes('online') && isOnline) ||
 				(statusFilters.includes('offline') && !isOnline)

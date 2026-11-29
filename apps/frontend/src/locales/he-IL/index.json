@@ -62,6 +62,12 @@
   "analytics.chart.render-limit.header": {
     "message": "להציג את כל {count} הקווים בגרף?"
   },
+  "analytics.chart.tooltip.total": {
+    "message": "סך הכול"
+  },
+  "analytics.chart.view.area": {
+    "message": "שטח"
+  },
   "app-marketing.download.description": {
     "message": "היישום השולחני שלנו זמין לכל הפלטפורמות. אנא בחר את הגרסה הרצויה."
   },
@@ -101,17 +107,11 @@
   "app-marketing.download.windows": {
     "message": "ווינדוס"
   },
-  "app-marketing.features.importing.description": {
-    "message": "ייבא את כל הפרופילים המועדפים עליך מהמפעיל שבו השתמשת לפני כן, והתחל להשתמש באפליקציית מודרינת' תוך שניות!"
-  },
   "app-marketing.features.importing.gdlauncher-alt": {
     "message": "GDLauncher"
   },
   "app-marketing.features.importing.multimc-alt": {
     "message": "MultiMC"
-  },
-  "app-marketing.features.importing.title": {
-    "message": "ייבוא פרופילים"
   },
   "app-marketing.features.mod-management.actions": {
     "message": "פעולות"
@@ -137,9 +137,6 @@
   "app-marketing.features.mod-management.version": {
     "message": "גרסה"
   },
-  "app-marketing.features.open-source.description": {
-    "message": "המפעיל של מודרינת' הוא קוד פתוח לחלוטין. באפשרותך לצפות בקוד המקור ב<github-link>GitHub</github-link>!"
-  },
   "app-marketing.features.open-source.title": {
     "message": "קוד פתוח"
   },
@@ -148,9 +145,6 @@
   },
   "app-marketing.features.performance.cpu-percent": {
     "message": "% מעבד"
-  },
-  "app-marketing.features.performance.description": {
-    "message": "אפליקציית Modrinth מציגה ביצועים טובים יותר מרוב מנהלי המודים המובילים, תוך שימוש ב 150 MB של RAM בלבד!"
   },
   "app-marketing.features.performance.discord": {
     "message": "דיסקורד"
@@ -332,20 +326,11 @@
   "auth.verify-email.title": {
     "message": "אמת אימייל"
   },
-  "collection.button.edit-icon": {
-    "message": "ערוך סמל"
-  },
   "collection.button.remove-icon": {
     "message": "מחק אייקון"
   },
   "collection.button.remove-project": {
     "message": "מחק פרוייקט"
-  },
-  "collection.button.replace-icon": {
-    "message": "החלף אייקון"
-  },
-  "collection.button.select-icon": {
-    "message": "בחר אייקון"
   },
   "collection.button.unfollow-project": {
     "message": "הסר מעקב מפרוייקט"
@@ -361,9 +346,6 @@
   },
   "collection.description.following": {
     "message": "אוסף שנוצר אוטומטית של כל הפרויקטים שאתה עוקב אחריו."
-  },
-  "collection.editing": {
-    "message": "צור אוסף"
   },
   "collection.error.not-found": {
     "message": "אוסף לא נמצא"
@@ -535,27 +517,6 @@
   },
   "create.project.visibility-unlisted": {
     "message": "לא מוגדר"
-  },
-  "dashboard.affiliate-links.create.button": {
-    "message": "צור קישור שותפות"
-  },
-  "dashboard.affiliate-links.error.title": {
-    "message": "שגיאה בטעינת קישורי שותפים"
-  },
-  "dashboard.affiliate-links.header": {
-    "message": "קישורי השותפים שלך"
-  },
-  "dashboard.affiliate-links.revoke-confirm.body": {
-    "message": "פעולה זו תבטל לצמיתות את קוד השותף {id}, וכל הקישורים הקיימים שהופצו עם קוד זה לא יהיו תקפים יותר."
-  },
-  "dashboard.affiliate-links.revoke-confirm.button": {
-    "message": "ביטול"
-  },
-  "dashboard.affiliate-links.revoke-confirm.title": {
-    "message": "האם אתה בטוח שברצונך לבטל את קישור השותף \"{title}\"?"
-  },
-  "dashboard.affiliate-links.search": {
-    "message": "חיפוש קישורי שותפים..."
   },
   "dashboard.collections.button.create-new": {
     "message": "צור חדש"
@@ -989,6 +950,9 @@
   "dashboard.withdraw.error.tax-form.title": {
     "message": "יש להשלים את מילוי טופס המס"
   },
+  "discover.install.back-to-server": {
+    "message": "חזרה לשרת"
+  },
   "error.collection.404.list_item.1": {
     "message": "ייתכן שהקלדת כתובת URL שגויה של האוסף."
   },
@@ -1138,6 +1102,9 @@
   },
   "hosting-marketing.faq.location": {
     "message": "היכן ממוקמים שרתי האחסון של Modrinth? האם ניתן לבחור אזור?"
+  },
+  "hosting-marketing.faq.location.answer": {
+    "message": "השרתים שלנו זמינים כעת ברחבי צפון אמריקה, אירופה, דרום-מזרח אסיה ואוסטרליה, וניתן לבחור ביניהם בעת הרכישה. אזורים נוספים יתווספו בעתיד! אם ברצונך לשנות את האזור שנבחר, יש ליצור קשר עם התמיכה."
   },
   "hosting-marketing.faq.versions-loaders": {
     "message": "באילו גרסאות של מיינקראפט ובאילו Loaders ניתן להשתמש?"
@@ -1326,7 +1293,7 @@
     "message": "נכשל בניסיון טעינת פרויקטים אקראיים :("
   },
   "landing.feature.follow.description": {
-    "message": "התעדכן/י כל פעם הפקרויקטים האהובים עליך מתעדכנים."
+    "message": "התעדכן/י בכל פעם שהפרויקטים האהובים עליך מתעדכנים."
   },
   "landing.feature.follow.heading": {
     "message": "עקבו אחר פרויקטים שאתם אוהבים"
@@ -1421,9 +1388,6 @@
   "layout.action.file-lookup": {
     "message": "חיפוש קבצים"
   },
-  "layout.action.manage-affiliates": {
-    "message": "נהל את קישורי השותפים"
-  },
   "layout.action.manage-server-notices": {
     "message": "ניהול הודעות השרת"
   },
@@ -1444,9 +1408,6 @@
   },
   "layout.action.review-projects": {
     "message": "סקירת פרויקט"
-  },
-  "layout.action.tech-review": {
-    "message": "סקירה טכנית"
   },
   "layout.avatar.alt": {
     "message": "אוותר חשבון"
@@ -1904,9 +1865,6 @@
   "project.actions.dont-show-again": {
     "message": "אל תציג שוב"
   },
-  "project.actions.review-project": {
-    "message": "סקירת פרויקט"
-  },
   "project.actions.servers-promo.description": {
     "message": "Modrinth Hosting היא הדרך הקלה ביותר לשחק עם חברים בלי כאב ראש!"
   },
@@ -2026,6 +1984,15 @@
   },
   "project.settings.general.url.title": {
     "message": "URL"
+  },
+  "project.settings.server.region-label": {
+    "message": "אזור"
+  },
+  "project.settings.server.select-languages-placeholder": {
+    "message": "בחירת שפות"
+  },
+  "project.settings.server.select-region-placeholder": {
+    "message": "בחירת אזור"
   },
   "project.versions.title": {
     "message": "גרסאות"
@@ -2290,6 +2257,9 @@
   },
   "settings.applications.field.url.placeholder": {
     "message": "https://example.com"
+  },
+  "settings.billing.pyro_subscription.title": {
+    "message": "מנויים לשרתי Modrinth"
   },
   "settings.display.banner.developer-mode.description": {
     "message": "<strong> מצב מפתח </strong> פעיל. זה יאפשר לך להציג את המזהים הפנימיים של דברים שונים ברחבי המודרינץ 'שעשויים להועיל אם אתה מפתח המשתמש בממשק ה- API של Modrinth. לחץ על הלוגו של Modrinth בתחתית העמוד 5 פעמים כדי לעבור את מצב המפתח."

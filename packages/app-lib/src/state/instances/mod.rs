@@ -12,7 +12,8 @@ pub use self::commands::{
     InstanceLaunchOverridesPatch, InstanceMetadata,
 };
 pub(crate) use self::commands::{
-    attach_shared_instance, clear_shared_instance, quarantine_shared_instance,
+    attach_shared_instance, clear_shared_instance,
+    set_shared_instance_quarantined, set_shared_instance_restored_from_remote,
     set_shared_instance_sync_status,
 };
 pub(crate) use self::commands::{
@@ -25,6 +26,7 @@ pub(crate) use self::commands::{
     get_linked_modpack_info, list_content, list_content_sets,
     list_content_skeleton, list_linked_modpack_content,
     refresh_content_updates, resync_content_files, sync_content_files,
+    list_indexed_content,
 };
 pub(crate) use self::commands::{
     game_options_sync_is_enabled, load_game_option_preferences,
@@ -32,3 +34,9 @@ pub(crate) use self::commands::{
     shared_game_options_exist,
 };
 pub(crate) mod watcher;
+
+pub(crate) use adapters::sqlite::content_rows::{
+    get_instance_file_by_relative_path, get_instance_files,
+    upsert_instance_file,
+};
+pub(crate) use adapters::sqlite::instance_rows::list_instances as load_instance_rows;

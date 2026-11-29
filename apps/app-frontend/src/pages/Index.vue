@@ -2,17 +2,19 @@
 import { CogIcon, PlayIcon, PlusIcon } from '@modrinth/assets'
 import {
 	AddLibraryModal,
-	Button, ContextMenu, defineMessages, injectNotificationManager,
+	Button, injectAuth, injectModrinthClient, ContextMenu, defineMessages, injectNotificationManager,
 	Input,
 	NavTabs, NewModal as Modal,
 	useVIntl,
 } from '@modrinth/ui'
 import { computed, inject, onActivated, provide, type Ref, ref, shallowRef, watch } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
 import { onBeforeRouteLeave } from 'vue-router'
 
 import LibrarySection from '@/components/ui/library/index.vue'
 import { libraryScrollTop } from '@/components/ui/library/view-state'
 import NavButton from "@/components/ui/NavButton.vue";
+import WelcomeScreen from '@/components/ui/WelcomeScreen.vue'
 import RecentWorldsList from '@/components/ui/world/RecentWorldsList.vue'
 import { useAppEvent } from '@/composables/use-app-event'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
@@ -20,8 +22,13 @@ import { list } from '@/helpers/instance'
 import type { LibraryInfo } from '@/helpers/library'
 import { library_default_path, library_list, library_remove, library_reorder, library_set_active, library_update_name } from '@/helpers/library'
 import type { GameInstance } from '@/helpers/types'
-import { useRootBreadcrumb } from '@/providers/breadcrumbs'
+import { useHiddenInstances } from '@/features/library/hidden-instances/use-hidden-instances'
+import { prefetchSharedInstanceLibrary } from '@/features/library/shared-instances/queries'
+import { traceStartupStep } from '@/helpers/startup-debug'
+import { instanceListQueryOptions } from '@/pages/instance/query-options'
+import { skipCreateInstanceOnboarding } from '@/platform/app-lib/onboarding-checklist/commands'
 import { injectOnboardingChecklist } from '@/providers/onboarding-checklist'
+import { useRootBreadcrumb } from '@/shared/breadcrumbs'
 
 defineOptions({
 	name: 'LibraryPage',
@@ -33,6 +40,10 @@ const { hasCreatedInstance, isReady } = injectOnboardingChecklist()
 const showCreationModal = inject<() => void>('showCreationModal')
 const pageOptions = ref<InstanceType<typeof ContextMenu>>()
 const appSettings = useAppSettings()
+const { hiddenIds: hiddenInstanceIds } = useHiddenInstances()
+const auth = injectAuth()
+const modrinthClient = injectModrinthClient()
+const queryClient = useQueryClient()
 onBeforeRouteLeave(() => {
 	libraryScrollTop.value = document.querySelector('.app-viewport')?.scrollTop ?? 0
 })
@@ -73,6 +84,21 @@ const homeBreadcrumb = useRootBreadcrumb({
 })
 onActivated(homeBreadcrumb.reset)
 
+watch(
+	() => (isReady.value && !hasCreatedInstance.value ? auth.user.value?.id : null),
+	(userId) => {
+		if (!userId) return
+		prefetchSharedInstanceLibrary(queryClient, modrinthClient, userId).catch((error) =>
+			console.warn('Failed to prefetch shared instance library:', error),
+		)
+	},
+	{ immediate: true },
+)
+
+function skipWelcomeScreen() {
+	skipCreateInstanceOnboarding().catch(handleError)
+}
+
 // ── Instances ────────────────────────────────────────────────────────────────
 
 const instances = ref<GameInstance[]>([])
@@ -81,9 +107,10 @@ let latestInstanceFetch = 0
 async function fetchInstances(filter?: string) {
 	const fetchId = ++latestInstanceFetch
 	try {
-		const nextInstances = await list(filter).catch(() => [])
+		const nextInstances = await list(filter)
+			const visibleInstances = nextInstances.filter((instance) => !hiddenInstanceIds.value.has(instance.id))
 		if (fetchId === latestInstanceFetch) {
-			instances.value = nextInstances
+			instances.value = visibleInstances
 		}
 	} catch (error: unknown) {
 		if (fetchId === latestInstanceFetch) {
@@ -314,6 +341,7 @@ function openPageContextMenu(event: MouseEvent) {
 </script>
 
 <template>
+	<WelcomeScreen v-if="isReady && !hasCreatedInstance" @skip="skipWelcomeScreen" />
 	<div
 		v-if="isReady"
 		data-library-page-background

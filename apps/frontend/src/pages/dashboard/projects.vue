@@ -145,7 +145,7 @@
 			</div>
 		</NewModal>
 		<ModalCreation ref="modal_creation" />
-		<section class="relative overflow-hidden rounded-2xl">
+		<section class="relative mb-3 overflow-hidden rounded-2xl">
 			<Table
 				v-model:sort-column="sortColumn"
 				v-model:sort-direction="sortDirection"
@@ -725,7 +725,7 @@ async function bulkEditLinks() {
 	} catch (e) {
 		addNotification({
 			title: formatMessage(commonMessages.errorNotificationTitle),
-			text: e,
+			text: e?.data?.description ?? e?.message ?? String(e),
 			type: 'error',
 		})
 	}

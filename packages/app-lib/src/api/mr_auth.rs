@@ -1,8 +1,12 @@
+use crate::analytics::{self, AppEventType};
 use crate::state::{FeatureFlag, ModrinthCredentials, Settings};
+use anyhow::bail;
 use serde::Deserialize;
 
 const LOCALHOST_LOGIN_URL: &str = "http://localhost:3000/auth/sign-in";
 const LOCALHOST_SIGNUP_URL: &str = "http://localhost:3000/auth/sign-up";
+
+/// Analytics source of Modrinth account events.
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -62,8 +66,21 @@ pub async fn authenticate_finish_flow(
 #[tracing::instrument]
 pub async fn logout() -> crate::Result<()> {
     let state = crate::State::get().await?;
+    let was_signed_in = ModrinthCredentials::get_active(&state.pool)
+        .await?
+        .is_some();
     ModrinthCredentials::deactivate_all(&state.pool).await?;
-    state.friends_socket.disconnect().await?;
+
+    if was_signed_in {
+        analytics::add_event(
+            "Generic",
+            AppEventType::ModrinthSignOut {
+                is_refresh_failed: false,
+            },
+        );
+    }
+
+    state.presence.friends_socket.disconnect().await?;
 
     Ok(())
 }
@@ -81,10 +98,7 @@ pub async fn set_active(user_id: &str) -> crate::Result<()> {
     let Some(mut creds) =
         users.into_iter().find(|creds| creds.user_id == user_id)
     else {
-        return Err(crate::ErrorKind::OtherError(format!(
-            "Tried to activate nonexistent Modrinth user with ID {user_id}"
-        ))
-        .as_error());
+        bail!("tried to activate nonexistent Modrinth user with ID {user_id}");
     };
 
     creds.active = true;
@@ -94,24 +108,39 @@ pub async fn set_active(user_id: &str) -> crate::Result<()> {
     Ok(())
 }
 
+/// Removes a stored Modrinth account.
+///
+/// Set `initial_session_validation_failed` when the account is removed
+/// because its stored session was invalid when the app started, so the
+/// sign-out is recorded as a failed refresh.
 #[tracing::instrument]
-pub async fn remove_user(user_id: &str) -> crate::Result<()> {
+pub async fn remove_user(
+    user_id: &str,
+    initial_session_validation_failed: bool,
+) -> crate::Result<()> {
     let state = crate::State::get().await?;
     let current = ModrinthCredentials::get_active(&state.pool).await?;
     ModrinthCredentials::remove(user_id, &state.pool).await?;
 
     if current.is_some_and(|creds| creds.user_id == user_id) {
-        state.friends_socket.disconnect().await?;
+        analytics::add_event(
+            "Generic",
+            AppEventType::ModrinthSignOut {
+                is_refresh_failed: initial_session_validation_failed,
+            },
+        );
+        state.presence.friends_socket.disconnect().await?;
     }
 
     Ok(())
 }
 
 async fn reconnect_friends(state: &crate::State) -> crate::Result<()> {
-    if let Err(error) = state.friends_socket.disconnect().await {
+    if let Err(error) = state.presence.friends_socket.disconnect().await {
         tracing::warn!("Failed to disconnect friends socket: {error}");
     }
     if let Err(error) = state
+        .presence
         .friends_socket
         .connect(&state.pool, &state.api_semaphore, &state.process_manager)
         .await
@@ -129,7 +158,7 @@ pub async fn get_credentials() -> crate::Result<Option<ModrinthCredentials>> {
         ModrinthCredentials::get_and_refresh(&state.pool, &state.api_semaphore)
             .await?;
     if current.is_none() {
-        state.friends_socket.disconnect().await?;
+        state.presence.friends_socket.disconnect().await?;
     }
 
     Ok(current)

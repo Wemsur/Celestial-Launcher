@@ -15,10 +15,10 @@
     "message": "Gestionar preferencias"
   },
   "ads-consent.reject": {
-    "message": "Rechazar todas"
+    "message": "Rechazar todo"
   },
   "ads-consent.title": {
-    "message": "Tu privacidad y como los anuncios apoyan a Modrinth"
+    "message": "Tu privacidad y cómo los anuncios apoyan a Modrinth"
   },
   "analytics.action.add": {
     "message": "Añadir"
@@ -582,7 +582,7 @@
     "message": "Windows"
   },
   "app-marketing.features.importing.description": {
-    "message": "Importa todos tus perfiles favoritos desde el launcher que usabas antes ¡y empieza a usar la Modrinth App en segundos!"
+    "message": "Importa todas tus instancias desde el launcher que usabas antes, ¡Y empieza a usar Modrinth en segundos!"
   },
   "app-marketing.features.importing.gdlauncher-alt": {
     "message": "GDLauncher"
@@ -591,7 +591,13 @@
     "message": "MultiMC"
   },
   "app-marketing.features.importing.title": {
-    "message": "Importación de perfiles"
+    "message": "Importar instancia"
+  },
+  "app-marketing.features.manage-skins.description": {
+    "message": "Cambia de entre todas tus skins de Minecraft directamente desde la aplicación."
+  },
+  "app-marketing.features.manage-skins.title": {
+    "message": "Selector de skin"
   },
   "app-marketing.features.mod-management.actions": {
     "message": "Acciones"
@@ -618,7 +624,7 @@
     "message": "Versión"
   },
   "app-marketing.features.open-source.description": {
-    "message": "El launcher de Modrinth es completamente de código abierto. ¡Puedes ver el código fuente en nuestro <github-link>GitHub</github-link>!"
+    "message": "Modrinth es enteramente de código abierto. ¡Puedes ver el código fuente en nuestro <github-link>GitHub</github-link>!"
   },
   "app-marketing.features.open-source.title": {
     "message": "Código abierto"
@@ -630,7 +636,7 @@
     "message": "% CPU"
   },
   "app-marketing.features.performance.description": {
-    "message": "Modrinth App tiene un mejor rendimiento que muchos de los gestores de mods más populares, ¡usando solo 150 MB de RAM!"
+    "message": "¡Modrinth tiene un mejor rendimiento que muchos de los launchers populares!"
   },
   "app-marketing.features.performance.discord": {
     "message": "Discord"
@@ -664,6 +670,12 @@
   },
   "app-marketing.features.play.title": {
     "message": "Juega con tus mods favoritos"
+  },
+  "app-marketing.features.settings-sync.description": {
+    "message": "Utilizar las mismas opciones, paquetes de recursos, y más en todas tus instancias."
+  },
+  "app-marketing.features.settings-sync.title": {
+    "message": "Sincroniza tus ajustes"
   },
   "app-marketing.features.sharing.description": {
     "message": "Crea, comparte y juega modpacks con cualquiera de los miles de mods y modpacks alojados aquí en Modrinth."
@@ -869,6 +881,9 @@
   "auth.sign-in.choose-account": {
     "message": "Elige una cuenta para usar en la aplicación de Modrinth"
   },
+  "auth.sign-in.choose-existing-account": {
+    "message": "Usar una cuenta existente"
+  },
   "auth.sign-in.continue-with-email": {
     "message": "Continuar con el correo electrónico"
   },
@@ -884,8 +899,8 @@
   "auth.sign-in.last-sign-in": {
     "message": "Último inicio de sesión"
   },
-  "auth.sign-in.launcher.complete.description": {
-    "message": "Te estamos devolviendo a la aplicación Modrinth. Si nada sucede, usa el botón de abajo."
+  "auth.sign-in.launcher.callback.title": {
+    "message": "Devolver inicio de sesión en Modrinth"
   },
   "auth.sign-in.launcher.complete.go-to-website": {
     "message": "Ir a Modrinth.com"
@@ -893,11 +908,23 @@
   "auth.sign-in.launcher.complete.return-button": {
     "message": "Abrir la aplicación de Modrinth"
   },
-  "auth.sign-in.launcher.complete.title": {
-    "message": "Has iniciado sesión"
+  "auth.sign-in.launcher.handoff-failed": {
+    "message": "No se pudo finalizar el inicio de sesión en la Modrinth App. Intenta nuevamente."
+  },
+  "auth.sign-in.launcher.opening.description": {
+    "message": "Si la aplicación no se abre, utilice el botón de abajo para terminar de iniciar sesión."
+  },
+  "auth.sign-in.launcher.opening.title": {
+    "message": "Abriendo en la aplicación de Modrinth..."
+  },
+  "auth.sign-in.launcher.reauthenticate.title": {
+    "message": "Iniciar sesión en la Modrinth App"
   },
   "auth.sign-in.no-account": {
     "message": "¿No tienes una cuenta?"
+  },
+  "auth.sign-in.reauthenticate.use-different-account": {
+    "message": "Usar una cuenta diferente"
   },
   "auth.sign-in.sign-in-with": {
     "message": "Inicia sesión en Modrinth"
@@ -928,6 +955,9 @@
   },
   "auth.sign-up.title.sign-up-with": {
     "message": "Crear una cuenta"
+  },
+  "auth.two-factor.incorrect-code": {
+    "message": "El código de dos factores es incorrecto. Intenta de nuevo o utiliza un código de copia de seguridad."
   },
   "auth.verify-email.action.account-settings": {
     "message": "Configuración de cuenta"
@@ -977,20 +1007,11 @@
   "collection.button.discover-mods": {
     "message": "Descubrir mods"
   },
-  "collection.button.edit-icon": {
-    "message": "Editar ícono"
-  },
   "collection.button.remove-icon": {
     "message": "Eliminar ícono"
   },
   "collection.button.remove-project": {
     "message": "Eliminar proyecto"
-  },
-  "collection.button.replace-icon": {
-    "message": "Reemplazar ícono"
-  },
-  "collection.button.select-icon": {
-    "message": "Seleccionar ícono"
   },
   "collection.button.unfollow-project": {
     "message": "Dejar de seguir proyecto"
@@ -1004,14 +1025,20 @@
   "collection.description": {
     "message": "{description} - Ver la colección {name} de {username} en Modrinth"
   },
+  "collection.description-placeholder": {
+    "message": "Esta es una colección de..."
+  },
   "collection.description.following": {
     "message": "Colección generada automáticamente de todos los proyectos que sigues."
   },
-  "collection.editing": {
-    "message": "Editando colección"
+  "collection.edit": {
+    "message": "Editar colección"
   },
   "collection.error.not-found": {
     "message": "Colección no encontrada"
+  },
+  "collection.icon-label": {
+    "message": "Ícono"
   },
   "collection.label.created-at": {
     "message": "Creado {ago}"
@@ -1106,6 +1133,9 @@
   "conversation-thread.error.sending-message": {
     "message": "Error al enviar el mensaje"
   },
+  "conversation-thread.image.open-externally": {
+    "message": "Abrir externamente"
+  },
   "conversation-thread.reply-editor.placeholder.reply": {
     "message": "Responder al hilo..."
   },
@@ -1127,14 +1157,23 @@
   "conversation-thread.reply-modal.help-center-note": {
     "message": "Si necesitas ponerte en contacto con el equipo de moderación, por favor utiliza el <help-center-link>Centro de ayuda de Modrinth</help-center-link> y haz clic en la burbuja azúl en la esquina inferior derecha para contactar soporte."
   },
+  "conversation-thread.reply.addresses": {
+    "message": "Esta respuesta aborda las siguientes explicaciones solicitadas:"
+  },
+  "conversation-thread.reply.changed-thread": {
+    "message": "El hilo seleccionado cambió. Vuelve a abrirlo antes de responder."
+  },
+  "conversation-thread.reply.facet": {
+    "message": "Explicación de {issue}"
+  },
+  "conversation-thread.reply.unknown-issue": {
+    "message": "Problema de moderación"
+  },
   "conversation-thread.resubmit-modal.confirmation.description": {
     "message": "Confirma que has atendido las observaciones de los moderadores"
   },
   "conversation-thread.resubmit-modal.confirmation.label": {
     "message": "Confirmo que he atendido correctamente las observaciones de los moderadores."
-  },
-  "conversation-thread.resubmit-modal.description": {
-    "message": "Estás enviando <project-title>{projectTitle}</project-title> para ser revisado de nuevo por los moderadores."
   },
   "conversation-thread.resubmit-modal.header.resubmitting": {
     "message": "Enviando de nuevo para revisión"
@@ -1147,6 +1186,12 @@
   },
   "conversation-thread.resubmit-modal.warning": {
     "message": "Envíos repetidos sin atender las observaciones de los moderadores pueden resultar en la suspensión de la cuenta."
+  },
+  "conversation-thread.resubmit-required-actions-tooltip": {
+    "message": "Debes completar todas las acciones requeridas arriba para volver a enviar"
+  },
+  "conversation-thread.submit-modal.description": {
+    "message": "Estás enviando <project-title>{projectTitle}</project-title> para que lo revisen los moderadores."
   },
   "create-project-version.create-modal.stage.add-files.admonition": {
     "message": "Los archivos complementarios sirven para recursos de apoyo, como código fuente, no para versiones o variantes alternativas."
@@ -1430,29 +1475,20 @@
   "create.project.visibility-unlisted": {
     "message": "No listado"
   },
-  "dashboard.affiliate-links.create.button": {
-    "message": "Crear enlace de afiliado"
+  "create.restricted-alert.description": {
+    "message": "Un moderador eliminó este permiso de tu cuenta."
   },
-  "dashboard.affiliate-links.empty.no-codes": {
-    "message": "No se encontraron códigos de afiliado."
+  "create.restricted-alert.header": {
+    "message": "Acción restringida"
   },
-  "dashboard.affiliate-links.error.title": {
-    "message": "Error al cargar los enlaces de afiliado"
+  "create.restricted-alert.view-standing": {
+    "message": "Ver estado de la cuenta"
   },
-  "dashboard.affiliate-links.header": {
-    "message": "Tus enlaces de afiliado"
+  "create.version.restricted-text": {
+    "message": "Un moderador eliminó este permiso de tu cuenta. Consulta el Estado de la cuenta en la configuración de tu cuenta para obtener más detalles."
   },
-  "dashboard.affiliate-links.revoke-confirm.body": {
-    "message": "Esto revocará de forma permanente el código de afiliado `{id}` y cualquier enlace existente con este código que se haya compartido ya no será válido."
-  },
-  "dashboard.affiliate-links.revoke-confirm.button": {
-    "message": "Revocar"
-  },
-  "dashboard.affiliate-links.revoke-confirm.title": {
-    "message": "¿Estás seguro de que quieres revocar tu enlace de afiliado ''{title}''?"
-  },
-  "dashboard.affiliate-links.search": {
-    "message": "Buscar enlaces de afiliado..."
+  "create.version.restricted-title": {
+    "message": "Acción restringida"
   },
   "dashboard.analytics.from-projects": {
     "message": "de {count} {count, plural,one {proyecto} other {proyectos}}"
@@ -2183,9 +2219,6 @@
   "discover.install.error.unsupported-content-type": {
     "message": "Este tipo de contenido no se puede instalar en un servidor desde Descubrir."
   },
-  "discover.install.heading.reset-modpack": {
-    "message": "Seleccionando modpack para instalar antes del reinicio"
-  },
   "discover.seo.description": {
     "message": "Busca y navega miles de {projectType} de Minecraft en Modrinth en un abrir y cerrar de ojos, con resultados precisos. Nuestros filtros te ayudan a encontrar lo mejor de {projectType} de Minecraft rápidamente."
   },
@@ -2237,8 +2270,8 @@
   "error.generic.default.list_item.1": {
     "message": "Revisa si Modrinth está caído en nuestra <status-link>Página de estado</status-link>."
   },
-  "error.generic.default.list_item.2": {
-    "message": "Si esto sigue ocurriendo, quizás quieras informar al equipo de Modrinth uniéndote a nuestro <discord-link>servidor de Discord</discord-link>."
+  "error.generic.default.list_item.support": {
+    "message": "Si esto sigue ocurriendo, quizás quieras informar al equipo de Modrinth a través de nuestro <support-link>portal de soporte</support-link>."
   },
   "error.generic.default.list_title": {
     "message": "Vuelve a intentarlo en unos minutos."
@@ -2675,9 +2708,6 @@
   "layout.action.file-lookup": {
     "message": "Buscar archivo"
   },
-  "layout.action.manage-affiliates": {
-    "message": "Gestionar enlaces de afiliado"
-  },
   "layout.action.manage-server-notices": {
     "message": "Gestionar notificaciones del servidor"
   },
@@ -2701,9 +2731,6 @@
   },
   "layout.action.review-projects": {
     "message": "Revisión de proyecto"
-  },
-  "layout.action.tech-review": {
-    "message": "Revisión técnica"
   },
   "layout.action.user-lookup": {
     "message": "Buscar usuario"
@@ -2963,6 +2990,9 @@
   "layout.publish.email-verification-required.title": {
     "message": "Verificación de correo electrónico requerida"
   },
+  "messages.noResults": {
+    "message": "¡No se encontraron resultados para tu búsqueda!"
+  },
   "modal.shared-instance.open-in-app.benefit.install": {
     "message": "Instala automáticamente todo lo que estén jugando"
   },
@@ -2987,8 +3017,122 @@
   "modal.shared-instance.open-in-app.why-use": {
     "message": "Por qué usar la App de Modrinth"
   },
+  "moderation.appearance.apply": {
+    "message": "Aplicar tema"
+  },
+  "moderation.appearance.copied": {
+    "message": "¡Copiado!"
+  },
+  "moderation.appearance.copy": {
+    "message": "Copiar JSON"
+  },
+  "moderation.appearance.copy-error": {
+    "message": "No se pudo copiar automáticamente. Seleccione y copie el JSON abajo."
+  },
+  "moderation.appearance.download": {
+    "message": "Descargar JSON"
+  },
+  "moderation.appearance.export": {
+    "message": "Exportar tema"
+  },
+  "moderation.appearance.export-help": {
+    "message": "Copia tu apariencia como JSON o descárguela para compartir o importar más tarde."
+  },
+  "moderation.appearance.import": {
+    "message": "Importar tema"
+  },
+  "moderation.appearance.import-help": {
+    "message": "Pega el tema JSON o elige un archivo JSON, luego aplícalo para previsualizar tu apariencia."
+  },
+  "moderation.appearance.invalid": {
+    "message": "Tema inválido. Utilice una exportación de revisión de versión 1 con todos los siete valores, colores hexadecimales válidos, opacidad de 0–100 y ancho de borde de 0–8."
+  },
+  "moderation.appearance.json": {
+    "message": "Tema JSON"
+  },
+  "moderation.c2pa-scan.failed": {
+    "message": "Error al escanear en busca de archivos generados por IA."
+  },
+  "moderation.c2pa-scan.no-ai-files": {
+    "message": "No se encontraron archivos generados por IA."
+  },
   "moderation.exclude-technical-review": {
     "message": "Excluir RT"
+  },
+  "moderation.keybinds.change": {
+    "message": "{setting}: {binding}. Activar para cambiar la combinación."
+  },
+  "moderation.keybinds.composer": {
+    "message": "Respuestas del hilo y notas privadas"
+  },
+  "moderation.keybinds.conflict-summary": {
+    "message": "{count, plural, one {# acción tiene combinaciones superpuestas.} other {# acciones tienen combinaciones superpuestas.}} Estos atajos pueden competir cuando estén disponibles al mismo tiempo. Cambia una combinación o presiona Esc mientras grabas para eliminarla."
+  },
+  "moderation.keybinds.conflicts": {
+    "message": "Se superpone con: {actions}"
+  },
+  "moderation.keybinds.decisions": {
+    "message": "Revisar resultados y cola"
+  },
+  "moderation.keybinds.global": {
+    "message": "Cambiar de hosts y copiar URL"
+  },
+  "moderation.keybinds.items": {
+    "message": "Revisar elementos y comprobaciones"
+  },
+  "moderation.keybinds.listen": {
+    "message": "Presiona una tecla..."
+  },
+  "moderation.keybinds.navigation": {
+    "message": "Revisar navegación y paneles"
+  },
+  "moderation.keybinds.no-results": {
+    "message": "No hay combinaciones de teclas que coincidan con tu búsqueda."
+  },
+  "moderation.keybinds.not-bound": {
+    "message": "Sin asignar"
+  },
+  "moderation.keybinds.project": {
+    "message": "Copiar desde páginas públicas del proyecto"
+  },
+  "moderation.keybinds.recording": {
+    "message": "{setting}: esperando una tecla o botón. Pulse Escape para borrar este atajo."
+  },
+  "moderation.keybinds.reset-default": {
+    "message": "Restablecer por defecto"
+  },
+  "moderation.keybinds.scope-global": {
+    "message": "Se puede utilizar en cualquier lugar del sitio web."
+  },
+  "moderation.keybinds.scope-project-page": {
+    "message": "Utilizado en páginas del proyecto cuando los accesos directos a páginas del proyecto están habilitados."
+  },
+  "moderation.keybinds.scope-tech": {
+    "message": "Utilizado en las páginas de revisión tecnológica."
+  },
+  "moderation.keybinds.search": {
+    "message": "Buscar atajos…"
+  },
+  "moderation.keybinds.self-conflict": {
+    "message": "Otro atajo para esta acción"
+  },
+  "moderation.keybinds.title": {
+    "message": "Atajos"
+  },
+  "moderation.keybinds.transfer.copied": {
+    "message": "¡Copiado!"
+  },
+  "moderation.keybinds.transfer.copy": {
+    "message": "Copiar JSON"
+  },
+  "moderation.keybinds.transfer.copy-error": {
+    "message": "No se pudo copiar automáticamente. Seleccione y copie el JSON de abajo."
+  },
+  "moderation.keybinds.transfer.download": {
+    "message": "Descargar JSON"
+  },
+  "moderation.keybinds.transfer.file": {
+    "message": "Elegir archivo JSON"
   },
   "moderation.moderate": {
     "message": "Moderar"
@@ -3008,8 +3152,35 @@
   "moderation.page.reports": {
     "message": "Reportes"
   },
-  "moderation.page.technicalReview": {
-    "message": "Revisión técnica"
+  "moderation.project-review.approvedCount": {
+    "message": "{count} Aprobado"
+  },
+  "moderation.project-review.archivedCount": {
+    "message": "{count} Archivados"
+  },
+  "moderation.project-review.draftCount": {
+    "message": "{count} Borradores"
+  },
+  "moderation.project-review.privateCount": {
+    "message": "{count} privada"
+  },
+  "moderation.project-review.processingCount": {
+    "message": "{count} bajo revisión"
+  },
+  "moderation.project-review.rejectedCount": {
+    "message": "{count} rechazado"
+  },
+  "moderation.project-review.scheduledCount": {
+    "message": "{count} programada"
+  },
+  "moderation.project-review.techReviewFailedCount": {
+    "message": "{count} revisión técnica fallida"
+  },
+  "moderation.project-review.unknownCount": {
+    "message": "{count} desconocido"
+  },
+  "moderation.settings.theme-default": {
+    "message": "Tema naranja"
   },
   "modpack-scan-modal.batch.label": {
     "message": "{amount} por página"
@@ -3518,9 +3689,6 @@
   "project.actions.rescan-modpack": {
     "message": "Re-escanear modpack"
   },
-  "project.actions.review-project": {
-    "message": "Revisar proyecto"
-  },
   "project.actions.servers-promo.description": {
     "message": "¡Modrinth Hosting es la forma más fácil de jugar con tus amigos sin complicaciones!"
   },
@@ -3860,8 +4028,23 @@
   "project.settings.delete-project.title": {
     "message": "Eliminar proyecto"
   },
+  "project.settings.description.intro": {
+    "message": "Puede escribir aquí una descripción extendida de tu proyecto. La descripción debe describir clara y honestamente el propósito y la función del proyecto. Consulte la sección 2.1 de la <rules>Reglas de Contenido</rules> para ver los requisitos completos."
+  },
+  "project.settings.description.title": {
+    "message": "Descripción"
+  },
+  "project.settings.description.updated": {
+    "message": "Descripción actualizada"
+  },
+  "project.settings.description.updated-text": {
+    "message": "Tu descripción ha sido actualizada."
+  },
   "project.settings.disclosures.advertising.description.1": {
-    "message": "Debes habilitar esta opción si tu proyecto contiene anuncios, patrocinios o promociones de otras obras."
+    "message": "Habilitar si este proyecto contiene anuncios, patrocinios, o promociones de otros trabajos."
+  },
+  "project.settings.disclosures.advertising.description.2": {
+    "message": "Esto no afecta a la promoción discreta de contenido relevante sin valor monetario directo (como un enlace a un perfil de Modrinth en tu propio menú de configuración), y no afecta a los anuncios en la página del proyecto como banners patrocinados en la descripción."
   },
   "project.settings.disclosures.advertising.note-placeholder": {
     "message": "ej. Añadir el servidor Modrinth SMP a tu listado de servidores automáticamente."
@@ -3869,17 +4052,32 @@
   "project.settings.disclosures.advertising.title": {
     "message": "Contiene publicidad"
   },
+  "project.settings.disclosures.ai-functionality.description": {
+    "message": "Debe habilitarse si el proyecto tiene funcionalidad que hace uso de IA generativa, como un chatbot en el juego o texturas generadas dinámicamente."
+  },
+  "project.settings.disclosures.ai-functionality.note-placeholder": {
+    "message": "ej. Los NPCs utilizan la IA generativa para las opciones de diálogo."
+  },
+  "project.settings.disclosures.ai-functionality.title": {
+    "message": "Contiene funciones de IA generativa"
+  },
   "project.settings.disclosures.ai.description": {
-    "message": "Debes habilitar esto si este proyecto contiene una cantidad sustancial de código generado por IA, si\n\t\t\t\talgún recurso es sustancialmente generado por IA, si la funcionalidad del proyecto depende del uso de\n\t\t\t\tIA generativa, o si algún elemento de la página de su proyecto, como la descripción o la publicación,\n\t\t\t\tdepende de la IA generativa."
+    "message": "Habilitarse si este proyecto tiene configuraciones o texto generado por IA, o si una buena cantidad del código está generado por IA."
+  },
+  "project.settings.disclosures.ai.description.2": {
+    "message": "Es importante ser honesto si es que la IA generativa desempeñó un papel importante en la producción o publicación de este contenido. En otras palabras, si consideras a la IA generativa un co-autor de este proyecto, deberías mencionarlo aquí."
   },
   "project.settings.disclosures.ai.note-placeholder": {
     "message": "ej. Las traducciones a Chino y Árabe son generados por IA."
+  },
+  "project.settings.disclosures.ai.still-unsure": {
+    "message": "¿Aún no está seguro? Consulte nuestra guía para la <faq-link>Divulgación y Uso de IA</faq-link> y la sección 6 de las <rules>Reglas de Contenido de Modrinth</rules> para más información."
   },
   "project.settings.disclosures.ai.title": {
     "message": "Contiene contenido generada por IA"
   },
   "project.settings.disclosures.ai.types-description": {
-    "message": "¿En qué se utiliza la IA generativa?"
+    "message": "¿Qué tipos de contenido se han generado con IA?"
   },
   "project.settings.disclosures.archived.banner-preview": {
     "message": "Previsualizar el banner"
@@ -3917,11 +4115,20 @@
   "project.settings.disclosures.derivative.note-label": {
     "message": "Explica cómo tu proyecto está basado en el proyecto original"
   },
+  "project.settings.disclosures.derivative.note-placeholder": {
+    "message": "Este es un fork que añade algunos nuevos biomas y lo adapta a las nuevas versiones de Minecraft."
+  },
   "project.settings.disclosures.derivative.title": {
     "message": "Contiene contenido derivado"
   },
   "project.settings.disclosures.description": {
     "message": "Debes agregar cualquier divulgación de contenido aplicable a su proyecto de acuerdo con <rules>Modrinth's Content Rules</rules>."
+  },
+  "project.settings.disclosures.description.2": {
+    "message": "¿No está seguro de cómo aplicar la Divulgación de Contenido en su proyecto? Échele un vistazo a las <faq-link>Preguntas Frecuentes sobre la Divulgación de Contenido</faq-link>."
+  },
+  "project.settings.disclosures.info-tooltip": {
+    "message": "Haga clic para aprender más sobre cuándo usar esta divulgación."
   },
   "project.settings.disclosures.last-updated": {
     "message": "Última actualización el {date} por {user}"
@@ -3939,7 +4146,7 @@
     "message": "Por favor, <contact-support-link>contacta al soporte</contact-support-link> si esta divulgación necesita ser editada o removida."
   },
   "project.settings.disclosures.paid-features.description": {
-    "message": "Debes activar esto si tu proyecto contiene características que se pueden obtener gastando dinero del mundo real."
+    "message": "Habilitar si este proyecto contiene características que se desbloquean al gastar dinero real."
   },
   "project.settings.disclosures.paid-features.feature-placeholder": {
     "message": "ej. Cosméticos disponibles como recompensa de Patreon"
@@ -4064,11 +4271,149 @@
   "project.settings.general.url.title": {
     "message": "URL"
   },
-  "project.settings.links.donation.duplicate-type": {
-    "message": "Ya tienes otro enlace de {platform}."
+  "project.settings.license.all-rights": {
+    "message": "Todos los derechos reservados/Sin licencia"
   },
-  "project.settings.links.donation.no-type": {
-    "message": "Por favor, seleccione una plataforma para este enlace de donación."
+  "project.settings.license.allow-later": {
+    "message": "Permitir ediciones posteriores"
+  },
+  "project.settings.license.custom": {
+    "message": "Personalizada"
+  },
+  "project.settings.license.custom-name-required": {
+    "message": "Ingresa un nombre para tu licencia personalizada."
+  },
+  "project.settings.license.intro": {
+    "message": "Es importante elegir una licencia adecuada para tu {type}. Puedes elegir una de nuestra lista o proporcionar una licencia personalizada. También puede proporcionar una URL personalizada a su licencia elegida; de lo contrario, se mostrará el texto de la licencia. Consulte nuestra <guide>guía de licencias</guide> para obtener más información."
+  },
+  "project.settings.license.later": {
+    "message": "Ediciones posteriores"
+  },
+  "project.settings.license.later-description": {
+    "message": "La licencia que seleccionó tiene una cláusula \"o posterior\". Si marca esta casilla, los usuarios pueden utilizar su proyecto bajo ediciones posteriores de la licencia."
+  },
+  "project.settings.license.missing-url": {
+    "message": "Introduzca una URL al texto completo de su licencia personalizada."
+  },
+  "project.settings.license.name": {
+    "message": "Nombre de la licencia"
+  },
+  "project.settings.license.name-description": {
+    "message": "El nombre completo de la licencia personalizada."
+  },
+  "project.settings.license.name-placeholder": {
+    "message": "Nombre de la licencia"
+  },
+  "project.settings.license.optional-label": {
+    "message": "opcional"
+  },
+  "project.settings.license.title": {
+    "message": "Licencia"
+  },
+  "project.settings.license.updated": {
+    "message": "Licencia actualizada"
+  },
+  "project.settings.license.updated-text": {
+    "message": "Tu licencia ha sido actualizada."
+  },
+  "project.settings.license.url": {
+    "message": "URL de la licencia"
+  },
+  "project.settings.license.url-description": {
+    "message": "La ubicación web del texto completo de la licencia. Si no proporcionas un link, el texto de la licencia se mostrará en su lugar."
+  },
+  "project.settings.license.url-placeholder": {
+    "message": "URL de la licencia"
+  },
+  "project.settings.links.add-link": {
+    "message": "Añadir link"
+  },
+  "project.settings.links.discord": {
+    "message": "Invitación de Discord"
+  },
+  "project.settings.links.discord-description": {
+    "message": "Una invitación a tu servidor de Discord."
+  },
+  "project.settings.links.donation-link": {
+    "message": "Link"
+  },
+  "project.settings.links.donation-platform": {
+    "message": "Plataforma"
+  },
+  "project.settings.links.donation-url": {
+    "message": "URL"
+  },
+  "project.settings.links.donation-username": {
+    "message": "Nombre de usuario"
+  },
+  "project.settings.links.donation-username-placeholder": {
+    "message": "Introduce tu usuario de {platform}"
+  },
+  "project.settings.links.donations": {
+    "message": "Links de donación"
+  },
+  "project.settings.links.donations-description": {
+    "message": "Añada links de donación para que los usuarios te apoyen directamente."
+  },
+  "project.settings.links.issues": {
+    "message": "Reporte de errores"
+  },
+  "project.settings.links.issues-description": {
+    "message": "Un lugar para que los usuarios reporten bugs, errores, y preocupaciones sobre tu proyecto."
+  },
+  "project.settings.links.link-type": {
+    "message": "Tipo de link"
+  },
+  "project.settings.links.remove-donation-link": {
+    "message": "Eliminar link de donación"
+  },
+  "project.settings.links.server-discord": {
+    "message": "Discord"
+  },
+  "project.settings.links.server-updated": {
+    "message": "Los links de tu servidor han sido actualizados."
+  },
+  "project.settings.links.server-wiki-description": {
+    "message": "Una página que contiene información, documentación, y ayuda sobre el server."
+  },
+  "project.settings.links.site": {
+    "message": "Sitio web"
+  },
+  "project.settings.links.site-description": {
+    "message": "Sitio web oficial de su server."
+  },
+  "project.settings.links.source": {
+    "message": "Código fuente"
+  },
+  "project.settings.links.source-description": {
+    "message": "Una página/repositorio que contenga el código fuente de tu proyecto"
+  },
+  "project.settings.links.store": {
+    "message": "Tienda"
+  },
+  "project.settings.links.store-description": {
+    "message": "Un link a la tienda de tu server."
+  },
+  "project.settings.links.title": {
+    "message": "Links"
+  },
+  "project.settings.links.updated": {
+    "message": "Tus links han sido actualizados."
+  },
+  "project.settings.links.updated-title": {
+    "message": "Links actualizados"
+  },
+  "project.settings.links.url-placeholder": {
+    "message": "Introduzca una URL válida"
+  },
+  "project.settings.links.visit-link": {
+    "message": "Visitar {url}"
+  },
+  "project.settings.links.wiki": {
+    "message": "Página wiki"
+  },
+  "project.settings.links.wiki-description": {
+    "message": "Una página que contenga información y documentación que ayude al proyecto."
   },
   "project.settings.monetization.description": {
     "message": "Los proyectos en Modrinth están inscritos automáticamente en el <rewards-program-link>Rewards Program</rewards-program-link>. Si usted no quiere (o no puede por razones legales) obtener ingresos de este proyecto, puede desactivarlo aquí."
@@ -4092,7 +4437,7 @@
     "message": "El equipo de moderación de Modrinth ha rechazado la información de permisos que proporcionaste para algún contenido externo. Por favor, revise los elementos rechazados a continuación y proporcione pruebas aceptables o elimine el contenido."
   },
   "project.settings.permissions.bad-proof.title": {
-    "message": "Algunas pruebas fueron rechazadas."
+    "message": "Algunas pruebas fueron rechazadas"
   },
   "project.settings.permissions.collapse-all": {
     "message": "Colapsar todo"
@@ -4373,29 +4718,17 @@
   "report.not-for.dmca.description": {
     "message": "Consulta nuestra <policy-link>Política de derechos de autor</policy-link>."
   },
-  "report.note.ai-images.1": {
-    "message": "Acabamos de actualizar nuestras reglas para prohibir imágenes generadas por AIs en iconos, galerías y descripciones. Estamos dando a los creadores un período de gracia para eliminar imágenes hechas con IA de sus proyectos antes de empezar a aceptar reportes sobre ello."
-  },
-  "report.note.check-back-later": {
-    "message": "Vuelve a comprobar más tarde una vez finalizado el período de gracia. Los reportes de este tipo no están siendo aceptados en este momento."
-  },
   "report.note.copyright.1": {
     "message": "Ten en cuenta que *no* estás enviando una solicitud de retirada DMCA, sino reportando contenido re-subido."
   },
   "report.note.copyright.2": {
     "message": "Si lo que querías era presentar una solicitud de retirada DMCA (que es una acción legal), consulta nuestra <copyright-policy-link>Política de derechos de autor</copyright-policy-link>."
   },
-  "report.note.fully-ai-generated.1": {
-    "message": "Acabamos de actualizar nuestras reglas para prohibir proyectos totalmente generados por AI. Estamos dando a los creadores un período de gracia para actualizar o eliminar completamente los proyectos generados por AIs antes de empezar a aceptar reportes sobre ello."
-  },
   "report.note.malicious.1": {
     "message": "Los reportes de contenido malicioso o engañoso deben incluir evidencia sustancial de este comportamiento, como muestras de código."
   },
   "report.note.malicious.2": {
     "message": "Los resúmenes de Microsoft Defender, VirusTotal o la detección de malware por IA no son pruebas suficientes y no serán aceptados."
-  },
-  "report.note.missing-disclosure.1": {
-    "message": "Las divulgaciones de contenido son una nueva característica que acabamos de añadir. Estamos dando a los creadores un período de gracia para que se actualicen sus divulgaciones antes de empezar a aceptar los informes de divulgaciones faltantes o incorrectas."
   },
   "report.please-report": {
     "message": "Por favor, informa:"
@@ -4989,7 +5322,7 @@
     "message": "¡El código introducido es incorrecto!"
   },
   "settings.account.two-factor.field.code.description": {
-    "message": "Por favor, introduce un código de verificación en dos pasos para continuar."
+    "message": "Introduzca un código de su aplicación de autenticación, o utilice uno de sus códigos de copia de seguridad."
   },
   "settings.account.two-factor.field.code.label": {
     "message": "Introduce el código de verificación en dos pasos"
@@ -5363,15 +5696,6 @@
   "settings.pats.modal.create.title": {
     "message": "Crear token de acceso personal"
   },
-  "settings.pats.modal.delete.action": {
-    "message": "Eliminar este token"
-  },
-  "settings.pats.modal.delete.description": {
-    "message": "Esto eliminará este token para siempre (sí, de verdad, para siempre)."
-  },
-  "settings.pats.modal.delete.title": {
-    "message": "¿Estás seguro de que quieres eliminar este token?"
-  },
   "settings.pats.modal.edit.title": {
     "message": "Editar token de acceso personal"
   },
@@ -5396,14 +5720,8 @@
   "settings.sessions.action.revoke-session": {
     "message": "Revocar sesión"
   },
-  "settings.sessions.created-ago": {
-    "message": "Creado {ago}"
-  },
   "settings.sessions.current-session": {
     "message": "Sesión actual"
-  },
-  "settings.sessions.description": {
-    "message": "Aquí están todos los dispositivos que actualmente están conectados a tu cuenta de Modrinth. Puedes cerrar la sesión en cada uno de ellos por separado.\n\nSi ves alguno que no reconoces, cierra la sesión en ese dispositivo y cambia la contraseña de tu cuenta de Modrinth de inmediato."
   },
   "settings.sessions.last-accessed-ago": {
     "message": "Último acceso {ago}"
@@ -5464,6 +5782,21 @@
   },
   "ui.newsletter-button.tooltip": {
     "message": "Suscríbete a las noticias de Modrinth"
+  },
+  "ui.two-factor-code.authentication-code": {
+    "message": "Código de autenticación de seis dígitos"
+  },
+  "ui.two-factor-code.backup-code": {
+    "message": "Código de respaldo"
+  },
+  "ui.two-factor-code.backup-code.placeholder": {
+    "message": "Introduzca un código de respaldo"
+  },
+  "ui.two-factor-code.use-authentication-code": {
+    "message": "Usar un código de autenticación"
+  },
+  "ui.two-factor-code.use-backup-code": {
+    "message": "Usar un código de respaldo"
   },
   "version.all-versions": {
     "message": "Todas las versiones"

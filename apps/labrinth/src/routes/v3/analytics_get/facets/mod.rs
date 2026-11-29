@@ -1,3 +1,4 @@
+use crate::util::MinecraftMeta;
 use crate::util::error::ApiContext as _;
 use crate::util::error::Context as _;
 use xredis::RedisPool;
@@ -72,6 +73,7 @@ pub async fn fetch_facets(
     pool: web::Data<PgPool>,
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
+    minecraft_meta: web::Data<MinecraftMeta>,
 ) -> Result<web::Json<FacetsResponse>, ApiError> {
     get_user_from_headers(
         &http_req,
@@ -81,11 +83,11 @@ pub async fn fetch_facets(
         Scopes::ANALYTICS,
     )
     .await
-    .wrap_auth_err("authenticating API request")?;
+    .auth_context("authenticating API request")?;
 
-    let facets = fixed::fetch(&pool, &redis)
+    let facets = fixed::fetch(&pool, &redis, &minecraft_meta)
         .await
-        .wrap_api_err("executing `fixed::fetch`")?;
+        .api_context("executing `fixed::fetch`")?;
 
     Ok(web::Json(FacetsResponse { facets }))
 }

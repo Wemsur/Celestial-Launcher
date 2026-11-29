@@ -1,7 +1,11 @@
 use super::client::*;
+use super::content::remote_shared_content;
 use super::publish::*;
 use super::types::*;
 use super::*;
+use std::collections::BTreeMap;
+
+const CONFIG_HASH_CONCURRENCY: usize = 16;
 
 struct SharedContentSnapshot {
     version_ids: Vec<String>,
@@ -12,35 +16,111 @@ struct SharedContentSnapshot {
 pub(super) async fn shared_instance_update_diffs(
     metadata: &crate::state::InstanceMetadata,
     version: &InstanceVersionResponse,
+    config_files: &[ExternalFileResponse],
     state: &State,
 ) -> crate::Result<Vec<SharedInstanceUpdateDiff>> {
     let before_configuration = local_configuration(metadata);
     let after_configuration = remote_configuration(version);
-    let modpack_unlinked = before_configuration.modpack_version_id.is_some()
-        && after_configuration.modpack_version_id.is_none();
+    let is_owner = metadata
+        .shared_instance
+        .as_ref()
+        .is_some_and(|attachment| !attachment.role.is_member());
     let (version_ids, external_files) =
-        current_shared_content(metadata, modpack_unlinked, state).await?;
+        current_shared_content(metadata, is_owner, state).await?;
     let before = SharedContentSnapshot {
         version_ids,
         external_files,
         configuration: before_configuration,
     };
-    let (version_ids, external_files) = remote_shared_content(version)?;
+    let (version_ids, external_files) =
+        remote_shared_content(version, state).await?;
     let after = SharedContentSnapshot {
         version_ids,
         external_files,
         configuration: after_configuration,
     };
 
-    shared_content_diffs(
+    let mut diffs = shared_content_diffs(
         &before,
         &after,
+        &HashSet::new(),
         &HashSet::new(),
         &BTreeSet::new(),
         CommonExternalFilePolicy::AssumeUpdated,
         state,
     )
+    .await?;
+    let config_file_names =
+        changed_config_files(&metadata.instance.id, config_files, state)
+            .await?;
+    if !config_file_names.is_empty() {
+        diffs.push(SharedInstanceUpdateDiff {
+            type_: SharedInstanceUpdateDiffType::ConfigFilesUpdated,
+            project_id: None,
+            project_name: None,
+            file_name: None,
+            current_version_name: None,
+            new_version_name: None,
+            config_file_count: Some(config_file_names.len()),
+            config_file_names,
+            disabled: false,
+        });
+    }
+    Ok(diffs)
+}
+
+/// Shared config files that differ from the instance's copy on disk. Files the
+/// server sent without a hash, or that cannot be checked, count as changed.
+async fn changed_config_files(
+    instance_id: &str,
+    config_files: &[ExternalFileResponse],
+    state: &State,
+) -> crate::Result<Vec<String>> {
+    use futures::StreamExt;
+
+    let config_files = config_files
+        .iter()
+        .filter(|file| file.file_type == CONFIG_FILE_TYPE)
+        .collect::<Vec<_>>();
+    if config_files.is_empty() {
+        return Ok(Vec::new());
+    }
+    let writer =
+        crate::api::instance::InstanceFileWriter::new(state, instance_id)
+            .await?;
+    let checks = config_files
+        .into_iter()
+        .map(|file| changed_config_file_name(&writer, state, file))
+        .collect::<Vec<_>>();
+    let mut changed = futures::stream::iter(checks)
+        .buffer_unordered(CONFIG_HASH_CONCURRENCY)
+        .filter_map(std::future::ready)
+        .collect::<Vec<_>>()
+        .await;
+    changed.sort();
+    Ok(changed)
+}
+
+async fn changed_config_file_name(
+    writer: &crate::api::instance::InstanceFileWriter,
+    state: &State,
+    file: &ExternalFileResponse,
+) -> Option<String> {
+    let Some(file_size) =
+        file.file_size.and_then(|size| u64::try_from(size).ok())
+    else {
+        return Some(file.file_name.clone());
+    };
+    let is_current = crate::install::instance_has_shared_file(
+        writer,
+        state,
+        &file.file_name,
+        file_size,
+        file.sha1.as_deref(),
+    )
     .await
+    .unwrap_or(false);
+    (!is_current).then(|| file.file_name.clone())
 }
 
 pub(super) async fn shared_instance_publish_diffs(
@@ -51,20 +131,8 @@ pub(super) async fn shared_instance_publish_diffs(
 ) -> crate::Result<Vec<SharedInstanceUpdateDiff>> {
     let before_configuration = remote_configuration(version);
     let after_configuration = local_configuration(metadata);
-    let modpack_unlinked = before_configuration.modpack_version_id.is_some()
-        && after_configuration.modpack_version_id.is_none();
-    let disabled_versions = async {
-        if snapshot.disabled_version_ids.is_empty() {
-            Ok(HashMap::new())
-        } else {
-            shared_versions_by_project(&snapshot.disabled_version_ids, state)
-                .await
-        }
-    };
-    let ((version_ids, external_files), disabled_versions) = tokio::try_join!(
-        remote_publish_content(version, modpack_unlinked, state),
-        disabled_versions,
-    )?;
+    let (version_ids, external_files) =
+        remote_shared_content(version, state).await?;
     let before = SharedContentSnapshot {
         version_ids,
         external_files,
@@ -72,7 +140,7 @@ pub(super) async fn shared_instance_publish_diffs(
     };
     let after = SharedContentSnapshot {
         version_ids: snapshot
-            .version_ids
+            .effective_version_ids
             .iter()
             .filter(|id| {
                 after_configuration.modpack_version_id.as_deref()
@@ -89,14 +157,11 @@ pub(super) async fn shared_instance_publish_diffs(
             .collect::<crate::Result<_>>()?,
         configuration: after_configuration,
     };
-    let mut removed_disabled_project_ids =
-        snapshot.disabled_project_ids.clone();
-    removed_disabled_project_ids.extend(disabled_versions.into_keys());
-
     shared_content_diffs(
         &before,
         &after,
-        &removed_disabled_project_ids,
+        &snapshot.disabled_project_ids,
+        &snapshot.disabled_version_ids.iter().cloned().collect(),
         &snapshot.disabled_external_files,
         CommonExternalFilePolicy::AssumeUnchanged,
         state,
@@ -175,6 +240,7 @@ async fn shared_configuration_diffs(
                         .map(|details| details.version_name),
                     new_version_name: new.map(|details| details.version_name),
                     config_file_count: None,
+                    config_file_names: Vec::new(),
                     disabled: false,
                 });
             }
@@ -210,6 +276,7 @@ pub(super) fn configuration_diff(
         current_version_name,
         new_version_name,
         config_file_count: None,
+        config_file_names: Vec::new(),
         disabled: false,
     }
 }
@@ -285,34 +352,30 @@ fn shared_loader_label(loader: &LoaderReference) -> String {
     }
 }
 
+/// Missing historical versions appear as removals so owners can publish a
+/// revision that replaces them, even without their project metadata.
 async fn shared_content_diffs(
     before: &SharedContentSnapshot,
     after: &SharedContentSnapshot,
     removed_disabled_project_ids: &HashSet<String>,
+    removed_disabled_version_ids: &HashSet<String>,
     removed_disabled_external_files: &BTreeSet<ExternalFileKey>,
     common_external_files: CommonExternalFilePolicy,
     state: &State,
 ) -> crate::Result<Vec<SharedInstanceUpdateDiff>> {
     let (before_versions, after_versions) = tokio::try_join!(
-        shared_versions_by_project(&before.version_ids, state),
-        shared_versions_by_project(&after.version_ids, state),
+        shared_versions_by_id(&before.version_ids, true, state),
+        shared_versions_by_id(&after.version_ids, false, state),
     )?;
-    let to_snapshot =
-        |source: &SharedContentSnapshot,
-         versions: &HashMap<String, crate::state::Version>| {
-            ContentSetSnapshot {
-                projects: versions
-                    .iter()
-                    .map(|(project_id, version)| {
-                        (project_id.clone(), version.id.clone())
-                    })
-                    .collect(),
-                external_files: source.external_files.clone(),
-            }
-        };
-    let diff = diff_content_sets(
-        &to_snapshot(before, &before_versions),
-        &to_snapshot(after, &after_versions),
+    let mut diff = diff_content_sets(
+        &ContentSetSnapshot {
+            projects: BTreeMap::default(),
+            external_files: before.external_files.clone(),
+        },
+        &ContentSetSnapshot {
+            projects: BTreeMap::default(),
+            external_files: after.external_files.clone(),
+        },
         &ContentSetDiffOptions {
             common_external_files,
         },
@@ -321,7 +384,62 @@ async fn shared_content_diffs(
         &before.configuration,
         &after.configuration,
     ));
-    if !diff.has_changes() {
+    let project_ids = before_versions
+        .values()
+        .chain(after_versions.values())
+        .map(|version| version.project_id.clone())
+        .collect::<BTreeSet<_>>();
+    for project_id in project_ids {
+        let removed = before_versions
+            .values()
+            .filter(|version| {
+                version.project_id == project_id
+                    && !after_versions.contains_key(&version.id)
+            })
+            .map(|version| version.id.clone())
+            .collect::<BTreeSet<_>>();
+        let added = after_versions
+            .values()
+            .filter(|version| {
+                version.project_id == project_id
+                    && !before_versions.contains_key(&version.id)
+            })
+            .map(|version| version.id.clone())
+            .collect::<BTreeSet<_>>();
+        // Only pair an unambiguous replacement; preserve every other version change.
+        if removed.len() == 1 && added.len() == 1 {
+            diff.content.push(ContentSetDiffEntry::Project {
+                project_id,
+                change: Change::Updated {
+                    before: removed.into_iter().next().unwrap(),
+                    after: added.into_iter().next().unwrap(),
+                },
+            });
+        } else {
+            for before in removed {
+                diff.content.push(ContentSetDiffEntry::Project {
+                    project_id: project_id.clone(),
+                    change: Change::Removed { before },
+                });
+            }
+            for after in added {
+                diff.content.push(ContentSetDiffEntry::Project {
+                    project_id: project_id.clone(),
+                    change: Change::Added { after },
+                });
+            }
+        }
+    }
+    let resolved_before_ids = before_versions
+        .values()
+        .map(|version| version.id.as_str())
+        .collect::<HashSet<_>>();
+    let missing_before_ids = before
+        .version_ids
+        .iter()
+        .filter(|id| !resolved_before_ids.contains(id.as_str()))
+        .collect::<BTreeSet<_>>();
+    if !diff.has_changes() && missing_before_ids.is_empty() {
         return Ok(Vec::new());
     }
     let project_ids = diff
@@ -335,12 +453,28 @@ async fn shared_content_diffs(
         })
         .collect::<HashSet<_>>();
     let project_names = shared_project_names(&project_ids, state).await?;
-    let mut content_diffs = Vec::new();
+    let mut content_diffs = missing_before_ids
+        .into_iter()
+        .map(|id| SharedInstanceUpdateDiff {
+            type_: SharedInstanceUpdateDiffType::Removed,
+            project_id: None,
+            project_name: Some(id.clone()),
+            file_name: None,
+            current_version_name: Some(id.clone()),
+            new_version_name: None,
+            config_file_count: None,
+            config_file_names: Vec::new(),
+            disabled: false,
+        })
+        .collect::<Vec<_>>();
     for entry in diff.content {
         match entry {
             ContentSetDiffEntry::Project { project_id, change } => {
                 let disabled = change.kind() == ContentSetDiffKind::Removed
-                    && removed_disabled_project_ids.contains(&project_id);
+                    && (removed_disabled_project_ids.contains(&project_id)
+                        || change.before().is_some_and(|id| {
+                            removed_disabled_version_ids.contains(id)
+                        }));
                 content_diffs.push(SharedInstanceUpdateDiff {
                     type_: shared_update_diff_type(change.kind()),
                     project_name: Some(
@@ -351,19 +485,20 @@ async fn shared_content_diffs(
                     ),
                     current_version_name: change.before().map(|id| {
                         before_versions
-                            .get(&project_id)
+                            .get(id)
                             .map(|version| version.version_number.clone())
                             .unwrap_or_else(|| id.clone())
                     }),
                     new_version_name: change.after().map(|id| {
                         after_versions
-                            .get(&project_id)
+                            .get(id)
                             .map(|version| version.version_number.clone())
                             .unwrap_or_else(|| id.clone())
                     }),
                     project_id: Some(project_id),
                     file_name: None,
                     config_file_count: None,
+                    config_file_names: Vec::new(),
                     disabled,
                 });
             }
@@ -378,6 +513,7 @@ async fn shared_content_diffs(
                     current_version_name: None,
                     new_version_name: None,
                     config_file_count: None,
+                    config_file_names: Vec::new(),
                     disabled,
                 });
             }
@@ -416,21 +552,4 @@ pub(super) fn shared_external_file_key(
         )?,
         path: path.to_string(),
     })
-}
-
-fn remote_shared_content(
-    version: &InstanceVersionResponse,
-) -> crate::Result<(Vec<String>, BTreeSet<ExternalFileKey>)> {
-    let mut version_ids = version.modrinth_ids.clone();
-    if let Some(modpack_id) = version.modpack_id.as_deref() {
-        version_ids.retain(|id| id != modpack_id);
-    }
-    dedupe_strings(&mut version_ids);
-    let external_files = version
-        .external_files
-        .iter()
-        .filter(|file| file.file_type != CONFIG_BUNDLE_FILE_TYPE)
-        .map(|file| shared_external_file_key(&file.file_type, &file.file_name))
-        .collect::<crate::Result<_>>()?;
-    Ok((version_ids, external_files))
 }

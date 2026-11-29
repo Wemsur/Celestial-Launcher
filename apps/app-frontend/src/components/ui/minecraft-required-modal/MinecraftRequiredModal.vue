@@ -93,9 +93,9 @@
 </template>
 
 <script setup lang="ts">
-import { EditIcon, LogInIcon, SpinnerIcon, XIcon } from '@modrinth/assets'
+import { EditIcon, LogInIcon, SpinnerIcon, XIcon, MessagesSquareIcon } from '@modrinth/assets'
 import {
-	Button,
+	Button, ButtonLink,
 	defineMessages,
 	injectNotificationManager,
 	NewModal,
@@ -105,18 +105,13 @@ import {
 import { inject, type Ref, ref } from 'vue'
 
 import steveImage from '@/assets/steve-look-up-left.webp'
-import type AccountsCard from '@/components/ui/AccountsCard.vue'
 import { handleSevereError } from '@/composables/use-error.js'
-import { trackEvent } from '@/helpers/analytics'
-import {
-	create_offline_user,
-	login as loginFlow,
-	set_default_user,
-} from '@/helpers/auth.js'
+import { injectMinecraftAccounts } from '@/features/minecraft-accounts/context'
+import { create_offline_user, login as loginFlow, set_default_user } from '@/helpers/auth.js'
 
 const { formatMessage } = useVIntl()
+const minecraftAccounts = injectMinecraftAccounts()
 const notificationManager = injectNotificationManager()
-const accountsCard = inject('accountsCard') as Ref<InstanceType<typeof AccountsCard> | null>
 
 const messages = defineMessages({
 	header: {
@@ -176,8 +171,7 @@ async function signIn() {
 		if (!loggedIn) return
 
 		await set_default_user(loggedIn.profile.id)
-		await accountsCard.value?.refreshValues()
-		await trackEvent('AccountLogIn', { source: 'MinecraftRequiredModal' })
+		await minecraftAccounts.value?.refreshValues()
 		modal.value?.hide()
 	} catch (error) {
 		handleSevereError(error)
@@ -212,7 +206,7 @@ async function handleCreateOffline() {
 		// 设为默认激活账户
 		await set_default_user(newCred.profile.id)
 		// 刷新账户卡片
-		await accountsCard.value?.refreshValues()
+		await minecraftAccounts.value?.refreshValues()
 		await trackEvent('AccountLogIn', { source: 'MinecraftRequiredModal' })
 		// 关闭弹窗
 		hideOfflineModal()

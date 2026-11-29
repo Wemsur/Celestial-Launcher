@@ -27,6 +27,7 @@ import { computed } from 'vue'
 
 import ModerationProjectNags from '~/components/ui/moderation/ModerationProjectNags.vue'
 import NavStack from '~/components/ui/NavStack.vue'
+import { useAuthState } from '~/composables/auth'
 
 const { formatMessage } = useVIntl()
 
@@ -38,19 +39,21 @@ const {
 	setProcessing,
 	projectValidation,
 	projectValidationLoading,
-	refreshProjectValidation,
+	projectLinksNetworkValidationLoading,
 } = injectProjectPageContext()
 
 const flags = useFeatureFlags()
+const auth = useAuthState()
 
 const isServerProject = computed(() => projectV3.value?.minecraft_server != null)
+const isStaffMember = computed(() => isStaff(currentMember.value?.user))
 
 const navItems = computed(() => {
 	const base = `${project.value.project_type}/${project.value.slug ? project.value.slug : project.value.id}`
 
 	const showEnvironment =
 		projectV3.value?.project_types?.some((type) => ['mod', 'modpack'].includes(type)) &&
-		isStaff(currentMember.value?.user)
+		isStaffMember.value
 
 	const hasPermissionsPage = computed(() =>
 		projectV3.value?.project_types?.some((type) => ['modpack'].includes(type)),
@@ -176,20 +179,20 @@ const moderatorSeeUserUi = computed<boolean>({
 			:project-v3="projectV3"
 			:versions="versions ?? undefined"
 			:current-member="currentMember"
+			:can-bypass-validation="isStaff(auth.user)"
 			:collapsed="collapsedChecklist"
 			:route-name="route.name as string"
 			:tags="tags"
 			:validation-nags="projectValidation?.nags ?? []"
-			:validation-loading="projectValidationLoading"
+			:validation-loading="projectValidationLoading || projectLinksNetworkValidationLoading"
 			:validation-available="projectValidation !== null"
-			:refresh-validation="refreshProjectValidation"
+			:submit-project="setProcessing"
 			@toggle-collapsed="() => (collapsedChecklist = !collapsedChecklist)"
-			@set-processing="setProcessing"
 		/>
 		<div class="grid gap-6 lg:grid-cols-[1fr_3fr]">
 			<div>
 				<NavStack :items="navItems" />
-				<div v-if="isStaff(currentMember?.user)" class="mt-4 flex items-center gap-2">
+				<div v-if="isStaffMember" class="mt-4 flex items-center gap-2">
 					<Toggle id="moderator-see-user-ui-toggle" v-model="moderatorSeeUserUi" small />
 					<label for="moderator-see-user-ui-toggle"> Show member UI </label>
 				</div>

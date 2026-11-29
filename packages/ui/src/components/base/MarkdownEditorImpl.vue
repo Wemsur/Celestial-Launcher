@@ -219,10 +219,10 @@
 			</div>
 		</div>
 	</NewModal>
-	<div class="block grow w-full">
+	<div class="block box-border min-w-0 grow w-full p-1">
 		<div class="editor-action-row w-full">
 			<div class="w-full flex justify-between items-center flex-wrap gap-2">
-				<div class="editor-actions">
+				<div v-if="!hideFormattingButtons" class="editor-actions">
 					<template
 						v-for="(buttonGroup, _i) in Object.values(BUTTONS).filter((bg) => bg.display)"
 						:key="_i"
@@ -242,19 +242,25 @@
 						</template>
 					</template>
 				</div>
-				<div class="flex items-center gap-2">
+				<div class="flex items-center gap-2 flex-1">
 					<Toggle :id="previewId" v-model="previewMode" small />
 					<label class="label" :for="previewId">
 						{{ formatMessage(messages.editorPreviewToggleLabel) }}
 					</label>
+					<slot name="after-preview" :preview-mode="previewMode" />
 				</div>
 			</div>
 		</div>
-		<InputFrame :class="{ hide: previewMode }" :disabled="disabled" multiline>
+		<InputFrame
+			:class="{ hide: previewMode }"
+			:disabled="disabled"
+			multiline
+			@mousedown="focusEditorFrame"
+		>
 			<div ref="editorRef" class="min-w-0 w-full flex-1 self-stretch" />
 		</InputFrame>
-		<div v-if="!previewMode" class="info-blurb mt-2">
-			<div class="info-blurb">
+		<div v-if="!previewMode && (!hideMarkdownHint || maxLength)" class="info-blurb mt-2">
+			<div v-if="!hideMarkdownHint" class="info-blurb">
 				<InfoIcon />
 				<IntlFormatted :message-id="messages.editorMarkdownFormattingSupport">
 					<template #markdown-link="{ children }">
@@ -269,7 +275,6 @@
 				</IntlFormatted>
 			</div>
 			<div :class="{ hide: !props.maxLength }" class="max-length-label">
-				<span>{{ formatMessage(messages.editorMaxLengthLabel) }} </span>
 				<span>
 					{{
 						props.maxLength
@@ -282,8 +287,9 @@
 				</span>
 			</div>
 		</div>
-		<div v-else>
+		<div v-if="previewMode">
 			<div class="markdown-body-wrapper">
+				<slot v-if="!currentValue?.trim()" name="empty-preview" />
 				<div
 					style="width: 100%"
 					:style="{
@@ -291,8 +297,11 @@
 						overflowY: 'auto',
 					}"
 					class="markdown-body"
-					v-html="renderHighlightedString(currentValue ?? '')"
-				/>
+				>
+					<slot name="preview" :value="currentValue ?? ''">
+						<div v-html="renderHighlightedString(currentValue ?? '')" />
+					</slot>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -301,7 +310,8 @@
 <script setup lang="ts">
 import { history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown } from '@codemirror/lang-markdown'
-import { Compartment, EditorState } from '@codemirror/state'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
+import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { EditorView, keymap, placeholder as cm_placeholder } from '@codemirror/view'
 import {
 	AlignLeftIcon,
@@ -326,13 +336,24 @@ import {
 } from '@modrinth/assets'
 import { markdownCommands, modrinthMarkdownEditorKeymap } from '@modrinth/utils/codemirror'
 import { renderHighlightedString } from '@modrinth/utils/highlightjs/index'
-import { type Component, computed, onBeforeUnmount, onMounted, ref, toRef, useId, watch } from 'vue'
+import {
+	type Component,
+	computed,
+	nextTick,
+	onBeforeUnmount,
+	onMounted,
+	ref,
+	toRef,
+	useId,
+	watch,
+} from 'vue'
 
 import Button from '#ui/components/base/buttons/Button.vue'
 import IconButton from '#ui/components/base/buttons/IconButton.vue'
 
 import { defineMessages, type MessageDescriptor, useVIntl } from '../../composables/i18n'
 import { commonMessages } from '../../utils/common-messages.ts'
+import { readCodeClipboard } from '../../utils/markdown-code'
 import NewModal from '../modal/NewModal.vue'
 import Chips from './Chips.vue'
 import FileInput from './FileInput.vue'
@@ -437,10 +458,6 @@ const messages = defineMessages({
 		id: 'markdown-editor.markdown-formatting-support',
 		defaultMessage: 'This editor supports <markdown-link>Markdown formatting</markdown-link>.',
 	},
-	editorMaxLengthLabel: {
-		id: 'markdown-editor.max-length.label',
-		defaultMessage: 'Max length:',
-	},
 	editorMaxLengthValue: {
 		id: 'markdown-editor.max-length.value',
 		defaultMessage: '{currentLength}/{maxLength}',
@@ -542,8 +559,12 @@ const messages = defineMessages({
 const props = withDefaults(
 	defineProps<{
 		modelValue: string
+		extensions?: Extension[]
 		disabled?: boolean
 		headingButtons?: boolean
+		hideFormattingButtons?: boolean
+		initialPreview?: boolean
+		hideMarkdownHint?: boolean
 		/**
 		 * @param file The file to upload
 		 * @throws If the file is invalid or the upload fails
@@ -558,6 +579,9 @@ const props = withDefaults(
 		modelValue: '',
 		disabled: false,
 		headingButtons: true,
+		hideFormattingButtons: false,
+		initialPreview: false,
+		hideMarkdownHint: false,
 		onImageUpload: undefined,
 		placeholder: undefined,
 		maxLength: undefined,
@@ -570,10 +594,30 @@ const editorRef = ref<HTMLDivElement>()
 let editor: EditorView | null = null
 let isDisabledCompartment: Compartment | null = null
 let editorThemeCompartment: Compartment | null = null
+const extensionsCompartment = new Compartment()
 
 const previewId = useId()
 
-const emit = defineEmits(['update:modelValue'])
+function focusEditorFrame(event: MouseEvent) {
+	if (
+		event.button !== 0 ||
+		props.disabled ||
+		previewMode.value ||
+		!editor ||
+		editor.contentDOM.contains(event.target as Node)
+	)
+		return
+	const position =
+		editor.posAtCoords({ x: event.clientX, y: event.clientY }) ?? editor.state.doc.length
+	editor.dispatch({ selection: { anchor: position } })
+	editor.focus()
+	event.preventDefault()
+}
+
+const emit = defineEmits<{
+	'update:modelValue': [value: string]
+	ready: [view: EditorView]
+}>()
 const resolvedPlaceholder = computed(
 	() => props.placeholder ?? formatMessage(messages.editorPlaceholder),
 )
@@ -588,8 +632,8 @@ function createEditorTheme(disabled = props.disabled) {
 			outline: 'none',
 		},
 		'.cm-content': {
-			minHeight: props.minHeight ? `${props.minHeight}px` : '200px',
-			padding: '0',
+			minHeight: `${props.minHeight ?? 200}px`,
+			padding: '0 2px',
 			caretColor: 'var(--color-contrast)',
 			width: '100%',
 			pointerEvents: disabled ? 'none' : 'auto',
@@ -620,7 +664,51 @@ onMounted(() => {
 	const eventHandlers = EditorView.domEventHandlers({
 		paste: (ev, view) => {
 			const { clipboardData } = ev
-			if (!clipboardData) return
+			if (!clipboardData || props.disabled) return
+
+			const code = readCodeClipboard(view.contentDOM.ownerDocument, clipboardData)
+			if (code) {
+				const { from, to } = view.state.selection.main
+				let node = (ensureSyntaxTree(view.state, from, 50) ?? syntaxTree(view.state)).resolveInner(
+					from,
+					-1,
+				)
+				while (node) {
+					if (node.name === 'CodeBlock') return false
+					if (node.name === 'FencedCode') {
+						const closingFence = node.lastChild
+						if (
+							closingFence?.name !== 'CodeMark' ||
+							closingFence.from === node.firstChild?.from ||
+							from < closingFence.to
+						)
+							return false
+						break
+					}
+					if (!node.parent) break
+					node = node.parent
+				}
+				const before = view.state.doc.sliceString(0, from)
+				const after = view.state.doc.sliceString(to)
+				const prefix = before.length && !before.endsWith('\n') ? '\n' : ''
+				const suffix = after.length && !after.startsWith('\n') ? '\n' : ''
+				const insert = prefix + code + suffix
+				if (
+					props.maxLength &&
+					view.state.doc.length - (to - from) + insert.length > props.maxLength
+				) {
+					ev.preventDefault()
+					return true
+				}
+				ev.preventDefault()
+				view.dispatch({
+					changes: { from, to, insert },
+					selection: { anchor: from + insert.length },
+					scrollIntoView: true,
+					userEvent: 'input.paste',
+				})
+				return true
+			}
 
 			if (clipboardData.files && clipboardData.files.length > 0 && props.onImageUpload) {
 				// If the user is pasting a file, upload it if there's an included handler and insert the link.
@@ -691,6 +779,8 @@ onMounted(() => {
 
 	const editorState = EditorState.create({
 		extensions: [
+			EditorView.lineWrapping,
+			extensionsCompartment.of(props.extensions ?? []),
 			eventHandlers,
 			updateListener,
 			keymap.of([indentWithTab]),
@@ -721,7 +811,15 @@ onMounted(() => {
 			insert: props.modelValue,
 		},
 	})
+	emit('ready', editor)
 })
+
+watch(
+	() => props.extensions,
+	(extensions) => {
+		editor?.dispatch({ effects: extensionsCompartment.reconfigure(extensions ?? []) })
+	},
+)
 
 onBeforeUnmount(() => {
 	editor?.destroy()
@@ -870,7 +968,16 @@ const updateCurrentValue = (newValue: string) => {
 	emit('update:modelValue', newValue)
 }
 
-const previewMode = ref(false)
+const previewMode = ref(props.initialPreview)
+
+async function focus() {
+	if (props.disabled) return
+	previewMode.value = false
+	await nextTick()
+	editor?.focus()
+}
+
+defineExpose({ focus })
 
 const linkText = ref('')
 const linkUrl = ref('')
@@ -1194,5 +1301,9 @@ function openVideoModal() {
 	opacity: 0.6;
 	pointer-events: none;
 	cursor: not-allowed;
+}
+
+:deep(.cm-line) {
+	padding: 0 !important;
 }
 </style>

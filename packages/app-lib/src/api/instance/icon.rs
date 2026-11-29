@@ -1,40 +1,38 @@
+use crate::ErrorKind;
 use crate::event::InstancePayloadType;
 use crate::event::emit::emit_instance;
 use crate::state::instances::adapters::sqlite::instance_rows;
-use crate::state::{
-    libraries, EditInstance, InstanceIconBackground, InstanceIconConfig, State,
-};
-use crate::util::fetch::{sha1_async, write};
+use crate::state::{libraries, EditInstance, IconConfig, State};
+use crate::util::fetch::{sha1_async, write_atomic};
 use crate::util::io;
+use anyhow::{Context, bail};
 use bytes::Bytes;
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageFormat, ImageReader, Rgba, RgbaImage};
+use modrinth_content_management::icons::ValidatedIconBackground;
 use std::fs::File as StdFile;
 use std::io::{BufRead, BufReader, Cursor, Seek};
 use std::path::{Path, PathBuf};
 
 const INSTANCE_ICON_MAX_BYTES: usize = 4 * 1024 * 1024;
 const INSTANCE_ICON_MAX_DIMENSION: u32 = 512;
-const INSTANCE_ICON_MAX_SOURCE_DIMENSION: u32 = 8_192;
-const INSTANCE_ICON_MAX_DECODE_BYTES: u64 = 64 * 1024 * 1024;
+const INSTANCE_ICON_MAX_DECODE_BYTES: u64 = 256 * 1024 * 1024;
+static INSTANCE_ICON_DECODES: tokio::sync::Semaphore =
+    tokio::sync::Semaphore::const_new(2);
 const GENERATED_ICON_SIZE: u32 = 256;
-const MAX_ICON_CONFIG_ID_LENGTH: usize = 64;
 const MAX_SYMBOL_BYTES: usize = 4 * 1024 * 1024;
 const MAX_SYMBOL_DIMENSION: u32 = 4096;
+
+const REMOTE_ICON_MAX_BYTES: usize = 4 * 1024 * 1024;
+const REMOTE_ICON_MAX_AGE: std::time::Duration =
+    std::time::Duration::from_secs(24 * 60 * 60);
+static REMOTE_ICON_DOWNLOADS: tokio::sync::Semaphore =
+    tokio::sync::Semaphore::const_new(4);
 
 enum LegacyIconAction {
     Keep,
     Normalize,
     Remove,
-}
-
-#[derive(Debug, Eq, PartialEq)]
-enum ValidatedIconBackground {
-    Color([u8; 3]),
-    LinearTopDownGradient {
-        top_color: [u8; 3],
-        bottom_color: [u8; 3],
-    },
 }
 
 pub async fn edit_icon(
@@ -56,9 +54,109 @@ pub async fn edit_icon(
     apply_instance_icon(instance_id, icon_path, None, &state).await
 }
 
+pub async fn cache_icon_bytes(icon_bytes: Vec<u8>) -> crate::Result<String> {
+    let state = State::get().await?;
+    let icon_path = cache_icon(Bytes::from(icon_bytes), &state).await?;
+    Ok(icon_path.to_string_lossy().to_string())
+}
+
+pub async fn cache_remote_icon(source: &str) -> crate::Result<PathBuf> {
+    if !source.starts_with("https://") {
+        bail!(ErrorKind::InputError(
+            "remote icons must use https".to_string(),
+        ));
+    }
+    let state = State::get().await?;
+    let icons = state.directories.caches_dir().join("icons");
+    let source_hash =
+        sha1_async(Bytes::copy_from_slice(source.as_bytes())).await?;
+    let mapping = icons.join(format!("remote-{source_hash}.txt"));
+    if let Ok(metadata) = tokio::fs::metadata(&mapping).await
+        && let Ok(filename) = tokio::fs::read_to_string(&mapping).await
+        && is_cached_icon_filename(&filename)
+    {
+        let path = icons.join(filename);
+        if tokio::fs::try_exists(&path).await? {
+            let fresh = metadata
+                .modified()
+                .ok()
+                .and_then(|modified| modified.elapsed().ok())
+                .is_some_and(|age| age < REMOTE_ICON_MAX_AGE);
+            if !fresh {
+                let source = source.to_string();
+                tokio::spawn(async move {
+                    if let Err(error) =
+                        refresh_remote_icon(&source, &mapping).await
+                    {
+                        tracing::warn!(
+                            source,
+                            %error,
+                            "Could not refresh cached icon"
+                        );
+                    }
+                });
+            }
+            return Ok(io::canonicalize(path)?);
+        }
+    }
+
+    refresh_remote_icon(source, &mapping).await
+}
+
+async fn refresh_remote_icon(
+    source: &str,
+    mapping: &Path,
+) -> crate::Result<PathBuf> {
+    let state = State::get().await?;
+    let _permit = REMOTE_ICON_DOWNLOADS.acquire().await?;
+    let bytes = download_remote_icon(source).await?;
+    let path = cache_icon(bytes, &state).await?;
+    let filename = path
+        .file_name()
+        .ok_or(ErrorKind::InputError(
+            "cached icon has no filename".to_string(),
+        ))?
+        .to_string_lossy();
+    write_atomic(mapping, filename.as_bytes(), &state.io_semaphore).await?;
+    Ok(path)
+}
+
+async fn download_remote_icon(source: &str) -> crate::Result<Bytes> {
+    let mut response = crate::util::fetch::REQWEST_CLIENT
+        .get(source)
+        .timeout(std::time::Duration::from_secs(15))
+        .send()
+        .await?
+        .error_for_status()?;
+    if response
+        .content_length()
+        .is_some_and(|length| length > REMOTE_ICON_MAX_BYTES as u64)
+    {
+        bail!(ErrorKind::InputError(
+            "remote icons must be at most 4 MiB".to_string(),
+        ));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if bytes.len() + chunk.len() > REMOTE_ICON_MAX_BYTES {
+            bail!(ErrorKind::InputError(
+                "remote icons must be at most 4 MiB".to_string(),
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(Bytes::from(bytes))
+}
+
+fn is_cached_icon_filename(filename: &str) -> bool {
+    filename.strip_suffix(".png").is_some_and(|hash| {
+        hash.len() == 40 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+    })
+}
+
 pub async fn edit_generated_icon(
     instance_id: &str,
-    config: InstanceIconConfig,
+    config: IconConfig,
     symbol_bytes: Vec<u8>,
 ) -> crate::Result<String> {
     let state = State::get().await?;
@@ -94,7 +192,7 @@ pub async fn edit_generated_icon(
 
 pub async fn edit_generated_icon_if_empty(
     instance_id: &str,
-    config: InstanceIconConfig,
+    config: IconConfig,
     symbol_bytes: Vec<u8>,
 ) -> crate::Result<Option<String>> {
     let state = State::get().await?;
@@ -105,14 +203,19 @@ pub async fn edit_generated_icon_if_empty(
         instance_rows::get_instance_display_info(instance_id, &state.pool)
             .await?
             .is_some();
-    let is_json_instance = libraries::find_json_instance(&state, instance_id)
-        .await?
-        .is_some();
-    if !is_sqlite_instance && !is_json_instance {
-        return Err(
-            crate::ErrorKind::InputError("Unknown instance".to_string())
-                .into(),
-        );
+    if !is_sqlite_instance {
+        let directory = libraries::find_json_instance(&state, instance_id)
+            .await?
+            .ok_or_else(|| ErrorKind::InputError("Unknown instance".to_string()))?;
+        let mut json = libraries::InstanceJson::read_from_dir(&directory)?
+            .ok_or_else(|| ErrorKind::InputError("Unknown instance".to_string()))?;
+        if json.icon_path.is_some() {
+            return Ok(None);
+        }
+        json.icon_path = Some(icon_path.clone());
+        json.write_to_dir(&directory)?;
+        emit_instance(instance_id, InstancePayloadType::Edited).await?;
+        return Ok(Some(icon_path));
     }
 
     let applied = instance_rows::update_instance_icon_if_empty(
@@ -129,6 +232,7 @@ pub async fn edit_generated_icon_if_empty(
     if let Err(error) = super::shared::sync_shared_instance_icon(
         instance_id,
         Some(&icon_path),
+        Some(&config),
         &state,
     )
     .await
@@ -146,7 +250,7 @@ pub async fn edit_generated_icon_if_empty(
 }
 
 pub async fn cache_generated_icon(
-    config: InstanceIconConfig,
+    config: IconConfig,
     symbol_bytes: Vec<u8>,
     add_to_recents: bool,
 ) -> crate::Result<String> {
@@ -156,7 +260,7 @@ pub async fn cache_generated_icon(
             .await?;
 
     if add_to_recents {
-        let mut tx = state.pool.begin().await?;
+        let mut tx = state.pool.begin_with("BEGIN IMMEDIATE").await?;
         instance_rows::update_recent_instance_icon_config(&config, &mut tx)
             .await?;
         tx.commit().await?;
@@ -165,14 +269,13 @@ pub async fn cache_generated_icon(
     Ok(icon_path)
 }
 
-pub async fn get_recent_icon_configs() -> crate::Result<Vec<InstanceIconConfig>>
-{
+pub async fn get_recent_icon_configs() -> crate::Result<Vec<IconConfig>> {
     let state = State::get().await?;
     instance_rows::get_recent_instance_icon_configs(&state.pool).await
 }
 
 async fn cache_generated_icon_with_state(
-    config: InstanceIconConfig,
+    config: IconConfig,
     symbol_bytes: Vec<u8>,
     state: &State,
 ) -> crate::Result<String> {
@@ -190,7 +293,9 @@ pub(crate) async fn cache_icon(
     bytes: Bytes,
     state: &State,
 ) -> crate::Result<PathBuf> {
+    let permit = INSTANCE_ICON_DECODES.acquire().await?;
     let bytes = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
         if looks_like_svg(&bytes) {
             return Err(svg_not_supported_error());
         }
@@ -207,21 +312,19 @@ pub(crate) async fn cache_icon_from_path(
     state: &State,
 ) -> crate::Result<PathBuf> {
     let icon_path = icon_path.to_path_buf();
+    let permit = INSTANCE_ICON_DECODES.acquire().await?;
     let bytes = tokio::task::spawn_blocking(move || {
-        let file = StdFile::open(&icon_path).map_err(|error| {
-            crate::ErrorKind::InputError(format!(
-                "Could not open instance icon {}: {error}",
-                icon_path.display()
-            ))
-        })?;
+        let _permit = permit;
+        let file = StdFile::open(&icon_path).context(ErrorKind::InputError(
+            format!("could not open instance icon {}", icon_path.display()),
+        ))?;
         let mut reader = BufReader::new(file);
         let looks_like_svg = {
-            let bytes = reader.fill_buf().map_err(|error| {
-                crate::ErrorKind::InputError(format!(
-                    "Could not inspect instance icon {}: {error}",
+            let bytes =
+                reader.fill_buf().context(ErrorKind::InputError(format!(
+                    "could not inspect instance icon {}",
                     icon_path.display()
-                ))
-            })?;
+                )))?;
             looks_like_svg(bytes)
         };
         if has_svg_extension(&icon_path) || looks_like_svg {
@@ -291,70 +394,35 @@ pub(crate) async fn migrate_legacy_icons() -> crate::Result<()> {
 async fn apply_instance_icon(
     instance_id: &str,
     icon_path: Option<String>,
-    icon_config: Option<InstanceIconConfig>,
+    icon_config: Option<IconConfig>,
     state: &State,
 ) -> crate::Result<()> {
-    // Verify instance exists (SQLite or JSON-backed)
-    let is_sqlite_instance =
-        instance_rows::get_instance_display_info(instance_id, &state.pool)
-            .await?
-            .is_some();
-    let is_json_instance = libraries::find_json_instance(state, instance_id)
-        .await?
-        .is_some();
-    if !is_sqlite_instance && !is_json_instance {
-        return Err(
-            crate::ErrorKind::InputError("Unknown instance".to_string())
-                .into(),
-        );
-    }
-    let emit_id = if let Some(info) =
-        instance_rows::get_instance_display_info(instance_id, &state.pool)
-            .await?
-    {
-        info.id
-    } else if libraries::find_json_instance(state, instance_id)
-        .await?
-        .is_some()
-    {
+    let emit_id = if let Some(directory) = libraries::find_json_instance(state, instance_id).await? {
+        let mut json = libraries::InstanceJson::read_from_dir(&directory)?
+            .ok_or_else(|| ErrorKind::InputError("Unknown instance".to_string()))?;
+        json.icon_path = icon_path.clone();
+        json.write_to_dir(&directory)?;
         instance_id.to_string()
     } else {
-        return Err(
-            crate::ErrorKind::InputError("Unknown instance".to_string())
-                .into(),
-        );
-    };
-
-    // JSON-backed instances: update the sidecar directly.
-    // DB-backed instances go through the DB edit path.
-    if !libraries::find_json_instance(state, instance_id)
-        .await?
-        .is_some()
-    {
+        let info = instance_rows::get_instance_display_info(instance_id, &state.pool)
+            .await?
+            .ok_or_else(|| ErrorKind::InputError("Unknown instance".to_string()))?;
         crate::state::edit_instance(
             instance_id,
             EditInstance {
                 icon_path: Some(icon_path.clone()),
-                icon_config: Some(icon_config),
+                icon_config: Some(icon_config.clone()),
                 ..EditInstance::default()
             },
-            &state.pool,
-        )
-        .await?;
-    } else if let Ok(dir) = libraries::find_json_instance(state, instance_id).await {
-        if let Some(dir) = dir {
-            if let Some(mut json) =
-                libraries::InstanceJson::read_from_dir(&dir)?
-            {
-                json.icon_path = icon_path.clone();
-                json.write_to_dir(&dir)?;
-            }
-        }
-    }
+            state,
+        ).await?;
+        info.id
+    };
 
     if let Err(error) = super::shared::sync_shared_instance_icon(
         instance_id,
         icon_path.as_deref(),
+        icon_config.as_ref(),
         state,
     )
     .await
@@ -385,7 +453,12 @@ async fn write_cached_icon(
         .caches_dir()
         .join("icons")
         .join(format!("{hash}.png"));
-    write(&path, &bytes, &state.io_semaphore).await?;
+    let already_cached = tokio::fs::metadata(&path)
+        .await
+        .is_ok_and(|metadata| metadata.len() == bytes.len() as u64);
+    if !already_cached {
+        write_atomic(&path, &bytes, &state.io_semaphore).await?;
+    }
 
     Ok(io::canonicalize(path)?)
 }
@@ -396,29 +469,23 @@ where
 {
     let mut reader = image::ImageReader::new(reader)
         .with_guessed_format()
-        .map_err(|error| {
-            crate::ErrorKind::InputError(format!(
-                "Could not identify instance icon format: {error}"
-            ))
-        })?;
+        .context(ErrorKind::InputError(
+            "could not identify instance icon format".to_string(),
+        ))?;
     let mut limits = image::Limits::default();
-    limits.max_image_width = Some(INSTANCE_ICON_MAX_SOURCE_DIMENSION);
-    limits.max_image_height = Some(INSTANCE_ICON_MAX_SOURCE_DIMENSION);
     limits.max_alloc = Some(INSTANCE_ICON_MAX_DECODE_BYTES);
     reader.limits(limits);
 
-    let image = reader.decode().map_err(|error| {
-        crate::ErrorKind::InputError(format!(
-            "Could not decode instance icon: {error}"
-        ))
-    })?;
+    let image = reader.decode().context(ErrorKind::InputError(
+        "could not decode instance icon".to_string(),
+    ))?;
     let image = if image.width() > INSTANCE_ICON_MAX_DIMENSION
         || image.height() > INSTANCE_ICON_MAX_DIMENSION
     {
         image.resize(
             INSTANCE_ICON_MAX_DIMENSION,
             INSTANCE_ICON_MAX_DIMENSION,
-            image::imageops::FilterType::Lanczos3,
+            FilterType::Lanczos3,
         )
     } else {
         image
@@ -426,42 +493,41 @@ where
     let mut normalized = Cursor::new(Vec::new());
     image::DynamicImage::ImageRgba8(image.to_rgba8())
         .write_to(&mut normalized, image::ImageFormat::Png)
-        .map_err(|error| {
-            crate::ErrorKind::InputError(format!(
-                "Could not encode instance icon as PNG: {error}"
-            ))
-        })?;
+        .context(ErrorKind::InputError(
+            "could not encode instance icon as PNG".to_string(),
+        ))?;
 
     validate_normalized_icon(normalized.into_inner())
 }
 
 fn inspect_legacy_icon(icon_path: &Path) -> crate::Result<LegacyIconAction> {
-    let metadata = std::fs::metadata(icon_path).map_err(|error| {
-        crate::ErrorKind::InputError(format!(
-            "Could not inspect instance icon {}: {error}",
-            icon_path.display()
-        ))
-    })?;
-    let file = StdFile::open(icon_path).map_err(|error| {
-        crate::ErrorKind::InputError(format!(
-            "Could not open instance icon {}: {error}",
-            icon_path.display()
-        ))
-    })?;
+    let metadata =
+        std::fs::metadata(icon_path).context(ErrorKind::InputError(
+            format!("could not inspect instance icon {}", icon_path.display()),
+        ))?;
+    let file = StdFile::open(icon_path).context(ErrorKind::InputError(
+        format!("could not open instance icon {}", icon_path.display()),
+    ))?;
     let mut reader = BufReader::new(file);
-    let bytes = reader.fill_buf().map_err(|error| {
-        crate::ErrorKind::InputError(format!(
-            "Could not inspect instance icon {}: {error}",
-            icon_path.display()
-        ))
-    })?;
+    let bytes = reader.fill_buf().context(ErrorKind::InputError(format!(
+        "could not inspect instance icon {}",
+        icon_path.display()
+    )))?;
 
     if has_svg_extension(icon_path) || looks_like_svg(bytes) {
         return Ok(LegacyIconAction::Remove);
     }
 
-    if metadata.len() < INSTANCE_ICON_MAX_BYTES as u64
-        && image::guess_format(bytes).ok() == Some(image::ImageFormat::Png)
+    let is_png =
+        image::guess_format(bytes).ok() == Some(image::ImageFormat::Png);
+    if is_png
+        && metadata.len() < INSTANCE_ICON_MAX_BYTES as u64
+        && ImageReader::with_format(reader, ImageFormat::Png)
+            .into_dimensions()
+            .is_ok_and(|(width, height)| {
+                width <= INSTANCE_ICON_MAX_DIMENSION
+                    && height <= INSTANCE_ICON_MAX_DIMENSION
+            })
     {
         return Ok(LegacyIconAction::Keep);
     }
@@ -478,65 +544,17 @@ fn validate_normalized_icon(normalized: Vec<u8>) -> crate::Result<Bytes> {
 }
 
 fn validate_icon_config(
-    config: &InstanceIconConfig,
+    config: &IconConfig,
 ) -> crate::Result<ValidatedIconBackground> {
-    let background = match &config.background {
-        InstanceIconBackground::Color { value } => {
-            ValidatedIconBackground::Color(parse_background_color(value)?)
-        }
-        InstanceIconBackground::LinearTopDownGradient {
-            top_color,
-            bottom_color,
-        } => ValidatedIconBackground::LinearTopDownGradient {
-            top_color: parse_background_color(top_color)?,
-            bottom_color: parse_background_color(bottom_color)?,
-        },
-    };
-    validate_icon_config_id("symbol", &config.symbol)?;
-    Ok(background)
+    config
+        .validate()
+        .map_err(|error| ErrorKind::InputError(error.to_string()).into())
 }
 
 pub(crate) fn validate_generated_icon_config(
-    config: &InstanceIconConfig,
+    config: &IconConfig,
 ) -> crate::Result<()> {
     validate_icon_config(config).map(drop)
-}
-
-fn parse_background_color(value: &str) -> crate::Result<[u8; 3]> {
-    if value.len() != 7 || !value.starts_with('#') {
-        return Err(crate::ErrorKind::InputError(
-            "Instance icon background must be a hexadecimal color".to_string(),
-        )
-        .into());
-    }
-
-    let color = u32::from_str_radix(&value[1..], 16).map_err(|_| {
-        crate::ErrorKind::InputError(
-            "Instance icon background must be a hexadecimal color".to_string(),
-        )
-    })?;
-
-    Ok([
-        ((color >> 16) & 0xff) as u8,
-        ((color >> 8) & 0xff) as u8,
-        (color & 0xff) as u8,
-    ])
-}
-
-fn validate_icon_config_id(kind: &str, value: &str) -> crate::Result<()> {
-    if value.is_empty()
-        || value.len() > MAX_ICON_CONFIG_ID_LENGTH
-        || !value.bytes().all(|byte| {
-            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_'
-        })
-    {
-        return Err(crate::ErrorKind::InputError(format!(
-            "Instance icon {kind} ID is invalid"
-        ))
-        .into());
-    }
-
-    Ok(())
 }
 
 fn render_generated_icon(
@@ -544,30 +562,28 @@ fn render_generated_icon(
     symbol_bytes: &[u8],
 ) -> crate::Result<Vec<u8>> {
     if symbol_bytes.is_empty() || symbol_bytes.len() > MAX_SYMBOL_BYTES {
-        return Err(crate::ErrorKind::InputError(
-            "Instance icon symbol must be a PNG smaller than 4 MiB".to_string(),
-        )
-        .into());
+        bail!(ErrorKind::InputError(
+            "instance icon symbol must be a PNG smaller than 4 MiB".to_string(),
+        ));
     }
 
     let reader =
         ImageReader::with_format(Cursor::new(symbol_bytes), ImageFormat::Png);
     let (width, height) =
-        reader.into_dimensions().map_err(image_input_error)?;
+        reader.into_dimensions().context(invalid_symbol_error())?;
     if width == 0
         || height == 0
         || width > MAX_SYMBOL_DIMENSION
         || height > MAX_SYMBOL_DIMENSION
     {
-        return Err(crate::ErrorKind::InputError(format!(
-            "Instance icon symbol dimensions must be between 1 and {MAX_SYMBOL_DIMENSION} pixels"
-        ))
-        .into());
+        bail!(ErrorKind::InputError(format!(
+            "instance icon symbol dimensions must be between 1 and {MAX_SYMBOL_DIMENSION} pixels"
+        )));
     }
 
     let symbol =
         image::load_from_memory_with_format(symbol_bytes, ImageFormat::Png)
-            .map_err(image_input_error)?
+            .context(invalid_symbol_error())?
             .resize_exact(
                 GENERATED_ICON_SIZE,
                 GENERATED_ICON_SIZE,
@@ -611,16 +627,13 @@ fn render_generated_icon(
     let mut encoded = Cursor::new(Vec::new());
     DynamicImage::ImageRgba8(icon)
         .write_to(&mut encoded, ImageFormat::Png)
-        .map_err(image_input_error)?;
+        .context(invalid_symbol_error())?;
 
     Ok(encoded.into_inner())
 }
 
-fn image_input_error(error: image::ImageError) -> crate::Error {
-    crate::ErrorKind::InputError(format!(
-        "Invalid instance icon symbol: {error}"
-    ))
-    .into()
+fn invalid_symbol_error() -> ErrorKind {
+    ErrorKind::InputError("invalid instance icon symbol".to_string())
 }
 
 fn looks_like_svg(bytes: &[u8]) -> bool {
@@ -640,24 +653,21 @@ fn has_svg_extension(path: &Path) -> bool {
 }
 
 fn icon_too_large_error() -> crate::Error {
-    crate::ErrorKind::InputError(format!(
-        "Instance icons must be smaller than {INSTANCE_ICON_MAX_BYTES} bytes"
+    ErrorKind::InputError(format!(
+        "instance icons must be smaller than {INSTANCE_ICON_MAX_BYTES} bytes"
     ))
     .into()
 }
 
 fn svg_not_supported_error() -> crate::Error {
-    crate::ErrorKind::InputError(
-        "SVG instance icons are not supported".to_string(),
-    )
-    .into()
+    ErrorKind::InputError("SVG instance icons are not supported".to_string())
+        .into()
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        GENERATED_ICON_SIZE, InstanceIconBackground, InstanceIconConfig,
-        ValidatedIconBackground, render_generated_icon, validate_icon_config,
+        GENERATED_ICON_SIZE, ValidatedIconBackground, render_generated_icon,
     };
     use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
     use std::io::Cursor;
@@ -719,38 +729,6 @@ mod tests {
         assert_eq!(
             icon.get_pixel(0, GENERATED_ICON_SIZE - 1),
             &Rgba([110, 120, 130, 255])
-        );
-    }
-
-    #[test]
-    fn generated_icon_config_validates_color_and_symbol_id() {
-        assert_eq!(
-            validate_icon_config(&InstanceIconConfig {
-                background: InstanceIconBackground::Color {
-                    value: "#c78aff".to_string(),
-                },
-                symbol: "dusk_block".to_string(),
-            })
-            .unwrap(),
-            ValidatedIconBackground::Color([199, 138, 255])
-        );
-        assert!(
-            validate_icon_config(&InstanceIconConfig {
-                background: InstanceIconBackground::Color {
-                    value: "purple".to_string(),
-                },
-                symbol: "dusk_block".to_string(),
-            })
-            .is_err()
-        );
-        assert!(
-            validate_icon_config(&InstanceIconConfig {
-                background: InstanceIconBackground::Color {
-                    value: "#c78aff".to_string(),
-                },
-                symbol: "dusk-block".to_string(),
-            })
-            .is_err()
         );
     }
 }

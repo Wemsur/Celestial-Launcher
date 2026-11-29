@@ -1,5 +1,5 @@
-use actix_web::{HttpRequest, get, web};
-use eyre::eyre;
+use actix_web::{HttpRequest, HttpResponse, get, web};
+use anyhow::anyhow;
 use serde::Serialize;
 use xredis::RedisPool;
 
@@ -10,16 +10,55 @@ use crate::database::{
     PgPool, PgTransaction, ReadOnlyPgPool, models as db_models,
 };
 use crate::models::ids::ProjectId;
+use crate::models::link_platform::LinkPlatform;
 use crate::models::pats::Scopes;
 use crate::models::projects::{Project, Version};
 use crate::models::teams::ProjectPermissions;
+
 use crate::queue::session::AuthQueue;
 use crate::routes::ApiError;
 use crate::util::error::Context as _;
 use crate::validate::project::{
-    ProjectNag, has_required_nags_with_context,
-    validate_with_context as validate_project,
+    ProjectNag, ProjectNagSeverity, validate_with_context as validate_project,
 };
+
+#[derive(Debug, thiserror::Error)]
+#[error("resolve required project validation messages before saving")]
+pub(crate) struct ProjectValidationError(pub Vec<ProjectNag>);
+
+pub(crate) fn require_valid_project(
+    nags: Vec<ProjectNag>,
+) -> Result<(), ApiError> {
+    if nags
+        .iter()
+        .any(|nag| nag.severity == ProjectNagSeverity::Required)
+    {
+        return Err(ApiError::Request(anyhow!(ProjectValidationError(nags))));
+    }
+    Ok(())
+}
+
+pub(crate) fn apply_link_changes(
+    project: &mut Project,
+    links: &std::collections::HashMap<String, Option<String>>,
+) {
+    for (field, url) in links {
+        if let Some(url) = url {
+            project.link_urls.insert(
+                field.clone(),
+                crate::models::projects::Link {
+                    platform: field.clone(),
+                    url: url.clone(),
+                    donation: field
+                        .parse::<LinkPlatform>()
+                        .map_or(true, LinkPlatform::is_donation),
+                },
+            );
+        } else {
+            project.link_urls.remove(field);
+        }
+    }
+}
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct ProjectValidationResponse {
@@ -38,45 +77,44 @@ pub(crate) async fn ensure_project_is_valid_for_review(
         redis,
     )
     .await
-    .wrap_internal_err("reloading project for review validation")?;
+    .internal_context("reloading project for review validation")?;
     let reloaded_project =
-        projects.pop().wrap_not_found_err("resource not found")?;
+        projects.pop().not_found_context("resource not found")?;
     let versions = db_models::DBVersion::get_many_uncached(
         &reloaded_project.versions,
         &mut *transaction,
         redis,
     )
     .await
-    .wrap_internal_err("reloading project versions for review validation")?
+    .internal_context("reloading project versions for review validation")?
     .into_iter()
     .map(Version::from)
     .collect::<Vec<_>>();
     let available_categories =
         db_models::categories::Category::list(&**pool, redis)
             .await
-            .wrap_internal_err("fetching project categories")?;
+            .internal_context("fetching project categories")?;
     let disclosures = db_models::DBProjectDisclosure::get_many_for_project(
         reloaded_project.inner.id,
         false,
         &mut *transaction,
     )
     .await
-    .wrap_internal_err("fetching project disclosures")?
+    .internal_context("fetching project disclosures")?
     .into_iter()
     .map(|disclosure| disclosure.disclosure)
     .collect::<Vec<_>>();
     let project = Project::from(reloaded_project.clone());
-
-    if has_required_nags_with_context(
-        &project,
-        &versions,
-        &available_categories,
-        &disclosures,
-    ) {
-        return Err(ApiError::Request(eyre!(
-            "project must have no required validation nags before or while under review"
-        )));
-    }
+    let nags = validate_project(
+        project,
+        versions,
+        available_categories,
+        disclosures,
+        pool,
+        redis,
+    )
+    .await?;
+    require_valid_project(nags)?;
 
     Ok(reloaded_project)
 }
@@ -95,8 +133,21 @@ pub async fn validate(
     ro_pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
-) -> Result<web::Json<ProjectValidationResponse>, ApiError> {
-    let user = get_user_from_headers(
+) -> Result<HttpResponse, ApiError> {
+    if let Some(response) = crate::routes::redirect_ref(
+        &req,
+        "id",
+        pool.as_ref(),
+        redis.as_ref(),
+        session_queue.as_ref(),
+        Scopes::PROJECT_READ,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
+    let crate::auth::UserWithScopes { user, scopes } = get_user_from_headers(
         &req,
         &**pool,
         &redis,
@@ -104,14 +155,13 @@ pub async fn validate(
         Scopes::PROJECT_READ,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     let project =
         db_models::DBProject::get(&info.into_inner().0, &***ro_pool, &redis)
             .await
-            .wrap_internal_err("fetching project from database")?
-            .wrap_not_found_err("resource not found")?;
+            .internal_context("fetching project from database")?
+            .not_found_context("resource not found")?;
 
     let (team_member, organization_team_member) =
         db_models::DBTeamMember::get_for_project_permissions(
@@ -120,16 +170,17 @@ pub async fn validate(
             &***ro_pool,
         )
         .await
-        .wrap_internal_err("fetching project permissions")?;
+        .internal_context("fetching project permissions")?;
 
-    if ProjectPermissions::get_permissions_by_role(
-        &user.role,
-        &team_member,
-        &organization_team_member,
-    )
-    .is_none()
+    if !scopes.contains(Scopes::MODERATION_READ)
+        && ProjectPermissions::get_permissions_by_scopes(
+            scopes,
+            &team_member,
+            &organization_team_member,
+        )
+        .is_none()
     {
-        return Err(ApiError::Auth(eyre!(
+        return Err(ApiError::Auth(anyhow!(
             "you do not have permission to validate this project"
         )));
     }
@@ -137,32 +188,33 @@ pub async fn validate(
     let versions =
         db_models::DBVersion::get_many(&project.versions, &***ro_pool, &redis)
             .await
-            .wrap_internal_err("fetching project versions from database")?
+            .internal_context("fetching project versions from database")?
             .into_iter()
             .map(Version::from)
             .collect::<Vec<_>>();
     let available_categories =
         db_models::categories::Category::list(&**pool, &redis)
             .await
-            .wrap_internal_err("fetching project categories")?;
+            .internal_context("fetching project categories")?;
     let disclosures = db_models::DBProjectDisclosure::get_many_for_project(
         project.inner.id,
         false,
         &***ro_pool,
     )
     .await
-    .wrap_internal_err("fetching project disclosures")?
+    .internal_context("fetching project disclosures")?
     .into_iter()
     .map(|disclosure| disclosure.disclosure)
     .collect::<Vec<_>>();
     let project = Project::from(project);
-
-    Ok(web::Json(ProjectValidationResponse {
-        nags: validate_project(
-            &project,
-            &versions,
-            &available_categories,
-            &disclosures,
-        ),
-    }))
+    let nags = validate_project(
+        project,
+        versions,
+        available_categories,
+        disclosures,
+        &ro_pool,
+        &redis,
+    )
+    .await?;
+    Ok(HttpResponse::Ok().json(ProjectValidationResponse { nags }))
 }

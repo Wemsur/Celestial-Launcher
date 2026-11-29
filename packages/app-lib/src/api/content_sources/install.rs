@@ -233,7 +233,7 @@ async fn place_installed(
     // Flag the content cache now: otherwise the instance's content list keeps
     // showing the old file set until its next background rescan.
     if let Ok(scope) = crate::state::instances::commands::resolve_content_scope(
-        instance_id, None, state,
+        instance_id, None, &state.pool,
     )
     .await
     {
@@ -584,7 +584,7 @@ async fn download_inner(
     }
 
     let _permit = state.fetch_semaphore.0.acquire().await.map_err(|_| {
-        crate::ErrorKind::OtherError("Download semaphore closed".to_string())
+        anyhow::anyhow!("Download semaphore closed".to_string())
     })?;
 
     let mut headers = HashMap::new();
@@ -617,7 +617,7 @@ async fn download_inner(
     )
     .await?;
     if !response.status().is_success() {
-        return Err(crate::ErrorKind::OtherError(format!(
+        return Err(anyhow::anyhow!(format!(
             "Download failed with HTTP {}",
             response.status().as_u16()
         ))
@@ -703,7 +703,7 @@ fn verify_hash(
     };
 
     if !actual.eq_ignore_ascii_case(expected.value.trim()) {
-        return Err(crate::ErrorKind::OtherError(format!(
+        return Err(anyhow::anyhow!(format!(
             "Downloaded file does not match its {} hash",
             expected.algorithm
         ))
@@ -898,7 +898,7 @@ fn extract_world_zip(bytes: &[u8], dest: &Path) -> crate::Result<()> {
         let Some(relative) = entry.enclosed_name() else {
             return Err(crate::ErrorKind::InputError(format!(
                 "Archive entry '{}' has an unsafe path",
-                entry.name()
+                entry.name()?
             ))
             .into());
         };
@@ -1083,7 +1083,7 @@ pub async fn list_downloaded_skins(
 async fn instance_dir(instance_id: &str, state: &State) -> crate::Result<PathBuf> {
     let scope =
         crate::state::instances::commands::resolve_content_scope(
-            instance_id, None, state,
+            instance_id, None, &state.pool,
         )
         .await?;
     let path = scope.instance.path.clone();

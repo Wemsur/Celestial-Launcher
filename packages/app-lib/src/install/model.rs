@@ -1,19 +1,30 @@
+use crate::LabrinthError;
 use crate::api::pack::import::ImportLauncherType;
 use crate::api::pack::install_from::{CreatePackInstance, CreatePackLocation};
 use crate::state::{
-    InstanceIconConfig, InstanceInstallStage, InstanceLink, InstanceMetadata,
-    ModLoader,
+    IconConfig, InstanceInstallStage, InstanceLink, InstanceMetadata,
+    ModLoader, SharedInstanceRole,
 };
+use anyhow::bail;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub type InstallModpackPreview = CreatePackInstance;
 
+#[derive(Serialize, Clone, Debug)]
+pub struct InstallJobSupportDetails {
+    pub details: String,
+    pub finished_modified: Option<i64>,
+}
+
+/// Everything about a job except its request, which is stored separately
+/// because it can be several megabytes and is only needed to run the job.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct InstallJobState {
     pub schema_version: u32,
-    pub request: InstallRequest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_count: Option<u32>,
     pub target: InstallTarget,
     pub cleanup: InstallCleanup,
     pub progress: InstallProgressState,
@@ -31,7 +42,7 @@ pub struct InstallJobState {
 }
 
 impl InstallJobState {
-    pub fn new(request: InstallRequest) -> Self {
+    pub fn new(request: &InstallRequest) -> Self {
         let target = request.target();
         let cleanup = request.cleanup();
         let kind = request.kind();
@@ -39,7 +50,12 @@ impl InstallJobState {
 
         Self {
             schema_version: 1,
-            request,
+            content_count: match request {
+                InstallRequest::BulkUpdateContent { updates, .. } => {
+                    Some(updates.len() as u32)
+                }
+                _ => None,
+            },
             target,
             cleanup,
             progress: InstallProgressState {
@@ -134,6 +150,8 @@ pub enum InstallJobEventKind {
     ContentFileCompleted {
         path: String,
         bytes: u64,
+        #[serde(default)]
+        reused: bool,
     },
     Interrupted {
         reason: InstallInterruptReason,
@@ -163,7 +181,7 @@ pub enum InstallRequest {
         loader_version: Option<String>,
         icon_path: Option<String>,
         #[serde(default)]
-        icon_config: Option<InstanceIconConfig>,
+        icon_config: Option<IconConfig>,
         link: InstanceLink,
         #[serde(default)]
         library_path: Option<String>,
@@ -186,7 +204,7 @@ pub enum InstallRequest {
         instance_format: Option<String>,
     },
     CreateSharedInstance {
-        data: SharedInstanceInstallData,
+        data: Box<SharedInstanceInstallData>,
     },
     ImportInstance {
         launcher_type: ImportLauncherType,
@@ -208,8 +226,17 @@ pub enum InstallRequest {
     },
     UpdateSharedInstance {
         instance_id: String,
-        data: SharedInstanceInstallData,
     },
+    BulkUpdateContent {
+        instance_id: String,
+        updates: Vec<ContentUpdateSelection>,
+    },
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ContentUpdateSelection {
+    pub project_path: String,
+    pub version_id: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -225,8 +252,20 @@ pub struct InstallPostInstallEdit {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct SharedInstanceLinkedServer {
+    pub domain: String,
+    pub region: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct SharedInstanceInstallData {
+    #[serde(default)]
+    pub linked_server: Option<SharedInstanceLinkedServer>,
     pub shared_instance_id: String,
+    #[serde(default)]
+    pub role: SharedInstanceRole,
+    #[serde(default)]
+    pub restored_from_remote: bool,
     pub manager_id: Option<String>,
     #[serde(default)]
     pub server_manager_name: Option<String>,
@@ -235,16 +274,24 @@ pub struct SharedInstanceInstallData {
     #[serde(default)]
     pub instance_icon_url: Option<String>,
     #[serde(default)]
+    pub instance_icon_config: Option<IconConfig>,
+    #[serde(default)]
     pub linked_user_id: Option<String>,
     pub name: String,
     pub version: i32,
     pub modrinth_ids: Vec<String>,
+    #[serde(default)]
+    pub removed_files: Vec<SharedInstanceRemovedFile>,
     #[serde(default)]
     pub external_files: Vec<SharedInstanceExternalFileData>,
     pub modpack: Option<SharedInstanceInstallModpack>,
     pub game_version: String,
     pub loader: ModLoader,
     pub loader_version: Option<String>,
+    #[serde(default)]
+    pub backtrack_version: Option<String>,
+    #[serde(default)]
+    pub fresh_start: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -253,6 +300,58 @@ pub struct SharedInstanceExternalFileData {
     pub file_type: String,
     pub url: String,
     pub file_size: u64,
+    #[serde(default)]
+    pub sha1: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Eq, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum SharedInstanceRemovedFile {
+    Version { version_id: String },
+    Path { parent: String, filename: String },
+}
+
+impl SharedInstanceRemovedFile {
+    pub(crate) fn matches(
+        &self,
+        version_id: Option<&str>,
+        relative_path: &str,
+    ) -> bool {
+        match self {
+            Self::Version {
+                version_id: removed,
+            } => version_id == Some(removed.as_str()),
+            Self::Path { parent, filename } => {
+                let path = relative_path
+                    .strip_suffix(".disabled")
+                    .unwrap_or(relative_path);
+                let filename =
+                    filename.strip_suffix(".disabled").unwrap_or(filename);
+                path == format!("{parent}/{filename}")
+            }
+        }
+    }
+
+    pub(crate) fn validate(&self) -> crate::Result<()> {
+        if let Self::Path { parent, filename } = self
+            && (!matches!(
+                parent.as_str(),
+                "mods"
+                    | "plugins"
+                    | "datapacks"
+                    | "shaderpacks"
+                    | "resourcepacks"
+            ) || !path_util::is_safe_file_name(filename)
+                || ![".jar", ".zip", ".jar.disabled", ".zip.disabled"]
+                    .iter()
+                    .any(|suffix| filename.ends_with(*suffix)))
+        {
+            bail!(crate::ErrorKind::InputError(
+                "invalid removed modpack file path".to_string(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -261,7 +360,6 @@ pub struct SharedInstanceInstallModpack {
     pub version_id: String,
     pub title: String,
     pub icon_url: Option<String>,
-    pub dependency_count: usize,
 }
 
 impl InstallRequest {
@@ -282,6 +380,7 @@ impl InstallRequest {
             Self::InstallPackToExistingInstance { .. } => {
                 InstallJobKind::InstallPackToExistingInstance
             }
+            Self::BulkUpdateContent { .. } => InstallJobKind::BulkUpdateContent,
             Self::UpdateSharedInstance { .. } => {
                 InstallJobKind::UpdateSharedInstance
             }
@@ -292,6 +391,7 @@ impl InstallRequest {
         match self {
             Self::InstallExistingInstance { instance_id, .. }
             | Self::InstallPackToExistingInstance { instance_id, .. }
+            | Self::BulkUpdateContent { instance_id, .. }
             | Self::UpdateSharedInstance { instance_id, .. } => {
                 InstallTarget::ExistingInstance {
                     instance_id: instance_id.clone(),
@@ -305,6 +405,7 @@ impl InstallRequest {
         match self {
             Self::InstallExistingInstance { instance_id, .. }
             | Self::InstallPackToExistingInstance { instance_id, .. }
+            | Self::BulkUpdateContent { instance_id, .. }
             | Self::UpdateSharedInstance { instance_id, .. } => {
                 InstallCleanup::RestoreExistingInstance {
                     instance_id: instance_id.clone(),
@@ -330,6 +431,7 @@ pub enum InstallJobKind {
     InstallExistingInstance,
     InstallPackToExistingInstance,
     UpdateSharedInstance,
+    BulkUpdateContent,
 }
 
 impl InstallJobKind {
@@ -345,6 +447,7 @@ impl InstallJobKind {
                 "install_pack_to_existing_instance"
             }
             Self::UpdateSharedInstance => "update_shared_instance",
+            Self::BulkUpdateContent => "bulk_update_content",
         }
     }
 
@@ -359,6 +462,7 @@ impl InstallJobKind {
                 Self::InstallPackToExistingInstance
             }
             "update_shared_instance" => Self::UpdateSharedInstance,
+            "bulk_update_content" => Self::BulkUpdateContent,
             _ => Self::CreateInstance,
         }
     }
@@ -636,9 +740,6 @@ pub struct InstallErrorView {
     pub message: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "export-ts", ts(optional))]
-    pub reason: Option<crate::SharedInstanceUnavailableReason>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "export-ts", ts(optional))]
     pub api: Option<InstallApiErrorDetails>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "export-ts", ts(optional))]
@@ -677,20 +778,16 @@ impl InstallErrorView {
         Self {
             code: code.to_string(),
             phase: Some(phase),
-            message: error.to_string(),
-            reason: None,
-            api: match error.raw.as_ref() {
-                crate::ErrorKind::LabrinthError(error) => {
-                    Some(InstallApiErrorDetails {
-                        error: error.error.clone(),
-                        status: error.status,
-                        method: error.method.clone(),
-                        url: error.url.clone(),
-                        route: error.route.clone(),
-                    })
+            message: format!("{error:#}"),
+            api: error.downcast_ref::<LabrinthError>().map(|error| {
+                InstallApiErrorDetails {
+                    error: error.error.clone(),
+                    status: error.status,
+                    method: error.method.clone(),
+                    url: error.url.clone(),
+                    route: error.route.clone(),
                 }
-                _ => None,
-            },
+            }),
             context,
         }
     }
@@ -704,7 +801,6 @@ impl InstallErrorView {
             code: code.to_string(),
             phase: Some(phase),
             message: message.into(),
-            reason: None,
             api: None,
             context: None,
         }
@@ -717,10 +813,15 @@ impl InstallErrorView {
     derive(ts_rs::TS, postcard_bindgen::PostcardBindings)
 )]
 pub struct InstallJobSnapshot {
+    pub content_count: Option<u32>,
     pub job_id: String,
     pub instance_id: Option<String>,
     pub kind: InstallJobKind,
     pub status: InstallJobStatus,
+    pub paused: bool,
+    pub canceling: bool,
+    pub can_pause: bool,
+    pub can_cancel: bool,
     pub target: InstallTarget,
     pub phase: InstallPhaseId,
     pub progress: Option<InstallProgress>,

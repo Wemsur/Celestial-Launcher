@@ -1,6 +1,6 @@
+use anyhow::anyhow;
 use ariadne::ids::UserId;
 use chrono::Utc;
-use eyre::eyre;
 use modrinth_util::decimal::Decimal2dp;
 use muralpay::FiatAndRailCode;
 use rust_decimal::{Decimal, RoundingStrategy, dec};
@@ -43,6 +43,24 @@ pub fn min_usd_fiat(fiat_and_rail_code: FiatAndRailCode) -> Decimal2dp {
 
 pub const MAX_USD: Decimal2dp = Decimal2dp::new_unchecked(dec!(10_000.0));
 
+pub const BLOCKED_COUNTRIES: &[&str] = &["CU", "IR", "KP", "RU", "BY", "VE"];
+pub const BLOCKED_SUBDIVISIONS: &[&str] = &["UA-43", "UA-40", "UA-14", "UA-09"];
+
+fn is_blocked_region(address: &muralpay::PhysicalAddress) -> bool {
+    let country = address.country.alpha2;
+    if BLOCKED_COUNTRIES.contains(&country) {
+        return true;
+    }
+
+    let state = address.state.trim().to_ascii_uppercase();
+    let subdivision = if state.starts_with(&format!("{country}-")) {
+        state
+    } else {
+        format!("{country}-{state}")
+    };
+    BLOCKED_SUBDIVISIONS.contains(&subdivision.as_str())
+}
+
 #[derive(Debug)]
 pub(super) struct MuralFlow {
     net_usd: Decimal2dp,
@@ -57,8 +75,14 @@ pub(super) async fn create(
     amount: Decimal,
     details: MuralPayDetails,
 ) -> Result<PayoutFlow, ApiError> {
+    if is_blocked_region(details.recipient_info.physical_address()) {
+        return Err(ApiError::Request(anyhow!(
+            "withdrawals are not supported for this region"
+        )));
+    }
+
     let gross_usd =
-        Decimal2dp::new(amount).wrap_request_err("invalid amount")?;
+        Decimal2dp::new(amount).request_context("invalid amount")?;
     let platform_fee_usd = Decimal2dp::rounded(
         PLATFORM_FEE.compute_fee(gross_usd),
         RoundingStrategy::AwayFromZero,
@@ -67,7 +91,7 @@ pub(super) async fn create(
     let mural = queue.muralpay.load();
     let mural = mural
         .as_ref()
-        .wrap_internal_err("required Mural client is not available")?;
+        .internal_context("required Mural client is not available")?;
 
     let method_fee_usd;
     let forex_usd_to_currency;
@@ -95,11 +119,11 @@ pub(super) async fn create(
                     fiat_and_rail_code,
                 }])
                 .await
-                .wrap_internal_err("failed to request fees")?;
+                .internal_context("failed to request fees")?;
             let fee = fees
                 .into_iter()
                 .next()
-                .wrap_internal_err("no fees returned")?;
+                .internal_context("no fees returned")?;
 
             match fee {
                 muralpay::TokenPayoutFee::Success {
@@ -115,7 +139,7 @@ pub(super) async fn create(
                     min_amount_usd = min_usd_fiat(fiat_and_rail_code);
                 }
                 muralpay::TokenPayoutFee::Error { message, .. } => {
-                    return Err(ApiError::Internal(eyre!(
+                    return Err(ApiError::Internal(anyhow!(
                         "failed to compute fee: {message}"
                     )));
                 }
@@ -158,15 +182,15 @@ pub(super) async fn execute(
         recipient_info,
     }: MuralFlow,
 ) -> Result<(), ApiError> {
-    let user_email = get_verified_email(user)
-        .wrap_api_err("fetching verified user email")?;
+    let user_email =
+        get_verified_email(user).api_context("fetching verified user email")?;
     let sent_to_method_usd = net_usd + method_fee_usd;
     let total_fee_usd = method_fee_usd + platform_fee_usd;
 
     let mural = queue.muralpay.load();
     let mural = mural
         .as_ref()
-        .wrap_internal_err("required Mural client is not available")?;
+        .internal_context("required Mural client is not available")?;
 
     let payment_statement_doc = queue
         .create_mural_payment_statement_doc(
@@ -177,7 +201,7 @@ pub(super) async fn execute(
             gotenberg,
         )
         .await
-        .wrap_api_err("creating Mural payment statement document")?;
+        .api_context("creating Mural payment statement document")?;
 
     let user_id = UserId::from(user.id);
     let method_id = match &payout_details {
@@ -241,11 +265,11 @@ pub(super) async fn execute(
     let payout_request = match payout_request {
         Ok(payout_request) => payout_request,
         Err(muralpay::MuralError::Api(err)) => {
-            return Err(ApiError::Request(eyre::eyre!(Box::new(err))));
+            return Err(ApiError::Request(anyhow!(Box::new(err))));
         }
         Err(err) => {
             return Err(ApiError::Internal(
-                eyre!(err).wrap_err("failed to create payout request"),
+                anyhow!(err).context("failed to create payout request"),
             ));
         }
     };
@@ -267,7 +291,7 @@ pub(super) async fn execute(
         created: Utc::now(),
         // after the payout has been successfully executed,
         // we wait for Mural's confirmation that the funds have been delivered
-        // done in `SyncPayoutStatuses` background task
+        // done by the `sync-payout-statuses` task in modrinth-billing
         status: PayoutStatus::InTransit,
         amount: net_usd.get(),
         fee: Some(total_fee_usd.get()),
@@ -283,7 +307,7 @@ pub(super) async fn execute(
             .client
             .execute_payout_request(payout_request.id)
             .await
-            .wrap_internal_err("failed to execute payout request")?;
+            .internal_context("failed to execute payout request")?;
         Ok::<_, ApiError>(())
     })
     .await;
@@ -310,12 +334,12 @@ pub(super) async fn execute(
     payout
         .insert(&mut transaction)
         .await
-        .wrap_internal_err("failed to insert payout")?;
+        .internal_context("failed to insert payout")?;
 
     transaction
         .commit()
         .await
-        .wrap_internal_err("failed to commit transaction")?;
+        .internal_context("failed to commit transaction")?;
 
     Ok(())
 }

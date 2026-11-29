@@ -12,13 +12,10 @@
     "message": "הסתר הורדות פעילות"
   },
   "app.action-bar.hide-more-running-instances": {
-    "message": "החבא יותר התקנים רצים"
+    "message": "הסתר יותר התקנים רצים"
   },
   "app.action-bar.install.copied-details": {
     "message": "הועתק"
-  },
-  "app.action-bar.install.copy-details": {
-    "message": "העתקת הפרטים"
   },
   "app.action-bar.install.dismiss": {
     "message": "התעלם"
@@ -36,7 +33,7 @@
     "message": "לא יכל לקרוא את חבילת המודים"
   },
   "app.action-bar.install.summary.canceled": {
-    "message": "ביטול"
+    "message": "בוטל"
   },
   "app.action-bar.install.summary.cleanup-incomplete": {
     "message": "ניקיון נכשל"
@@ -53,9 +50,6 @@
   "app.action-bar.install.summary.download-failed": {
     "message": "הורדה נכשלה"
   },
-  "app.action-bar.install.summary.instance-not-found": {
-    "message": "התקנה לא נמצאה"
-  },
   "app.action-bar.install.summary.invalid-file-path": {
     "message": "נתיב הקובץ לא קיים"
   },
@@ -69,34 +63,31 @@
     "message": "כשל בהתקנת ג'אווה"
   },
   "app.action-bar.install.summary.loader-setup-failed": {
-    "message": "הגדרת ה-Loader נכשלה."
+    "message": "הגדרת ה-Loader נכשלה"
   },
   "app.action-bar.install.summary.local-data-error": {
-    "message": "לא ניתן היה לעדכן את הנתונים המקומיים."
+    "message": "לא ניתן היה לעדכן את הנתונים המקומיים"
   },
   "app.action-bar.install.summary.minecraft-setup-failed": {
     "message": "הפעלת מיינקראפט נכשלה"
   },
   "app.action-bar.install.summary.modrinth-unreachable": {
-    "message": "לא ניתן להגיע ל"
+    "message": "לא ניתן להגיע ל-Modrinth"
   },
   "app.action-bar.install.summary.no-write-permission": {
     "message": "אין גישה לכתוב"
   },
   "app.action-bar.install.summary.pack-download-failed": {
-    "message": "לא ניתן היה להוריד את החבילה."
+    "message": "לא ניתן היה להוריד את החבילה"
   },
   "app.action-bar.install.summary.unexpected-error": {
     "message": "משהו הלך שגוי"
   },
   "app.action-bar.install.unknown-instance": {
-    "message": "אקסמפלר לא מוכר"
+    "message": "התקנה לא מוכרת"
   },
   "app.action-bar.install.updating-shared-content": {
     "message": "מעדכן תוכן משותף"
-  },
-  "app.action-bar.installs": {
-    "message": "התקנות"
   },
   "app.action-bar.make-primary-instance": {
     "message": "הפוך למקרה ראשי"
@@ -150,7 +141,7 @@
     "message": "הפרטיות שלך ואיך פרסומות תומכות בModrinth"
   },
   "app.appearance-settings.compact-mode.description": {
-    "message": "הצכ התקנות בפריסת שורות קומפקטית."
+    "message": "הצג התקנות בפריסת שורות קומפקטית."
   },
   "app.appearance-settings.compact-mode.title": {
     "message": "מצב קומפקטי"
@@ -174,7 +165,7 @@
     "message": "הקטן אפליקציה"
   },
   "app.appearance-settings.show-play-time.description": {
-    "message": "הצג את זמן המשחק בכל אקסמפלר."
+    "message": "הצג את זמן המשחק בכל התקנה."
   },
   "app.appearance-settings.show-play-time.title": {
     "message": "הצג זמן משחק"
@@ -208,6 +199,9 @@
   },
   "app.behavior-settings.content.title": {
     "message": "בית ותוכן"
+  },
+  "app.behavior-settings.hidden-instances.more-options": {
+    "message": "אפשרויות נוספות"
   },
   "app.behavior-settings.startup-and-navigation.title": {
     "message": "הפעלה וניווט"
@@ -284,6 +278,27 @@
   "app.content-install.no-compatible-versions": {
     "message": "אין גרסאות זמינות התואמות ל-{compatibilityLabel}. בחר גרסה להתקנה בכל זאת. תלויות לא יותקנו באופן אוטומטי."
   },
+  "app.content.desync-pack": {
+    "message": "בטל סנכרון"
+  },
+  "app.content.sync-data-packs-disabled": {
+    "message": "הפעל סנכרון חבילת נתונים בהדרות האפליקציה קודם."
+  },
+  "app.content.sync-pack": {
+    "message": "סנכרן"
+  },
+  "app.content.sync-packs-override": {
+    "message": "כבה את העקיפה של סנכרון החבילות בהגדרות של התקן זה קודם."
+  },
+  "app.content.sync-resource-packs-disabled": {
+    "message": "הפעל סנכרון טקסטורות בהדרות האפליקציה קודם."
+  },
+  "app.download-manager.pause": {
+    "message": "השהה את ההתקנה"
+  },
+  "app.download-manager.tasks": {
+    "message": "משימות"
+  },
   "app.error.state-init.open-backups-folder": {
     "message": "לפתוח תיקיית גיבויים"
   },
@@ -313,6 +328,57 @@
   },
   "app.export-modal.version-number-placeholder": {
     "message": "1.0.0"
+  },
+  "app.features-settings.instance-pages.title": {
+    "message": "התקנים"
+  },
+  "app.features-settings.play-page.title": {
+    "message": "עמוד משחק"
+  },
+  "app.features-settings.quick-instances.description": {
+    "message": "בחר כמה התקנים ששיחקת לאחרונה להראות בסרגל צד. אפשר גם לשנות עם גרירת הסליידר."
+  },
+  "app.features-settings.quick-instances.title": {
+    "message": "התקנים מהירים בסרגל צד"
+  },
+  "app.features-settings.show-all-screenshots.description": {
+    "message": "הראה כפתור בסרגל צד השמאלי כדי לראות את כל הצילומי מסך מכל ההתקנים שלך."
+  },
+  "app.features-settings.show-all-screenshots.title": {
+    "message": "הראה כל הצילומי מסך בסרגל צד"
+  },
+  "app.features-settings.show-files-tab.title": {
+    "message": "הראה כפתור קבצים בהתקנים"
+  },
+  "app.features-settings.show-jump-in.description": {
+    "message": "הראה עולמות והתקנים ששיחקת לאחרונה למעלה בעמוד משחק."
+  },
+  "app.features-settings.show-jump-in.title": {
+    "message": "הראה סעיף של קפיצה למשחק"
+  },
+  "app.features-settings.show-screenshots-tab.title": {
+    "message": "הראה כפתור צילומי מסך בהתקנים"
+  },
+  "app.features-settings.show-skin-selector.description": {
+    "message": "הראה כפתור בחירת סקין בסרגל השמאלי."
+  },
+  "app.features-settings.show-skin-selector.title": {
+    "message": "הראה בחירת סקין בסרגל צד"
+  },
+  "app.features-settings.show-worlds-tab.title": {
+    "message": "הראה כפתור עולמות בהתקנים"
+  },
+  "app.features-settings.sidebar.title": {
+    "message": "סרגל צד"
+  },
+  "app.features-settings.sync-across-devices.description": {
+    "message": "שמור הגדרות הפיצ'רים האלה בכל מקום שאתה מחובר. כבה הגדרה זאת כדי להשאיר הגדרות שונות במכשיר זה."
+  },
+  "app.features-settings.sync-across-devices.signed-out-tooltip": {
+    "message": "התחבר לחשבון Modrinth כדי לסנכרן הגדרות."
+  },
+  "app.features-settings.sync-across-devices.title": {
+    "message": "סנכרן פיצ'רים בין מכשירים"
   },
   "app.home.jump-back-in.actions.label": {
     "message": "פעולות אקסמפלר"
@@ -545,15 +611,6 @@
   "app.instance.modpack-already-installed.instance": {
     "message": "התקנה"
   },
-  "app.instance.mods.bulk-update.downloading-projects": {
-    "message": "מוריד {current, number}/{total, number} פרוייקטים..."
-  },
-  "app.instance.mods.bulk-update.finishing": {
-    "message": "מסיים עדכון..."
-  },
-  "app.instance.mods.bulk-update.resolving-versions": {
-    "message": "מוצא פתרון לגרסה..."
-  },
   "app.instance.mods.content-type-project": {
     "message": "פרויקט"
   },
@@ -616,12 +673,6 @@
   },
   "app.instance.share.locked.wrong-account-heading": {
     "message": "משתמש לא נכון"
-  },
-  "app.instance.share.members.empty": {
-    "message": "עדיין שום משתמש נכנס"
-  },
-  "app.instance.share.members.no-filter-results": {
-    "message": "שום משתמש לא תואם לסינון שלך."
   },
   "app.instance.share.remove-user-modal.effect-access": {
     "message": "ההתקנה המשותפת הזו לא תקבל יותר עדכונים"
@@ -761,6 +812,18 @@
   "app.instance.worlds.remove-server-modal.remove-button": {
     "message": "הסר שרת"
   },
+  "app.instance.worlds.remove-server-modal.remove-everywhere": {
+    "message": "מחק בכל התקן"
+  },
+  "app.instance.worlds.remove-server-modal.remove-here": {
+    "message": "מחק כאן"
+  },
+  "app.instance.worlds.remove-server-modal.synced-description": {
+    "message": "ניתן להסיר רק מהתקן זה או מכל ההתקנים המסונכרנים. הסרתו מהתקן זה בלבד תאפשר שינויים, וההתקן הזה לא יקבל שינויים יותר מהשרת."
+  },
+  "app.instance.worlds.remove-server-modal.synced-header": {
+    "message": "השרת מסונכרן"
+  },
   "app.instance.worlds.remove-server-modal.title": {
     "message": "הסר שרת"
   },
@@ -797,26 +860,17 @@
   "app.java-detection.title": {
     "message": "בחירה בהתקנת ג'אבה"
   },
-  "app.java-selector.already-installed": {
-    "message": "כבר מותקן"
-  },
   "app.java-selector.browse": {
     "message": "עיון"
   },
   "app.java-selector.detect": {
     "message": "זהה"
   },
-  "app.java-selector.install-recommended": {
-    "message": "הורד מומלץ"
-  },
   "app.java-selector.installing": {
     "message": "מתקין..."
   },
   "app.java-selector.path.placeholder": {
     "message": "/path/to/java"
-  },
-  "app.java-selector.test-installation": {
-    "message": "בדוק את הגרסה המותקנת של ג'אבה"
   },
   "app.library.actions.label": {
     "message": "פעולות ספרייה"
@@ -850,6 +904,12 @@
   },
   "app.library.filter.loader": {
     "message": "מפעיל"
+  },
+  "app.library.filter.owner": {
+    "message": "בעלים"
+  },
+  "app.library.filter.owner.me": {
+    "message": "את/ה"
   },
   "app.library.group-by.custom-group": {
     "message": "קבוצה מותאמת אישית"
@@ -938,20 +998,239 @@
   "app.library.group.name-placeholder": {
     "message": "הזן שם קבוצה"
   },
+  "app.library.group.name-reserved": {
+    "message": "\"None\" שמור ולא ניתן להשתמש בו כשם קבוצה."
+  },
+  "app.library.group.name-too-long": {
+    "message": "שם קבוצה לא יכול להיות גדול יותר מ{maxLength} אותיות."
+  },
+  "app.library.group.new": {
+    "message": "קבוצה חדשה"
+  },
+  "app.library.group.no-instances-found": {
+    "message": "לא נמצאו התקנים"
+  },
+  "app.library.group.rename-failed": {
+    "message": "לא ניתן לשנות שם קבוצה"
+  },
+  "app.library.group.search-instance": {
+    "message": "חפש התקן"
+  },
+  "app.library.group.ungrouped": {
+    "message": "לא מקובץ"
+  },
+  "app.library.group.unknown": {
+    "message": "קבוצה לא ידועה"
+  },
+  "app.library.instance.action.add-content": {
+    "message": "הוסף תוכן"
+  },
+  "app.library.instance.action.add-to-favorites": {
+    "message": "הוסף למועדפים"
+  },
+  "app.library.instance.action.copy-path": {
+    "message": "העתק מיקום"
+  },
+  "app.library.instance.action.delete": {
+    "message": "מחק"
+  },
+  "app.library.instance.action.duplicate": {
+    "message": "שכפל התקן"
+  },
+  "app.library.instance.action.leave": {
+    "message": "עזוב"
+  },
+  "app.library.instance.action.open-folder": {
+    "message": "פתח תיקייה"
+  },
+  "app.library.instance.action.play": {
+    "message": "שחק"
+  },
+  "app.library.instance.action.remove-from-favorites": {
+    "message": "מחק ממועדפים"
+  },
+  "app.library.instance.action.remove-from-group": {
+    "message": "מחק מהקבוצה"
+  },
+  "app.library.instance.action.stop": {
+    "message": "עצור"
+  },
+  "app.library.instance.action.view-instance": {
+    "message": "ראה התקן"
+  },
+  "app.library.instance.actions.label": {
+    "message": "פעולות התקן"
+  },
+  "app.library.instance.deselect": {
+    "message": "בטל בחירה"
+  },
+  "app.library.instance.deselect-with-name": {
+    "message": "בטל בחירת {name}"
+  },
+  "app.library.instance.installing": {
+    "message": "מתקין..."
+  },
+  "app.library.instance.loading": {
+    "message": "התקן נטען..."
+  },
+  "app.library.instance.new": {
+    "message": "התקן חדש"
+  },
+  "app.library.instance.open-with-name": {
+    "message": "פתח {name}"
+  },
+  "app.library.instance.play": {
+    "message": "שחק"
+  },
+  "app.library.instance.repair": {
+    "message": "תקן"
+  },
+  "app.library.instance.select": {
+    "message": "בחר התקן"
+  },
+  "app.library.instance.select-with-name": {
+    "message": "בחר {name}"
+  },
+  "app.library.instance.stop": {
+    "message": "עצור"
+  },
+  "app.library.search.no-results.title": {
+    "message": "שום התקן מתאים לחיפוש שלך."
+  },
+  "app.library.search.placeholder": {
+    "message": "חפש"
+  },
+  "app.library.selection.aria-label": {
+    "message": "התקנים בחורים"
+  },
+  "app.library.selection.deleting": {
+    "message": "מחק כל ההתקנים שבחרת"
+  },
+  "app.library.selection.new-group": {
+    "message": "קבוצה חדשה"
+  },
+  "app.library.selection.remove-from-group": {
+    "message": "מחק מקבוצה"
+  },
+  "app.library.selection.selected-count": {
+    "message": "{count} נבחרו"
+  },
+  "app.library.sort.date-created": {
+    "message": "תאריך יצירה"
+  },
+  "app.library.sort.date-modified": {
+    "message": "תאריך שינוי"
+  },
+  "app.library.sort.game-version": {
+    "message": "גרסת משחק"
+  },
+  "app.library.sort.hours-played": {
+    "message": "שעות משחק"
+  },
+  "app.library.sort.label": {
+    "message": "סדר לפי"
+  },
+  "app.library.sort.last-played": {
+    "message": "אחרון ששוחק"
+  },
+  "app.library.sort.loader": {
+    "message": "טוען"
+  },
+  "app.library.sort.name": {
+    "message": "שם"
+  },
+  "app.library.title": {
+    "message": "ספרייה"
+  },
+  "app.library.unpublish-and-leave-shared-instances.modal.admonition-body": {
+    "message": "{unpublishCount, plural, one {המופע המשותף # שבבעלותך יימחק משרתי Modrinth, ואנשים המשתמשים בו} other {המופעים המשותפים # שבבעלותך יימחקו משרתי Modrinth, ואנשים המשתמשים בהם}} יפסיקו לקבל עדכונים. {leaveCount, plural, one {תאבד גישה למופע המשותף השני ותצטרך הזמנה חדשה כדי להצטרף אליו מחדש.} other {תאבד גישה ל-# המופעים המשותפים האחרים ותצטרך הזמנה חדשה כדי להצטרף אליהם מחדש.}} כולם יוסרו מהספרייה שלך."
+  },
+  "app.modal.install-to-play.additional-context": {
+    "message": "הוספת הקשר"
+  },
   "app.modal.install-to-play.additional-context-placeholder": {
     "message": "כלול קישורים ותמונות אם אפשר ורלוונטי"
+  },
+  "app.modal.install-to-play.block-user": {
+    "message": "חסום משתמש"
+  },
+  "app.modal.install-to-play.content-you-are-reporting": {
+    "message": "התקן מדווח"
+  },
+  "app.modal.install-to-play.delete-instance": {
+    "message": "מחק התקן"
+  },
+  "app.modal.install-to-play.external-files-dont-install": {
+    "message": "אל תתקין"
   },
   "app.modal.install-to-play.header": {
     "message": "צריך להתקין כדי לשחק"
   },
+  "app.modal.install-to-play.install-anyway": {
+    "message": "התקן בכל זאת"
+  },
   "app.modal.install-to-play.install-button": {
     "message": "התקנה"
+  },
+  "app.modal.install-to-play.invite-warning": {
+    "message": "הזמנה זאת נוצרה על ידי משתמש \"Modrinth\" לא \"Modrinth\" עצמו. תאשר\\י הזמנות רק מאנשים שאפשר לסמוך עליהם."
+  },
+  "app.modal.install-to-play.invite-warning-with-creator": {
+    "message": "הזמנה זאת נוצרה על ידי <creator>{username}</creator> לא \"Modrinth\". תאשר\\י הזמנות רק מאנשים שאפשר לסמוך עליהם."
+  },
+  "app.modal.install-to-play.managed-content.modpack-header": {
+    "message": "תוכן החבילת מודים"
   },
   "app.modal.install-to-play.mod-count": {
     "message": "{count, plural, one {מוד אחד} other {# מודים}}"
   },
+  "app.modal.install-to-play.report-description": {
+    "message": "השתמש בפורום זה כדי לדווח על התקנים העלולים להפר את <rules-link>החוקים</rules-link> או <terms-link>תנאי השימוש</terms-link> שלנו."
+  },
+  "app.modal.install-to-play.report-image-invalid-type": {
+    "message": "קובץ זה לא מקובל סוג תמונה"
+  },
+  "app.modal.install-to-play.report-image-too-large": {
+    "message": "קובץ עבר את הגבלת הגדול 1 MiB"
+  },
+  "app.modal.install-to-play.report-legal-claims": {
+    "message": "עבור הודעות DMCA או תביעות משפטיות אחרות, עיינו ב<copyright-link>מדיניות זכויות היוצרים</copyright-link> שלנו."
+  },
+  "app.modal.install-to-play.report-reason": {
+    "message": "איזה חוק ההתקן הזה הפר?"
+  },
+  "app.modal.install-to-play.report-shared-instance-header": {
+    "message": "דווח התקן משותף"
+  },
+  "app.modal.install-to-play.report-submitted": {
+    "message": "דיווח נשלח"
+  },
+  "app.modal.install-to-play.report-support-and-bugs": {
+    "message": "לפניות בנושא תמיכה, צרו קשר עם <support-link>צוות התמיכה</support-link> שלנו. לדיווח על באגים, פתחו <github-link>בעיית Github</github-link>."
+  },
+  "app.modal.install-to-play.reviewed-files": {
+    "message": "קבצים שלא עלו בModrinth לא מקבלים בדיקה."
+  },
   "app.modal.install-to-play.shared-instance": {
     "message": "התקנה משותפת"
+  },
+  "app.modal.install-to-play.shared-instance-content": {
+    "message": "שתף תוכן ההתקן"
+  },
+  "app.modal.install-to-play.shared-instance-unknown-files-description": {
+    "message": "התקן משותף זה מכיל קבצים שאינם מפורסמים ב-Modrinth. אנו ממליצים בחום להתקין קבצים אך ורק ממקורות שאתם סומכים עליהם."
+  },
+  "app.modal.install-to-play.unknown-files-description": {
+    "message": "שרת חבילת מודים זה מכיל קבצים שאינם מפורסמים ב-Modrinth. אנו ממליצים בחום להתקין קבצים אך ורק ממקורות שאתם סומכים עליהם."
+  },
+  "app.modal.install-to-play.unknown-files-warning": {
+    "message": "הזהרת קבצים לא ידועים"
+  },
+  "app.modal.install-to-play.unrecognized-files": {
+    "message": "קבצים לא מוכרים"
+  },
+  "app.modal.install-to-play.user-blocked": {
+    "message": "משתמש נחסם"
   },
   "app.modal.install-to-play.view-contents": {
     "message": "הצג תוכן"
@@ -959,11 +1238,377 @@
   "app.modal.update-to-play.header": {
     "message": "צריך לעדכן כדי לשחק"
   },
+  "app.modal.update-to-play.removed": {
+    "message": "נמחק"
+  },
+  "app.modal.update-to-play.server-modpack-unknown-files-description": {
+    "message": "עדכון שרת חבילת מודים זה מכיל קבצים שאינם מפורסמים ב-Modrinth. אנו ממליצים בחום להתקין קבצים אך ורק ממקורות שאתם סומכים עליהם."
+  },
+  "app.modal.update-to-play.shared-instance-added-label": {
+    "message": "נוסף"
+  },
+  "app.modal.update-to-play.shared-instance-removed-label": {
+    "message": "נמחק"
+  },
+  "app.modal.update-to-play.shared-instance-unknown-files-description": {
+    "message": "עדכון התקן משותף זה מכיל קבצים שאינם מפורסמים ב-Modrinth. אנו ממליצים בחום להתקין קבצים אך ורק ממקורות שאתם סומכים עליהם."
+  },
+  "app.modal.update-to-play.update-required": {
+    "message": "נדרש עדכון"
+  },
+  "app.modal.update-to-play.update-required-description": {
+    "message": "עדכון נדרש בשביל לשחק {name}. בבקשה עדכן לגרסה האחרונה בשביל להפעיל את המשחק."
+  },
+  "app.nav.add-account": {
+    "message": "הוסף חשבון"
+  },
+  "app.nav.create-new-instance": {
+    "message": "צור התקן חדש"
+  },
+  "app.nav.home": {
+    "message": "בית"
+  },
+  "app.nav.loading-profile": {
+    "message": "טוען פרופיל..."
+  },
+  "app.nav.modrinth-account": {
+    "message": "משתמש Modrinth"
+  },
+  "app.nav.modrinth-hosting": {
+    "message": "שרתי Modrinth"
+  },
+  "app.nav.remove-account": {
+    "message": "מחק חשבון"
+  },
+  "app.nav.screenshots": {
+    "message": "צילומי מסך"
+  },
+  "app.nav.sign-in-to-modrinth-account": {
+    "message": "התחבר לModrinth"
+  },
+  "app.nav.switch-account": {
+    "message": "החלף חשבון"
+  },
+  "app.nav.upgrade-to-modrinth-plus": {
+    "message": "שדרג לModrinth+"
+  },
+  "app.nav.view-profile": {
+    "message": "ראה פרופיל"
+  },
+  "app.navigation.go-back": {
+    "message": "חזור"
+  },
+  "app.navigation.go-forward": {
+    "message": "התקדם"
+  },
+  "app.navigation.home": {
+    "message": "בית"
+  },
+  "app.navigation.next-image": {
+    "message": "תמונה הבאה"
+  },
+  "app.news.title": {
+    "message": "חדשות"
+  },
+  "app.news.view-all": {
+    "message": "ראה את כל החדשות"
+  },
+  "app.notification.warning": {
+    "message": "אזהרה"
+  },
+  "app.project.actions.label": {
+    "message": "פעולות פרויקט"
+  },
+  "app.project.coming-soon": {
+    "message": "יגיעה בקרוב"
+  },
+  "app.project.install-button.already-installed": {
+    "message": "פרויקט זה כבר מותקן"
+  },
+  "app.project.install-button.switch-version": {
+    "message": "החלף גרסה"
+  },
+  "app.project.install-context.back-to-browse": {
+    "message": "חזור לגלה"
+  },
+  "app.project.install-context.back-to-instance": {
+    "message": "חזור"
+  },
+  "app.project.load-error": {
+    "message": "מידע הפרויקט לא יכל להיטען."
+  },
+  "app.project.more-options": {
+    "message": "עוד אפשרויות"
+  },
+  "app.project.tab.description": {
+    "message": "תיאור"
+  },
+  "app.project.tab.gallery": {
+    "message": "גלריה"
+  },
+  "app.project.tab.versions": {
+    "message": "גרסאות"
+  },
+  "app.project.version.all-versions": {
+    "message": "כל הגרסאות"
+  },
+  "app.project.version.download-in-browser": {
+    "message": "הורד בדפדפן"
+  },
+  "app.project.version.installing": {
+    "message": "מתקין"
+  },
+  "app.project.versions.already-installed": {
+    "message": "כבר מותקן"
+  },
+  "app.quick-instance-switcher.actions.label": {
+    "message": "פעולות התקן"
+  },
+  "app.quick-instance-switcher.drag-show-tooltip": {
+    "message": "גרור כדי להראות התקנים אחרונים"
+  },
+  "app.quick-instance-switcher.drag-tooltip": {
+    "message": "גרור כדי לשנות גודל"
+  },
+  "app.quick-instance-switcher.instance-locked": {
+    "message": "התקן זה ננעל"
+  },
+  "app.quick-instance-switcher.view-instance": {
+    "message": "ראה התקן"
+  },
+  "app.restarting": {
+    "message": "מפעיל מחדש..."
+  },
+  "app.screenshots.copied": {
+    "message": "מועתק"
+  },
+  "app.screenshots.copy": {
+    "message": "העתק תמונה"
+  },
+  "app.screenshots.delete-description": {
+    "message": "מחק {name} לתמיד? אי אפשר להחזיר פעולה זו."
+  },
+  "app.screenshots.delete-success": {
+    "message": "צילום מסך נמחק"
+  },
+  "app.screenshots.delete-title": {
+    "message": "מחק צילום מסך"
+  },
+  "app.screenshots.deselect": {
+    "message": "בטל בחירת {name}"
+  },
+  "app.screenshots.edit": {
+    "message": "ערוך צילום מסך"
+  },
+  "app.screenshots.empty-description": {
+    "message": "צילומי מסך שתיקח\\י בתוך המשחק יופיעו כאן."
+  },
+  "app.screenshots.empty-heading": {
+    "message": "אין עדיין צילומי מסך"
+  },
+  "app.screenshots.error-heading": {
+    "message": "טעינת הגרסה נכשלה"
+  },
+  "app.screenshots.go-to-instance": {
+    "message": "חזור"
+  },
+  "app.screenshots.group-by": {
+    "message": "קבץ לפי"
+  },
+  "app.screenshots.group.date": {
+    "message": "תאריך"
+  },
+  "app.screenshots.group.today": {
+    "message": "היום"
+  },
+  "app.screenshots.group.yesterday": {
+    "message": "אתמול"
+  },
+  "app.screenshots.more-actions": {
+    "message": "פעולות נוספות"
+  },
+  "app.screenshots.selection.global-export-filename": {
+    "message": "צילומי_מסך.zip"
+  },
+  "app.screenshots.sort.name": {
+    "message": "שם"
+  },
+  "app.settings.default-instance-options.height.placeholder": {
+    "message": "הכנס גובה..."
+  },
+  "app.settings.default-instance-options.height.title": {
+    "message": "גובה"
+  },
+  "app.settings.default-instance-options.java-arguments.description": {
+    "message": "פקודות המועברות לJava כשמפעילים התקן."
+  },
+  "app.settings.default-instance-options.java-arguments.placeholder": {
+    "message": "הכנס פקודות Java..."
+  },
+  "app.settings.default-instance-options.java-arguments.title": {
+    "message": "פקודות Java"
+  },
+  "app.settings.default-instance-options.memory-allocation.description": {
+    "message": "הגבלת זיכרון לכל התקן."
+  },
+  "app.settings.default-instance-options.memory-allocation.title": {
+    "message": "הקצאת זיכרון"
+  },
+  "app.settings.default-instance-options.post-exit-hook.description": {
+    "message": "פועל אחרי שהמשחק נכבה."
+  },
+  "app.settings.default-instance-options.post-exit-hook.placeholder": {
+    "message": "הכנס פקודת לפני-יציאה..."
+  },
+  "app.settings.default-instance-options.post-exit-hook.title": {
+    "message": "Hook לפני-יציאה"
+  },
+  "app.settings.default-instance-options.pre-launch-hook.description": {
+    "message": "פועל לפני שההתקן מתחיל."
+  },
+  "app.settings.default-instance-options.pre-launch-hook.placeholder": {
+    "message": "הכנס פקודת לפני-הפעלה..."
+  },
+  "app.settings.default-instance-options.width.title": {
+    "message": "רוחב"
+  },
   "app.settings.developer-mode-enabled": {
     "message": "מצב מפתח מופעל."
   },
   "app.settings.downloading": {
     "message": "מוריד גרסה {version}"
+  },
+  "app.settings.game-options.category.chat.label": {
+    "message": "צ'אט"
+  },
+  "app.settings.game-options.category.language.description": {
+    "message": "שפת משחק"
+  },
+  "app.settings.game-options.category.language.label": {
+    "message": "שפה"
+  },
+  "app.settings.game-options.choice.all": {
+    "message": "הכל"
+  },
+  "app.settings.game-options.choice.chat": {
+    "message": "צ'אט"
+  },
+  "app.settings.game-options.choice.fancy": {
+    "message": "מפואר"
+  },
+  "app.settings.game-options.choice.far": {
+    "message": "רחוק"
+  },
+  "app.settings.game-options.choice.fast": {
+    "message": "מהיר"
+  },
+  "app.settings.game-options.choice.hidden": {
+    "message": "מוסתר"
+  },
+  "app.settings.game-options.choice.left": {
+    "message": "שמאל"
+  },
+  "app.settings.game-options.choice.limited": {
+    "message": "מוגבל"
+  },
+  "app.settings.game-options.choice.never": {
+    "message": "אף פעם"
+  },
+  "app.settings.game-options.choice.none": {
+    "message": "ללא"
+  },
+  "app.settings.game-options.choice.off": {
+    "message": "כבוי"
+  },
+  "app.settings.game-options.choice.on": {
+    "message": "פעיל"
+  },
+  "app.settings.game-options.choice.right": {
+    "message": "ימין"
+  },
+  "app.settings.game-options.choice.short": {
+    "message": "קצר"
+  },
+  "app.settings.game-options.choice.shown": {
+    "message": "מוצג"
+  },
+  "app.settings.game-options.choice.tiny": {
+    "message": "קטן"
+  },
+  "app.settings.game-options.keybind.key.end": {
+    "message": "סיום"
+  },
+  "app.settings.game-options.keybind.key.enter": {
+    "message": "Enter"
+  },
+  "app.settings.game-options.keybind.key.home": {
+    "message": "בית"
+  },
+  "app.settings.game-options.keybind.key.menu": {
+    "message": "תפריט"
+  },
+  "app.settings.game-options.keybind.key.pause": {
+    "message": "השהה"
+  },
+  "app.settings.game-options.keybind.key.space": {
+    "message": "רווח"
+  },
+  "app.settings.game-options.keybind.key.tab": {
+    "message": "Tab"
+  },
+  "app.settings.game-options.keybind.modifier.alt": {
+    "message": "Alt"
+  },
+  "app.settings.game-options.keybind.modifier.control": {
+    "message": "Ctrl"
+  },
+  "app.settings.game-options.keybind.modifier.shift": {
+    "message": "Shift"
+  },
+  "app.settings.game-options.setting.cape.label": {
+    "message": "גלימה"
+  },
+  "app.settings.game-options.setting.chat-colors.label": {
+    "message": "צבעי צ'אט"
+  },
+  "app.settings.game-options.setting.key-jump.label": {
+    "message": "קפיצה"
+  },
+  "app.settings.game-options.setting.key-sneak.label": {
+    "message": "התגנבות"
+  },
+  "app.settings.game-options.setting.music-volume.label": {
+    "message": "מוזיקה"
+  },
+  "app.settings.game-options.setting.ui-volume.label": {
+    "message": "ממשק"
+  },
+  "app.settings.game-options.setting.vsync.label": {
+    "message": "VSync"
+  },
+  "app.settings.operating-system.macos": {
+    "message": "macOS"
+  },
+  "app.settings.resource-management.maximum-concurrent-downloads.description": {
+    "message": "מספר הקבצים שהאפליקציה יכולה להוריד בו זמנית. יש להוריד מספר זה אם ההורדות אינן אמינות בחיבור שלך. נדרש הפעלה מחדש של האפליקציה."
+  },
+  "app.settings.resource-management.store.cache-limit.unit": {
+    "message": "GiB"
+  },
+  "app.settings.synced-options.choose-sync-source.sync": {
+    "message": "סנכרן"
+  },
+  "app.settings.synced-options.game-settings.retry": {
+    "message": "נסה שוב"
+  },
+  "app.settings.synced-options.game-settings.value-off": {
+    "message": "כבוי"
+  },
+  "app.settings.synced-options.game-settings.value-on": {
+    "message": "פעיל"
+  },
+  "app.settings.synced-options.multiplayer-servers.address": {
+    "message": "כתובת השרת"
   },
   "app.settings.tabs.appearance": {
     "message": "מראה"
@@ -977,8 +1622,29 @@
   "app.settings.tabs.privacy": {
     "message": "פרטיות"
   },
-  "app.settings.tabs.resource-management": {
-    "message": "ניהול משאבים"
+  "app.settings.tabs.window": {
+    "message": "חלון"
+  },
+  "app.skins.apply-button": {
+    "message": "החל"
+  },
+  "app.skins.modal.cape-fallback-name": {
+    "message": "גלימה"
+  },
+  "app.skins.modal.cape-section": {
+    "message": "גלימה"
+  },
+  "app.skins.modal.none-cape-option": {
+    "message": "ללא"
+  },
+  "app.skins.modal.save-skin-button": {
+    "message": "שמור סקין"
+  },
+  "app.synced-content.change.enable-description": {
+    "message": "הפעל זאת בכל המופעים המסונכרנים, או רק במופע זה. הפעלתו כאן בלבד תפעיל עקיפות עבור מופע זה."
+  },
+  "app.synced-content.desync.keep": {
+    "message": "שמור"
   },
   "app.update-popup.body.download-complete": {
     "message": "Modrinth App v{version} סיימה את תהליך ההורדה. יש לרענן כדי לעדכן עכשיו, או באופן אוטומטי בעת סגירת האפליקציה."
@@ -1007,6 +1673,9 @@
   "app.update.complete-toast.title": {
     "message": "גרסה {version} הותקנה בהצלחה!"
   },
+  "app.welcome-screen.skip": {
+    "message": "דלג"
+  },
   "app.world.server-modal.placeholder-address": {
     "message": "example.modrinth.gg"
   },
@@ -1021,6 +1690,9 @@
   },
   "app.world.world-item.offline": {
     "message": "לא מקוון"
+  },
+  "content.shared-instance.disable-bulk-body": {
+    "message": "חלק מהפרויקטים שנבחרו הם חלק מהמופע המשותף. השבתתם משנה רק את העותק המקומי שלך, ועדכוני מופעים משותפים עתידיים עשויים להפעיל אותם מחדש, לשחזר אותם או לשנות אותם שוב."
   },
   "friends.action.add-friend": {
     "message": "הוספת חבר"
@@ -1085,6 +1757,15 @@
   "friends.sign-in-to-add-friends": {
     "message": "אפשר <link>להתחבר לחשבון Modrinth</link> כדי להוסיף חברים ולראות במה הם משחקים!"
   },
+  "installation-settings.relink-shared-instance.modal.server-managed": {
+    "message": "ההתקנה הזו מנוהלת על ידי שרת, לכן היא לא יכולה להיות מקושרת מחדש."
+  },
+  "installation-settings.shared-instance.unpublish-description": {
+    "message": "הסר את המופע המשותף הזה מ-Modrinth והפסק לשלוח עדכונים לכל מי שמשתמש בו. המופע המקומי שלך לא יושפע."
+  },
+  "installation-settings.unpublish-shared-instance.modal.admonition-body": {
+    "message": "פעולה זו מוחקת את המופע המשותף משרתי Modrinth. אנשים המשתמשים בו באפליקציית Modrinth יפסיקו לקבל עדכונים, אך המופע המקומי שלך והתוכן שלו יישארו במכשיר זה."
+  },
   "instance.add-server.add-and-play": {
     "message": "הוסף ושחק"
   },
@@ -1127,114 +1808,6 @@
   "instance.files.save-as": {
     "message": "שמור כ..."
   },
-  "instance.icon-editor.background": {
-    "message": "רקע"
-  },
-  "instance.icon-editor.background.blue": {
-    "message": "כחול"
-  },
-  "instance.icon-editor.background.dark-gray": {
-    "message": "אפור כהה"
-  },
-  "instance.icon-editor.background.dark-green": {
-    "message": "ירוק כהה"
-  },
-  "instance.icon-editor.background.gray": {
-    "message": "אפור"
-  },
-  "instance.icon-editor.background.green": {
-    "message": "ירוק"
-  },
-  "instance.icon-editor.background.indigo": {
-    "message": "אינדיגו"
-  },
-  "instance.icon-editor.background.lavender": {
-    "message": "לבנדר"
-  },
-  "instance.icon-editor.background.light-gray": {
-    "message": "אפור בהיר"
-  },
-  "instance.icon-editor.background.lime": {
-    "message": "ירוק ליים"
-  },
-  "instance.icon-editor.background.orange": {
-    "message": "כתום"
-  },
-  "instance.icon-editor.background.pink": {
-    "message": "ורוד"
-  },
-  "instance.icon-editor.background.purple": {
-    "message": "סגול"
-  },
-  "instance.icon-editor.background.red": {
-    "message": "אדום"
-  },
-  "instance.icon-editor.background.rose": {
-    "message": "רוז"
-  },
-  "instance.icon-editor.background.yellow": {
-    "message": "צהוב"
-  },
-  "instance.icon-editor.description": {
-    "message": "בחר אלמנטים ליצירת סמל אישי."
-  },
-  "instance.icon-editor.recents": {
-    "message": "אחרונים"
-  },
-  "instance.icon-editor.save": {
-    "message": "שמור סמל"
-  },
-  "instance.icon-editor.surprise-me": {
-    "message": "אקראי"
-  },
-  "instance.icon-editor.symbol": {
-    "message": "סמל"
-  },
-  "instance.icon-editor.symbol.backpack": {
-    "message": "תיק גב"
-  },
-  "instance.icon-editor.symbol.blue-shark": {
-    "message": "כריש כחול"
-  },
-  "instance.icon-editor.symbol.bookshelf": {
-    "message": "מדף ספרים"
-  },
-  "instance.icon-editor.symbol.brown-bear": {
-    "message": "דוב חום"
-  },
-  "instance.icon-editor.symbol.cake": {
-    "message": "עוגה"
-  },
-  "instance.icon-editor.symbol.campfire": {
-    "message": "מדורה"
-  },
-  "instance.icon-editor.symbol.chest": {
-    "message": "תיבה"
-  },
-  "instance.icon-editor.symbol.command-block": {
-    "message": "בלוק פקודה"
-  },
-  "instance.icon-editor.symbol.cooking-pot": {
-    "message": "סיר בישול"
-  },
-  "instance.icon-editor.symbol.couch": {
-    "message": "ספה"
-  },
-  "instance.icon-editor.symbol.crafting-table": {
-    "message": "שולחן מלאכה"
-  },
-  "instance.icon-editor.symbol.creeper": {
-    "message": "קריפר"
-  },
-  "instance.icon-editor.symbol.enchanting-table": {
-    "message": "שולחן כישופים"
-  },
-  "instance.icon-editor.symbol.ender-chest": {
-    "message": "תיבת אנדר"
-  },
-  "instance.icon-editor.symbol.ender-dragon": {
-    "message": "דרקון אנדר"
-  },
   "instance.server-modal.address": {
     "message": "כתובת"
   },
@@ -1246,6 +1819,9 @@
   },
   "instance.server-modal.resource-pack": {
     "message": "חבילת משאבים"
+  },
+  "instance.settings.sidebar.label.game": {
+    "message": "משחק"
   },
   "instance.settings.tabs.general": {
     "message": "כללי"
@@ -1286,8 +1862,17 @@
   "instance.settings.tabs.general.edit-icon.select": {
     "message": "בחירת סמל"
   },
+  "instance.settings.tabs.general.icon": {
+    "message": "סמל"
+  },
   "instance.settings.tabs.general.name": {
     "message": "שם"
+  },
+  "instance.settings.tabs.general.update-channel.alpha": {
+    "message": "אלפא"
+  },
+  "instance.settings.tabs.general.update-channel.beta": {
+    "message": "בטא"
   },
   "instance.settings.tabs.hooks.post-exit": {
     "message": "לאחר יציאה"
@@ -1325,6 +1910,12 @@
   "instance.settings.tabs.java.hooks": {
     "message": "התחברויות"
   },
+  "instance.settings.tabs.sharing": {
+    "message": "שיתוף"
+  },
+  "instance.settings.tabs.syncing": {
+    "message": "מסנכרן"
+  },
   "instance.settings.tabs.window.fullscreen": {
     "message": "מסך מלא"
   },
@@ -1340,6 +1931,9 @@
   "instance.settings.tabs.window.height.enter": {
     "message": "הכנס גובה..."
   },
+  "instance.settings.tabs.window.label": {
+    "message": "חלון"
+  },
   "instance.settings.tabs.window.width": {
     "message": "רוחב"
   },
@@ -1349,14 +1943,29 @@
   "instance.settings.tabs.window.width.enter": {
     "message": "הכנס רוחב..."
   },
+  "instance.shared-instance.error.title": {
+    "message": "משהו השתבש"
+  },
   "instance.worlds.a_minecraft_server": {
     "message": "שרת מיינקראפט"
+  },
+  "instance.worlds.actions.label": {
+    "message": "פעולות עולם"
   },
   "instance.worlds.cant_connect": {
     "message": "לא יכול להתחבר אל השרת"
   },
   "instance.worlds.copy_address": {
     "message": "העתק כתובת"
+  },
+  "instance.worlds.desync-server.keep": {
+    "message": "שמור"
+  },
+  "instance.worlds.desync-server.remove": {
+    "message": "מחק"
+  },
+  "instance.worlds.desync_server": {
+    "message": "בטל סנכרון"
   },
   "instance.worlds.dont_show_on_home": {
     "message": "אל תציג בדף הבית"
@@ -1373,6 +1982,9 @@
   "instance.worlds.linked_server": {
     "message": "מנוהל על ידי פרויקט שרת"
   },
+  "instance.worlds.more-options": {
+    "message": "עוד אפשרויות"
+  },
   "instance.worlds.no_contact": {
     "message": "לא ניתן ליצור קשר עם השרת"
   },
@@ -1385,11 +1997,44 @@
   "instance.worlds.play_instance": {
     "message": "שחק בהתקנה"
   },
+  "instance.worlds.shortcut-created": {
+    "message": "קיצור דרך נוצר"
+  },
+  "instance.worlds.shortcut-creation-failed": {
+    "message": "נכשל ביצירת קיצור דרך"
+  },
   "instance.worlds.view_instance": {
     "message": "הצג התקנה"
   },
   "instance.worlds.world_in_use": {
     "message": "עולם בשימוש"
+  },
+  "minecraft-account.add-account": {
+    "message": "הוסף חשבון"
+  },
+  "minecraft-account.not-signed-in": {
+    "message": "לא מחובר"
+  },
+  "minecraft-account.remove-account": {
+    "message": "מחק חשבון"
+  },
+  "minecraft-account.select-account": {
+    "message": "בחר חשבון"
+  },
+  "minecraft-required.get-support": {
+    "message": "קבל תמיכה"
+  },
+  "modal.modrinth-account-required.signing-in-header": {
+    "message": "מתחבר"
+  },
+  "onboarding-checklist.title": {
+    "message": "בואו נתחיל"
+  },
+  "project.server.status.offline": {
+    "message": "לא מקוון"
+  },
+  "project.server.status.online": {
+    "message": "מקוון"
   },
   "search.filter.locked.instance": {
     "message": "מסופק על ידי ההתקנה"
@@ -1405,5 +2050,14 @@
   },
   "search.filter.locked.server-environment.title": {
     "message": "ניתן להוסיף רק מודים בצד הלקוח לשרת"
+  },
+  "search.filter.locked.server.sync": {
+    "message": "סנכרון מול השרת"
+  },
+  "settings.sidebar.label.account": {
+    "message": "חשבון"
+  },
+  "settings.sidebar.label.display": {
+    "message": "תצוגה"
   }
 }

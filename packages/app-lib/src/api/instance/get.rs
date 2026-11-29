@@ -224,7 +224,9 @@ fn instance_metadata_from_settings(
 		link: settings.link,
 		shared_instance: None,
 		quarantined: false,
-		group_ids: crate::state::instance_groups::group_ids_for(&instance.id),
+		content_locked: false,
+		launch_blocked: false,
+		group_ids: settings.group_ids,
 		synced_options: settings.synced_options,
 		launch_overrides: settings.launch_overrides,
 	}

@@ -2,14 +2,16 @@
 use super::io::{self, IOError};
 use crate::event::LoadingBarId;
 use crate::event::emit::emit_loading;
+use crate::state::content_store::ContentStore;
+use crate::util::content_hash::{ContentHasher, temporary_file};
 use crate::{ErrorKind, LabrinthError};
+use anyhow::{Context, bail};
 use bytes::Bytes;
 use chrono::{DateTime, TimeDelta, Utc};
-use eyre::{Context, eyre};
 use governor::clock::{Clock, DefaultClock};
 use governor::{DefaultDirectRateLimiter, Quota, RateLimiter};
 use parking_lot::Mutex;
-use rand::Rng;
+use rand::RngExt;
 use reqwest::Method;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -22,7 +24,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant, SystemTime};
 use tokio::sync::Semaphore;
 use tokio::{fs::File, io::AsyncReadExt, io::AsyncWriteExt};
-use tracing::{debug, info};
+use tracing::{debug, info, warn};
 
 pub const DOWNLOAD_META_HEADER: &str = "modrinth-download-meta";
 
@@ -164,8 +166,8 @@ impl FenceInner {
             .checked_mul(self.block_factor)
             .unwrap_or(Self::BLOCK_DURATION_MAX_BASE);
 
-        let delta_seconds = (max - min).as_seconds_f64()
-            * rand::thread_rng().gen_range(0.0..=1.0);
+        let delta_seconds =
+            (max - min).as_seconds_f64() * rand::rng().random_range(0.0..=1.0);
         let duration =
             min + TimeDelta::milliseconds((delta_seconds * 1000.0) as i64);
 
@@ -192,6 +194,17 @@ static GLOBAL_FETCH_FENCE: LazyLock<FetchFence> =
     });
 
 const API_RETRY_AFTER_FALLBACK: Duration = Duration::from_secs(60);
+const LOCAL_API_RATE_LIMIT_WAIT: Duration = Duration::from_secs(30);
+
+tokio::task_local! {
+    static WAIT_FOR_LOCAL_API_RATE_LIMIT: ();
+}
+
+pub(crate) async fn wait_for_local_api_rate_limit<F: Future>(
+    future: F,
+) -> F::Output {
+    WAIT_FOR_LOCAL_API_RATE_LIMIT.scope((), future).await
+}
 
 // This means the unit recovery time will be:
 // replenish one unit time in seconds = (60 / (units recovered per minute))
@@ -243,11 +256,9 @@ impl ApiRateLimit {
             );
             self.block_for(retry_after);
 
-            let retry_in_seconds = self
-                .retry_in_seconds()
-                .unwrap_or_else(|| duration_seconds_ceil(retry_after));
+            let retry_in = self.retry_in().unwrap_or(retry_after);
 
-            return Err(ErrorKind::Ratelimited { retry_in_seconds }.into());
+            bail!(ErrorKind::RateLimited { retry_in });
         }
 
         self.ensure_not_blocked()
@@ -272,15 +283,15 @@ impl ApiRateLimit {
 
         self.block_for(retry_after);
 
-        Some(ErrorKind::Ratelimited {
-            retry_in_seconds: self.retry_in_seconds().unwrap_or(0),
+        Some(ErrorKind::RateLimited {
+            retry_in: self.retry_in().unwrap_or_default(),
         })
     }
 
     fn ensure_not_blocked(&self) -> crate::Result<()> {
-        if let Some(retry_in_seconds) = self.retry_in_seconds() {
+        if let Some(retry_in) = self.retry_in() {
             debug!("Hit builtin rate limiter; blocking");
-            return Err(ErrorKind::Ratelimited { retry_in_seconds }.into());
+            bail!(ErrorKind::RateLimited { retry_in });
         }
 
         Ok(())
@@ -297,14 +308,14 @@ impl ApiRateLimit {
         }
     }
 
-    fn retry_in_seconds(&self) -> Option<u64> {
+    fn retry_in(&self) -> Option<Duration> {
         let mut block_until = self.block_until.lock();
         let remaining = (*block_until)?.checked_duration_since(Instant::now());
 
         if let Some(remaining) = remaining
             && !remaining.is_zero()
         {
-            return Some(duration_seconds_ceil(remaining));
+            return Some(remaining);
         }
 
         *block_until = None;
@@ -322,12 +333,6 @@ fn parse_retry_after(value: &str, now: SystemTime) -> Option<Duration> {
 
     let retry_at = httpdate::parse_http_date(value).ok()?;
     Some(retry_at.duration_since(now).unwrap_or(Duration::ZERO))
-}
-
-fn duration_seconds_ceil(duration: Duration) -> u64 {
-    duration
-        .as_secs()
-        .saturating_add(u64::from(duration.subsec_nanos() > 0))
 }
 
 fn reqwest_client_builder_with_timeout() -> reqwest::ClientBuilder {
@@ -482,14 +487,67 @@ pub type FetchProgressFn<'a> = dyn FnMut(
 
 #[derive(Clone, Debug)]
 pub struct DownloadedFile {
-    path: Arc<tempfile::TempPath>,
+    path: DownloadedFilePath,
     pub size: u64,
-    pub sha1: String,
+    pub sha512: String,
+    pub reused: bool,
+}
+
+#[derive(Clone, Debug)]
+enum DownloadedFilePath {
+    Temporary(Arc<tempfile::TempPath>),
+    Stored(crate::state::content_store::StoredFileHandle),
 }
 
 impl DownloadedFile {
     pub fn path(&self) -> &Path {
-        self.path.as_ref().as_ref()
+        match &self.path {
+            DownloadedFilePath::Temporary(path) => path.as_ref().as_ref(),
+            DownloadedFilePath::Stored(stored_file) => &stored_file.path,
+        }
+    }
+
+    pub(crate) fn from_stored_file(
+        stored_file: crate::state::content_store::StoredFileHandle,
+        reused: bool,
+    ) -> Self {
+        Self {
+            reused,
+            size: stored_file.metadata.size as u64,
+            sha512: stored_file.metadata.sha512.clone(),
+            path: DownloadedFilePath::Stored(stored_file),
+        }
+    }
+
+    pub(crate) fn into_staged(self) -> crate::Result<StagedDownload> {
+        let DownloadedFilePath::Temporary(path) = self.path else {
+            bail!(ErrorKind::InputError(
+                "stored content cannot be staged again".to_string(),
+            ));
+        };
+        let path = Arc::try_unwrap(path).map_err(|_| {
+            ErrorKind::InputError(
+                "downloaded content is still in use and cannot be published"
+                    .to_string(),
+            )
+        })?;
+        Ok(StagedDownload {
+            path,
+            size: self.size,
+            sha512: self.sha512,
+        })
+    }
+
+    pub(crate) async fn store_file(
+        &self,
+        content_store: &ContentStore,
+    ) -> crate::Result<crate::state::content_store::StoredFileHandle> {
+        match &self.path {
+            DownloadedFilePath::Stored(stored_file) => Ok(stored_file.clone()),
+            DownloadedFilePath::Temporary(_) => {
+                content_store.store_file(self.path()).await
+            }
+        }
     }
 
     pub async fn copy_to(
@@ -498,11 +556,9 @@ impl DownloadedFile {
         semaphore: &IoSemaphore,
     ) -> crate::Result<()> {
         let _permit = semaphore.0.acquire().await?;
-        let parent = path.parent().ok_or_else(|| {
-            ErrorKind::InputError(
-                "Download destination has no parent directory".to_string(),
-            )
-        })?;
+        let parent = path.parent().ok_or(ErrorKind::InputError(
+            "download destination has no parent directory".to_string(),
+        ))?;
         io::create_dir_all(parent).await?;
         let parent = parent.to_path_buf();
         let temporary = tokio::task::spawn_blocking(move || {
@@ -510,7 +566,8 @@ impl DownloadedFile {
                 .map(|file| file.into_temp_path())
         })
         .await??;
-        io::copy(self.path(), &temporary).await?;
+        crate::state::content_store::writable_copy(self.path(), &temporary)
+            .await?;
         let path = path.to_path_buf();
         tokio::task::spawn_blocking(move || {
             temporary
@@ -520,6 +577,13 @@ impl DownloadedFile {
         .await??;
         Ok(())
     }
+}
+
+#[derive(Debug)]
+pub(crate) struct StagedDownload {
+    pub(crate) path: tempfile::TempPath,
+    pub(crate) size: u64,
+    pub(crate) sha512: String,
 }
 
 enum FetchBody {
@@ -536,6 +600,7 @@ pub async fn fetch_file(
     semaphore: &FetchSemaphore,
     exec: impl sqlx::Executor<'_, Database = sqlx::Sqlite>,
     progress: Option<&mut FetchProgressFn<'_>>,
+    staging: &Path,
 ) -> crate::Result<DownloadedFile> {
     let body = fetch_advanced_with_target(
         Method::GET,
@@ -552,6 +617,7 @@ pub async fn fetch_file(
         &INSECURE_REQWEST_CLIENT,
         progress,
         true,
+        Some(staging),
     )
     .await?;
     match body {
@@ -560,7 +626,8 @@ pub async fn fetch_file(
     }
 }
 
-pub async fn fetch_file_mirrors(
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn fetch_file_mirrors_in(
     mirrors: &[&str],
     sha1: Option<&str>,
     download_meta: Option<&DownloadMeta>,
@@ -568,11 +635,10 @@ pub async fn fetch_file_mirrors(
     semaphore: &FetchSemaphore,
     exec: impl sqlx::Executor<'_, Database = sqlx::Sqlite> + Copy,
     mut progress: Option<&mut FetchProgressFn<'_>>,
+    staging: Option<&Path>,
 ) -> crate::Result<DownloadedFile> {
     if mirrors.is_empty() {
-        return Err(
-            ErrorKind::InputError("No mirrors provided!".to_string()).into()
-        );
+        bail!(ErrorKind::InputError("no mirrors provided".to_string()));
     }
     for (index, mirror) in mirrors.iter().enumerate() {
         let body = fetch_advanced_with_target(
@@ -590,6 +656,7 @@ pub async fn fetch_file_mirrors(
             &REQWEST_CLIENT,
             progress.as_deref_mut(),
             true,
+            staging,
         )
         .await;
         match body {
@@ -649,6 +716,7 @@ pub(crate) async fn fetch_checked_file(
 	semaphore: &FetchSemaphore,
 	progress: Option<&mut FetchProgressFn<'_>>,
 	stall_timeout: Duration,
+	staging: &Path,
 ) -> Result<DownloadedFile, CheckedFileFailure> {
 	let _permit = semaphore.0.acquire().await
 		.map_err(|error| CheckedFileFailure::Fatal(error.into()))?;
@@ -668,8 +736,8 @@ pub(crate) async fn fetch_checked_file(
 		},
 	)).await.map_err(|_| CheckedFileFailure::timeout())?
 		.map_err(|error| {
-			let (retryable, stalled) = match error.raw.as_ref() {
-				ErrorKind::FetchError(inner) => (inner.is_timeout() || inner.is_connect() || inner.is_body(), inner.is_timeout()),
+			let (retryable, stalled) = match crate::error_kinds(&error).next() {
+				Some(ErrorKind::FetchError(inner)) => (inner.is_timeout() || inner.is_connect() || inner.is_body(), inner.is_timeout()),
 				_ => (false, false),
 			};
 			if retryable {
@@ -697,14 +765,15 @@ pub(crate) async fn fetch_checked_file(
 		});
 	}
 	let file = read_file_response_with_policy(
-		response, progress, Some((deadline, stall_timeout)), Some(expected_size),
+		response, progress, Some((deadline, stall_timeout)), Some(expected_size), Some(staging),
 	).await?;
-	validate_checked_file(file, sha1, expected_size)
+	validate_checked_file(file, sha1, expected_size).await
 }
 
-fn validate_checked_file(file: DownloadedFile, sha1: &str, expected_size: u64) -> Result<DownloadedFile, CheckedFileFailure> {
-	if !file.sha1.eq_ignore_ascii_case(sha1) {
-		return Err(CheckedFileFailure::Rejected(ErrorKind::HashError(file.sha1.clone(), sha1.to_string()).into()));
+async fn validate_checked_file(file: DownloadedFile, sha1: &str, expected_size: u64) -> Result<DownloadedFile, CheckedFileFailure> {
+	let actual_hash = sha1_file_async(file.path()).await.map_err(CheckedFileFailure::Fatal)?.1;
+	if !actual_hash.eq_ignore_ascii_case(sha1) {
+		return Err(CheckedFileFailure::Rejected(ErrorKind::HashError(actual_hash, sha1.to_string()).into()));
 	}
 	if file.size != expected_size {
 		return Err(CheckedFileFailure::Rejected(ErrorKind::FSError(format!(
@@ -717,8 +786,9 @@ fn validate_checked_file(file: DownloadedFile, sha1: &str, expected_size: u64) -
 async fn read_file_response(
 	response: reqwest::Response,
 	progress: Option<&mut FetchProgressFn<'_>>,
+	staging: Option<&Path>,
 ) -> crate::Result<DownloadedFile> {
-	read_file_response_with_policy(response, progress, None, None).await
+	read_file_response_with_policy(response, progress, None, None, staging).await
 		.map_err(CheckedFileFailure::into_error)
 }
 
@@ -727,24 +797,20 @@ async fn read_file_response_with_policy(
 	mut progress: Option<&mut FetchProgressFn<'_>>,
 	mut timing: Option<(tokio::time::Instant, Duration)>,
 	size_limit: Option<u64>,
+	staging: Option<&Path>,
 ) -> Result<DownloadedFile, CheckedFileFailure> {
 	use futures::StreamExt;
-	let path = tokio::task::spawn_blocking(|| {
-		tempfile::NamedTempFile::new().map(|file| file.into_temp_path())
-	}).await.map_err(|error| CheckedFileFailure::Fatal(error.into()))?
-		.map_err(|error| CheckedFileFailure::Fatal(error.into()))?;
-	let mut file = File::create(&path).await
-		.map_err(|error| CheckedFileFailure::Fatal(error.into()))?;
+	let (mut file, path) = temporary_file(staging).await.map_err(CheckedFileFailure::Fatal)?;
 	let total = response.content_length().unwrap_or(0);
 	let mut stream = response.bytes_stream();
-	let mut hasher = sha1_smol::Sha1::new();
+	let mut hasher = ContentHasher::default();
 	let mut size = 0_u64;
 	loop {
 		let next = if let Some((deadline, _)) = timing {
-			tokio::time::timeout_at(deadline, stream.next()).await
-				.map_err(|_| CheckedFileFailure::timeout())?
+			tokio::time::timeout_at(deadline, crate::install::control::download_step(stream.next())).await
+				.map_err(|_| CheckedFileFailure::timeout())?.map_err(CheckedFileFailure::Fatal)?
 		} else {
-			stream.next().await
+			crate::install::control::download_step(stream.next()).await.map_err(CheckedFileFailure::Fatal)?
 		};
 		let Some(chunk) = next else { break };
 		let chunk = chunk.map_err(CheckedFileFailure::network)?;
@@ -765,9 +831,9 @@ async fn read_file_response_with_policy(
 			progress(size, total).await.map_err(CheckedFileFailure::Fatal)?;
 		}
 	}
-	file.flush().await.map_err(|error| CheckedFileFailure::Fatal(error.into()))?;
+	file.sync_all().await.map_err(|error| CheckedFileFailure::Fatal(error.into()))?;
 	drop(file);
-	Ok(DownloadedFile { path: Arc::new(path), size, sha1: hasher.hexdigest() })
+	Ok(DownloadedFile { path: DownloadedFilePath::Temporary(Arc::new(path)), size, sha512: hasher.finish(size).sha512, reused: false })
 }
 
 #[cfg(test)]
@@ -797,7 +863,7 @@ mod checked_file_tests {
 	async fn first_byte_stall_is_retryable() {
 		let response = response(vec![(Duration::from_millis(100), b"1234")]).await;
 		let timeout = Duration::from_millis(20);
-		let error = read_file_response_with_policy(response, None, Some((tokio::time::Instant::now() + timeout, timeout)), Some(4)).await.unwrap_err();
+		let error = read_file_response_with_policy(response, None, Some((tokio::time::Instant::now() + timeout, timeout)), Some(4), None).await.unwrap_err();
 		assert!(matches!(error, CheckedFileFailure::Retryable { stalled: true, .. }));
 	}
 
@@ -810,22 +876,22 @@ mod checked_file_tests {
 			(Duration::from_millis(40), b"4"),
 		]).await;
 		let timeout = Duration::from_millis(100);
-		let file = read_file_response_with_policy(response, None, Some((tokio::time::Instant::now() + timeout, timeout)), Some(4)).await.unwrap();
+		let file = read_file_response_with_policy(response, None, Some((tokio::time::Instant::now() + timeout, timeout)), Some(4), None).await.unwrap();
 		assert_eq!(std::fs::read(file.path()).unwrap(), b"1234");
 		let mut hasher = sha1_smol::Sha1::new();
 		hasher.update(b"1234");
-		assert_eq!(file.sha1, hasher.hexdigest());
+		assert_eq!(sha1_file_async(file.path()).await.unwrap().1, hasher.hexdigest());
 	}
 
 	#[tokio::test]
 	async fn size_and_hash_rejection_never_publish_a_file() {
 		let response = response(vec![(Duration::ZERO, b"1234")]).await;
-		assert!(matches!(read_file_response_with_policy(response, None, None, Some(3)).await, Err(CheckedFileFailure::Rejected(_))));
+		assert!(matches!(read_file_response_with_policy(response, None, None, Some(3), None).await, Err(CheckedFileFailure::Rejected(_))));
 		let response = self::response(vec![(Duration::ZERO, b"1234")]).await;
-		let file = read_file_response_with_policy(response, None, None, Some(4)).await.unwrap();
-		let hash = file.sha1.clone();
-		assert!(matches!(validate_checked_file(file.clone(), &"0".repeat(40), 4), Err(CheckedFileFailure::Rejected(_))));
-		assert!(matches!(validate_checked_file(file, &hash, 5), Err(CheckedFileFailure::Rejected(_))));
+		let file = read_file_response_with_policy(response, None, None, Some(4), None).await.unwrap();
+		let hash = sha1_file_async(file.path()).await.unwrap().1;
+		assert!(matches!(validate_checked_file(file.clone(), &"0".repeat(40), 4).await, Err(CheckedFileFailure::Rejected(_))));
+		assert!(matches!(validate_checked_file(file, &hash, 5).await, Err(CheckedFileFailure::Rejected(_))));
 	}
 
 	#[tokio::test]
@@ -834,8 +900,33 @@ mod checked_file_tests {
 		let mut stop = |_current: u64, _total: u64| -> Pin<Box<dyn Future<Output = crate::Result<()>> + Send>> {
 			Box::pin(async { Err(ErrorKind::InputError("cancelled by progress reporter".into()).into()) })
 		};
-		assert!(matches!(read_file_response_with_policy(response, Some(&mut stop), None, Some(4)).await, Err(CheckedFileFailure::Fatal(_))));
+		assert!(matches!(read_file_response_with_policy(response, Some(&mut stop), None, Some(4), None).await, Err(CheckedFileFailure::Fatal(_))));
 	}
+}
+
+pub(crate) async fn fetch_content_file(
+    state: &crate::State,
+    mirrors: &[&str],
+    sha512: Option<&str>,
+    size: Option<u64>,
+    download_meta: Option<&DownloadMeta>,
+    progress: Option<&mut FetchProgressFn<'_>>,
+) -> crate::Result<DownloadedFile> {
+    let acquired = state
+        .content_store
+        .get_or_download_file(
+            mirrors,
+            sha512,
+            size,
+            download_meta,
+            &state.fetch_semaphore,
+            progress,
+        )
+        .await?;
+    Ok(DownloadedFile::from_stored_file(
+        acquired.stored_file,
+        acquired.reused,
+    ))
 }
 
 async fn read_memory_response(
@@ -845,20 +936,24 @@ async fn read_memory_response(
     mut progress: Option<&mut FetchProgressFn<'_>>,
 ) -> crate::Result<Bytes> {
     let total_size = response.content_length();
-    if (loading_bar.is_none() && progress.is_none()) || total_size.is_none() {
-        return response
-            .bytes()
-            .await
-            .wrap_err_with(|| eyre!("failed to read response body from {url}"))
-            .map_err(Into::into);
+    if ((loading_bar.is_none() && progress.is_none()) || total_size.is_none())
+        && crate::install::control::CURRENT_INSTALL
+            .try_with(|_| ())
+            .is_err()
+    {
+        return response.bytes().await.with_context(|| {
+            format!("failed to read response body from {url}")
+        });
     }
     use futures::StreamExt;
     let total_size = total_size.unwrap_or(0);
     let mut stream = response.bytes_stream();
     let mut bytes = Vec::new();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.wrap_err_with(|| {
-            eyre!("failed to read response body from {url}")
+    while let Some(chunk) =
+        crate::install::control::download_step(stream.next()).await?
+    {
+        let chunk = chunk.with_context(|| {
+            format!("failed to read response body from {url}")
         })?;
         bytes.extend_from_slice(&chunk);
         if let Some((bar, total)) = loading_bar
@@ -1111,12 +1206,24 @@ async fn fetch_advanced_with_client_and_progress(
         client,
         progress,
         false,
+        None,
     )
     .await?;
     match body {
         FetchBody::Memory(bytes) => Ok(bytes),
         FetchBody::File(_) => unreachable!("requested an in-memory response"),
     }
+}
+
+/// Whether `url` points at the Modrinth CDN, compared by scheme and exact
+/// domain so that look-alike hosts such as `cdn.modrinth.com.example.com`
+/// never receive the user's credentials.
+fn is_modrinth_cdn_url(url: &str) -> bool {
+    let url = url::Url::parse(url);
+
+    url.is_ok_and(|url| {
+        url.domain() == Some("cdn.modrinth.com") && url.scheme() == "https"
+    })
 }
 
 async fn fetch_advanced_with_target(
@@ -1134,17 +1241,22 @@ async fn fetch_advanced_with_target(
     client: &reqwest::Client,
     mut progress: Option<&mut FetchProgressFn<'_>>,
     to_file: bool,
+    file_staging: Option<&Path>,
 ) -> crate::Result<FetchBody> {
-    let _permit = semaphore.0.acquire().await?;
-
     let is_api_url = url.starts_with(env!("MODRINTH_API_URL"))
         || url.starts_with(env!("MODRINTH_API_URL_V3"));
     let fence_key = if is_api_url { uri_path } else { None };
+    let wait_for_local_rate_limit = is_api_url
+        && (crate::install::control::CURRENT_INSTALL
+            .try_with(|_| ())
+            .is_ok()
+            || WAIT_FOR_LOCAL_API_RATE_LIMIT.try_with(|_| ()).is_ok());
+    let mut rate_limit_deadline = None;
 
     let creds = if header
         .as_ref()
         .is_none_or(|x| &*x.0.to_lowercase() != "authorization")
-        && (url.starts_with("https://cdn.modrinth.com") || is_api_url)
+        && (is_modrinth_cdn_url(url) || is_api_url)
     {
         crate::state::ModrinthCredentials::get_active(exec).await?
     } else {
@@ -1155,18 +1267,55 @@ async fn fetch_advanced_with_target(
         .map(|m| (DOWNLOAD_META_HEADER.to_string(), m.to_header_value()));
 
     for attempt in 1..=(FETCH_ATTEMPTS + 1) {
-        if is_api_url {
-            GLOBAL_API_RATE_LIMIT.check()?;
-        }
-
         if let Some(fence_key) = fence_key
             && GLOBAL_FETCH_FENCE.is_blocked(fence_key)
         {
-            return Err(ErrorKind::ApiIsDownError(
+            bail!(ErrorKind::ApiIsDownError(
                 GLOBAL_FETCH_FENCE.latest_block_minutes(),
-            )
-            .into());
+            ));
         }
+
+        let _permit = loop {
+            let permit =
+                crate::install::control::download_step(semaphore.0.acquire())
+                    .await??;
+            if is_api_url && let Err(error) = GLOBAL_API_RATE_LIMIT.check() {
+                let retry_after =
+                    GLOBAL_API_RATE_LIMIT.retry_in().unwrap_or_default();
+                if wait_for_local_rate_limit {
+                    let deadline =
+                        rate_limit_deadline.get_or_insert_with(|| {
+                            Instant::now() + LOCAL_API_RATE_LIMIT_WAIT
+                        });
+                    if retry_after
+                        <= deadline.saturating_duration_since(Instant::now())
+                    {
+                        drop(permit);
+                        crate::install::control::download_step(
+                            tokio::time::sleep(retry_after),
+                        )
+                        .await?;
+                        continue;
+                    }
+                }
+                warn!(
+                    request_path = %url.split('?').next().unwrap_or(url),
+                    ?uri_path,
+                    attempt,
+                    error = %error,
+                    "Modrinth API request blocked by local rate limiter"
+                );
+                return Err(error);
+            }
+            if let Some(fence_key) = fence_key
+                && GLOBAL_FETCH_FENCE.is_blocked(fence_key)
+            {
+                bail!(ErrorKind::ApiIsDownError(
+                    GLOBAL_FETCH_FENCE.latest_block_minutes(),
+                ));
+            }
+            break permit;
+        };
 
         let mut req = client.request(method.clone(), url);
 
@@ -1189,13 +1338,31 @@ async fn fetch_advanced_with_target(
             req = req.header(name.as_str(), value.as_str());
         }
 
-        let result = req.send().await;
+        let result = crate::install::control::download_step(async {
+            if let Some(fence_key) = fence_key
+                && GLOBAL_FETCH_FENCE.is_blocked(fence_key)
+            {
+                bail!(ErrorKind::ApiIsDownError(
+                    GLOBAL_FETCH_FENCE.latest_block_minutes(),
+                ));
+            }
+            Ok::<_, crate::Error>(req.send().await)
+        })
+        .await??;
         match result {
             Ok(resp) => {
                 if is_api_url
                     && let Some(error) =
                         GLOBAL_API_RATE_LIMIT.handle_response(&resp)
                 {
+                    warn!(
+                        request_path = %url.split('?').next().unwrap_or(url),
+                        ?uri_path,
+                        attempt,
+                        retry_after = ?resp.headers().get(reqwest::header::RETRY_AFTER),
+                        error = %error,
+                        "Modrinth API returned HTTP 429"
+                    );
                     return Err(error.into());
                 }
 
@@ -1219,15 +1386,19 @@ async fn fetch_advanced_with_target(
                         error.method = Some(method.as_str().to_string());
                         error.url = Some(url.to_string());
                         error.route = uri_path.map(str::to_string);
-                        return Err(ErrorKind::LabrinthError(error).into());
+                        return Err(error.into());
                     }
                     return Err(backup_error.into());
                 }
 
                 let bytes = if to_file {
-                    read_file_response(resp, progress.as_deref_mut())
-                        .await
-                        .map(FetchBody::File)
+                    read_file_response(
+                        resp,
+                        progress.as_deref_mut(),
+                        file_staging,
+                    )
+                    .await
+                    .map(FetchBody::File)
                 } else {
                     read_memory_response(
                         resp,
@@ -1245,17 +1416,18 @@ async fn fetch_advanced_with_target(
                             FetchBody::Memory(bytes) => {
                                 sha1_async(bytes.clone()).await?
                             }
-                            FetchBody::File(file) => file.sha1.clone(),
+                            FetchBody::File(file) => {
+                                sha1_file_async(file.path()).await?.1
+                            }
                         };
                         if &*hash != sha1 {
                             if attempt <= FETCH_ATTEMPTS {
                                 continue;
                             } else {
-                                return Err(ErrorKind::HashError(
+                                bail!(ErrorKind::HashError(
                                     sha1.to_string(),
                                     hash,
-                                )
-                                .into());
+                                ));
                             }
                         }
                     }
@@ -1294,9 +1466,7 @@ pub async fn fetch_mirrors(
     exec: impl sqlx::Executor<'_, Database = sqlx::Sqlite> + Copy,
 ) -> crate::Result<Bytes> {
     if mirrors.is_empty() {
-        return Err(
-            ErrorKind::InputError("No mirrors provided!".to_string()).into()
-        );
+        bail!(ErrorKind::InputError("no mirrors provided".to_string()));
     }
 
     for (index, mirror) in mirrors.iter().enumerate() {
@@ -1378,6 +1548,36 @@ pub async fn write(
     Ok(())
 }
 
+pub async fn write_atomic(
+    path: &Path,
+    bytes: &[u8],
+    semaphore: &IoSemaphore,
+) -> crate::Result<()> {
+    let _permit = semaphore.0.acquire().await?;
+    let parent = path.parent().ok_or(ErrorKind::InputError(
+        "write destination has no parent directory".to_string(),
+    ))?;
+    io::create_dir_all(parent).await?;
+
+    let (mut file, temporary) = temporary_file(Some(parent)).await?;
+    file.write_all(bytes)
+        .await
+        .map_err(|e| IOError::with_path(e, path))?;
+    file.flush()
+        .await
+        .map_err(|e| IOError::with_path(e, path))?;
+    drop(file);
+
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        temporary
+            .persist(&path)
+            .map_err(|error| IOError::with_path(error.error, &path))
+    })
+    .await??;
+    Ok(())
+}
+
 pub async fn copy(
     src: impl AsRef<Path>,
     dest: impl AsRef<Path>,
@@ -1455,6 +1655,25 @@ pub async fn sha1_file_async_with_progress(
 mod tests {
     use super::*;
     use chrono::{TimeDelta, Utc};
+
+    #[test]
+    fn test_modrinth_cdn_url_matches_exact_domain() {
+        assert!(is_modrinth_cdn_url(
+            "https://cdn.modrinth.com/data/AANobbMI/versions/1/sodium.jar"
+        ));
+        assert!(is_modrinth_cdn_url("https://cdn.modrinth.com:443/data/x"));
+        assert!(is_modrinth_cdn_url("https://CDN.modrinth.com/data/x"));
+
+        assert!(!is_modrinth_cdn_url(
+            "https://cdn.modrinth.com.example.com/data/x"
+        ));
+        assert!(!is_modrinth_cdn_url(
+            "https://cdn.modrinth.com@example.com/"
+        ));
+        assert!(!is_modrinth_cdn_url("https://cdn.modrinth.comexample.com/"));
+        assert!(!is_modrinth_cdn_url("http://cdn.modrinth.com/data/x"));
+        assert!(!is_modrinth_cdn_url("not a url"));
+    }
 
     #[test]
     fn test_fence_block_after_4_fails() {

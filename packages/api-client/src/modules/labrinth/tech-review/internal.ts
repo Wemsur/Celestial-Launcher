@@ -239,6 +239,7 @@ export class LabrinthTechReviewInternalModule extends AbstractModule {
 			version: 'internal',
 			method: 'PATCH',
 			body: data,
+			timeout: 30_000,
 		})
 	}
 
@@ -250,6 +251,7 @@ export class LabrinthTechReviewInternalModule extends AbstractModule {
 			version: 'internal',
 			method: 'POST',
 			body: data,
+			timeout: 30_000,
 		})
 	}
 
@@ -304,6 +306,33 @@ export class LabrinthTechReviewInternalModule extends AbstractModule {
 	): Promise<Labrinth.TechReview.Internal.ProjectReportResponse> {
 		return this.client.request<Labrinth.TechReview.Internal.ProjectReportResponse>(
 			`/moderation/tech-review/project/${projectId}`,
+			{
+				api: 'labrinth',
+				version: 'internal',
+				method: 'GET',
+			},
+		)
+	}
+
+	public async getUsersFlaggedProjects(
+		userIds: string[],
+	): Promise<Record<string, Labrinth.TechReview.Internal.FlaggedProject[]>> {
+		return this.client.request<Record<string, Labrinth.TechReview.Internal.FlaggedProject[]>>(
+			'/moderation/tech-review/users/flagged-projects',
+			{
+				api: 'labrinth',
+				version: 'internal',
+				method: 'GET',
+				params: { ids: JSON.stringify(userIds) },
+			},
+		)
+	}
+
+	public async getOrganizationFlaggedProjects(
+		organizationId: string,
+	): Promise<Labrinth.TechReview.Internal.FlaggedProject[]> {
+		return this.client.request<Labrinth.TechReview.Internal.FlaggedProject[]>(
+			`/moderation/tech-review/organization/${organizationId}/flagged-projects`,
 			{
 				api: 'labrinth',
 				version: 'internal',

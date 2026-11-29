@@ -14,7 +14,7 @@ import NavButton from "@/components/ui/NavButton.vue";
 import { instance_listener } from '@/helpers/events.js'
 import { list } from '@/helpers/instance'
 import { library_default_path, library_list } from '@/helpers/library'
-import { useRootBreadcrumb } from '@/providers/breadcrumbs'
+import { useRootBreadcrumb } from '@/shared/breadcrumbs'
 
 const { handleError } = injectNotificationManager()
 const showCreationModal = inject('showCreationModal')

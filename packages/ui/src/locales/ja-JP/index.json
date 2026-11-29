@@ -2,39 +2,6 @@
   "action.no-permission": {
     "defaultMessage": "権限がありません。"
   },
-  "affiliate.create.button": {
-    "defaultMessage": "アフィリエイトリンクを作成"
-  },
-  "affiliate.create.header": {
-    "defaultMessage": "新しいアフィリエイトコードを作成中"
-  },
-  "affiliate.create.title.description": {
-    "defaultMessage": "流入元が分かる名前を付けてください！"
-  },
-  "affiliate.create.title.label": {
-    "defaultMessage": "アフィリエイトリンクのタイトル"
-  },
-  "affiliate.create.title.placeholder": {
-    "defaultMessage": "例：YouTube"
-  },
-  "affiliate.create.user.description": {
-    "defaultMessage": "アフィリエイトコードを作成するユーザー名"
-  },
-  "affiliate.create.user.placeholder": {
-    "defaultMessage": "ユーザー名を入力…"
-  },
-  "affiliate.createdBy": {
-    "defaultMessage": "{user}によって作成"
-  },
-  "affiliate.creating.button": {
-    "defaultMessage": "アフィリエイトリンクを作成中…"
-  },
-  "affiliate.revoke": {
-    "defaultMessage": "アフィリエイトリンクを無効化"
-  },
-  "affiliate.viewAnalytics": {
-    "defaultMessage": "アナリティクスを表示"
-  },
   "app.appearance-settings.native-decorations.description": {
     "defaultMessage": "OS標準のタイトルバーとウィンドウ操作ボタンを使用します。反映にはアプリの再起動が必要です。"
   },
@@ -62,9 +29,6 @@
   "billing.resubscribe-modal.cancel": {
     "defaultMessage": "キャンセル"
   },
-  "billing.resubscribe-modal.cpus": {
-    "defaultMessage": "CPU {sharedCpus}コア (共有)"
-  },
   "billing.resubscribe-modal.description": {
     "defaultMessage": "<server-name>{serverName}</server-name> への再登録を行おうとしています。登録が再開され、サーバーは中断なく稼働し続けます。"
   },
@@ -77,26 +41,17 @@
   "billing.resubscribe-modal.failed-load": {
     "defaultMessage": "サブスクリプション情報の読み込みに失敗しました。"
   },
-  "billing.resubscribe-modal.interval": {
-    "defaultMessage": "{intervalOption, select, fiveDays {/5日} monthly {/月} quarterly {/3ヵ月} yearly {/年} other {{interval}}}"
+  "billing.resubscribe-modal.plan.large": {
+    "defaultMessage": "プレミアム"
   },
-  "billing.resubscribe-modal.next-charge": {
-    "defaultMessage": "次回の請求は<charge-date>{date}</charge-date>です。"
+  "billing.resubscribe-modal.plan.medium": {
+    "defaultMessage": "レギュラー"
   },
-  "billing.resubscribe-modal.plan-label": {
-    "defaultMessage": "プラン"
-  },
-  "billing.resubscribe-modal.ram": {
-    "defaultMessage": "{ramGb}GB RAM"
+  "billing.resubscribe-modal.plan.small": {
+    "defaultMessage": "ライト"
   },
   "billing.resubscribe-modal.resubscribe": {
     "defaultMessage": "もう一度購読する"
-  },
-  "billing.resubscribe-modal.storage": {
-    "defaultMessage": "ストレージ {storageGb}GB"
-  },
-  "billing.resubscribe-modal.title": {
-    "defaultMessage": "サーバーに再登録"
   },
   "browse.advanced-filters.apply-saved-preferences": {
     "defaultMessage": "保存した設定を適用"
@@ -152,9 +107,6 @@
   "button.add-server-to-instance": {
     "defaultMessage": "インスタンスにサーバーを追加"
   },
-  "button.affiliate-links": {
-    "defaultMessage": "アフィリエイトリンク"
-  },
   "button.analytics": {
     "defaultMessage": "統計"
   },
@@ -205,6 +157,9 @@
   },
   "button.download": {
     "defaultMessage": "ダウンロード"
+  },
+  "button.download-files": {
+    "defaultMessage": "ファイルをダウンロード"
   },
   "button.downloading": {
     "defaultMessage": "ダウンロード中"
@@ -259,9 +214,6 @@
   },
   "button.refresh": {
     "defaultMessage": "更新"
-  },
-  "button.reinstall-modpack": {
-    "defaultMessage": "Modパックを再インストール"
   },
   "button.remove": {
     "defaultMessage": "削除する"
@@ -365,6 +317,15 @@
   "collections.label.private": {
     "defaultMessage": "非公開"
   },
+  "console.actions.collapse": {
+    "defaultMessage": "折りたたむ"
+  },
+  "console.actions.expand": {
+    "defaultMessage": "展開する"
+  },
+  "console.actions.share": {
+    "defaultMessage": "共有"
+  },
   "content-type.content.lowercase": {
     "defaultMessage": "コンテンツ"
   },
@@ -377,8 +338,11 @@
   "content.card.select-project": {
     "defaultMessage": "{project}を選択"
   },
-  "content.card.uploaded": {
-    "defaultMessage": "アップロードしました"
+  "content.card.sync-update-pending": {
+    "defaultMessage": "一部の同期済みコピーは変更待機状態です。原因としては、インスタンスが実行中である。バージョンが凍結されているまたは互換性がない。すでに独自のコピーが含まれている。であると考えられます。"
+  },
+  "content.card.synced": {
+    "defaultMessage": "インスタンス間で同期済み"
   },
   "content.confirm-bulk-update.admonition-body": {
     "defaultMessage": "プロジェクトを互換性のある最新バージョンにアップデートしてもよろしいですか？ 1つずつアップデートすることをおすすめします。"
@@ -478,9 +442,6 @@
   },
   "content.diff-modal.added-count": {
     "defaultMessage": "{count} 件追加されました"
-  },
-  "content.diff-modal.config-files-updated": {
-    "defaultMessage": "設定変更"
   },
   "content.diff-modal.diff-type.added": {
     "defaultMessage": "追加 (依存関係)"
@@ -635,9 +596,6 @@
   "content.managed-card.view-content": {
     "defaultMessage": "コンテンツを表示"
   },
-  "content.metadata-filter.author": {
-    "defaultMessage": "作者"
-  },
   "content.metadata-filter.environment": {
     "defaultMessage": "環境"
   },
@@ -662,17 +620,8 @@
   "content.metadata-filter.update.available": {
     "defaultMessage": "更新が利用可能"
   },
-  "content.metadata-filter.warning.client-depends": {
-    "defaultMessage": "クライアントはファイルに依存します"
-  },
   "content.metadata-filter.warning.client-only": {
     "defaultMessage": "クライアント専用コンテンツ"
-  },
-  "content.metadata-filter.warning.client-retained": {
-    "defaultMessage": "クライアントファイルが保存されました"
-  },
-  "content.metadata-filter.warning.none": {
-    "defaultMessage": "警告はありません"
   },
   "content.metadata-filter.warnings": {
     "defaultMessage": "警告"
@@ -700,6 +649,12 @@
   },
   "content.page-layout.failed-to-load": {
     "defaultMessage": "コンテンツの読み込みに失敗しました"
+  },
+  "content.page-layout.failed-to-load-changelog": {
+    "defaultMessage": "更新履歴の読み込みに失敗しました"
+  },
+  "content.page-layout.failed-to-load-updates": {
+    "defaultMessage": "利用可能なアップデートを読み込めませんでした"
   },
   "content.page-layout.filter.add": {
     "defaultMessage": "フィルター"
@@ -927,7 +882,7 @@
     "defaultMessage": "デフォルト"
   },
   "creation-flow.modal.final-config.generator-settings.description": {
-    "defaultMessage": "カスタムスーパーフラットの地層など、高度なワールドカスタマイズに使用されます"
+    "defaultMessage": "カスタムスーパーフラットの地層などの高度なワールドカスタマイズに使用されます。"
   },
   "creation-flow.modal.final-config.generator-settings.flat": {
     "defaultMessage": "フラット"
@@ -1011,13 +966,16 @@
     "defaultMessage": "Modパックをインポート"
   },
   "creation-flow.modal.modpack.known-modpack.prompt": {
-    "defaultMessage": "インストールしたいMODパックは既に決まっていますか？"
+    "defaultMessage": "インストールしたいModパックは既に決まっていますか？"
   },
   "creation-flow.modal.modpack.search.no-results": {
     "defaultMessage": "見つかりません"
   },
   "creation-flow.modal.modpack.search.placeholder": {
     "defaultMessage": "Modパックを検索"
+  },
+  "creation-flow.modal.project.known-project.prompt": {
+    "defaultMessage": "すでにプレイしたいものがありますか？"
   },
   "creation-flow.modal.project.search.create-instance": {
     "defaultMessage": "インスタンスを作成する"
@@ -1029,10 +987,10 @@
     "defaultMessage": "一致する結果が見つかりませんでした"
   },
   "creation-flow.modal.project.search.placeholder": {
-    "defaultMessage": "Mod、Modpackなどを検索"
+    "defaultMessage": "Mod、Modパックなどを検索"
   },
   "creation-flow.modal.setup-type.option.custom-setup.description": {
-    "defaultMessage": "ローダーとゲームのバージョンを選択して、最初から始めましょう"
+    "defaultMessage": "ローダーとゲームのバージョンを選択して、最初から始める。"
   },
   "creation-flow.modal.setup-type.option.custom-setup.title": {
     "defaultMessage": "カスタム設定"
@@ -1044,19 +1002,19 @@
     "defaultMessage": "インスタンスをインポート"
   },
   "creation-flow.modal.setup-type.option.modpack-base.description": {
-    "defaultMessage": "プロジェクトを選択してください。最新バージョンを使用します。"
+    "defaultMessage": "プロジェクトを選択して最新バージョンを使用します。"
   },
   "creation-flow.modal.setup-type.option.modpack-base.title": {
-    "defaultMessage": "ModまたはModpackから開始"
+    "defaultMessage": "ModまたはModパックから開始"
   },
   "creation-flow.modal.setup-type.option.upload-modpack.description": {
-    "defaultMessage": ".mrpackファイルからmodpackをインストールします"
+    "defaultMessage": "端末の.mrpackファイルからModパックをインストールします。"
   },
   "creation-flow.modal.setup-type.option.upload-modpack.title": {
-    "defaultMessage": "Modpackをアップロード"
+    "defaultMessage": "Modパックをアップロード"
   },
   "creation-flow.modal.setup-type.option.vanilla-minecraft.description": {
-    "defaultMessage": "MODやプラグインを一切使用していない、クラシックなMinecraft。"
+    "defaultMessage": "Modやプラグインを一切使用していない、クラシックなMinecraft。"
   },
   "creation-flow.modal.setup-type.option.vanilla-minecraft.title": {
     "defaultMessage": "マインクラフト"
@@ -1084,6 +1042,9 @@
   },
   "creation-flow.title.set-up-server": {
     "defaultMessage": "サーバーの設定"
+  },
+  "empty-state.upload-versions.description": {
+    "defaultMessage": "バージョンをアップロードしたら戻ってきてください。"
   },
   "external-files.permissions-card.add-files-modal.confirm": {
     "defaultMessage": "{count, plural, other {ファイルを追加}}"
@@ -1209,7 +1170,7 @@
     "defaultMessage": "帰属情報を保存"
   },
   "external-files.permissions-card.editor.select-license-label": {
-    "defaultMessage": "ライセンスを選んでください…"
+    "defaultMessage": "ライセンスを検索…"
   },
   "external-files.permissions-card.editor.type-label": {
     "defaultMessage": "パーミッションの理由"
@@ -1252,6 +1213,9 @@
   },
   "external-files.permissions-card.last-updated": {
     "defaultMessage": "{date}に{user}によって更新されました"
+  },
+  "external-files.permissions-card.license.all-rights": {
+    "defaultMessage": "All Rights Reserved/No License"
   },
   "external-files.permissions-card.license.unknown": {
     "defaultMessage": "不明"
@@ -1370,6 +1334,12 @@
   "external-project-license-status.yes": {
     "defaultMessage": "はい"
   },
+  "file-button.file-too-large.description": {
+    "defaultMessage": "ファイル {filename} が大きすぎます。最大ファイルサイズは {maxSize} です。"
+  },
+  "file-button.file-too-large.title": {
+    "defaultMessage": "ファイルが大きすぎます"
+  },
   "files.conflict-modal.header": {
     "defaultMessage": "概要を書き出す"
   },
@@ -1422,7 +1392,7 @@
     "defaultMessage": "アーカイブ名"
   },
   "files.create-zip-modal.required": {
-    "defaultMessage": "アーカイブ名を入力してください"
+    "defaultMessage": "アーカイブ名を入力してください。"
   },
   "files.delete-modal.deleting-name": {
     "defaultMessage": "\"{name}\"を削除中"
@@ -1595,9 +1565,6 @@
   "files.navbar.home": {
     "defaultMessage": "ホーム"
   },
-  "files.navbar.install-curseforge-pack": {
-    "defaultMessage": "CurseForgeのmodpackをインストールする"
-  },
   "files.navbar.new-file": {
     "defaultMessage": "新しいファイル"
   },
@@ -1730,24 +1697,6 @@
   "files.validation.name-required": {
     "defaultMessage": "名前は必須です。"
   },
-  "files.zip-url-modal.backup-name": {
-    "defaultMessage": "CurseForgeのmodpackをインストール"
-  },
-  "files.zip-url-modal.cf-header": {
-    "defaultMessage": "CurseForgeのmodpackをインストールする"
-  },
-  "files.zip-url-modal.cf-not-found-text": {
-    "defaultMessage": "そのURLでCurseForge modpackが見つかりませんでした。"
-  },
-  "files.zip-url-modal.cf-not-found-title": {
-    "defaultMessage": "CurseForge modpackが見つかりません"
-  },
-  "files.zip-url-modal.enter-link": {
-    "defaultMessage": "リンクを入力"
-  },
-  "files.zip-url-modal.error-cf-url": {
-    "defaultMessage": "URLはCurseForgeのmodpackバージョンのURLである必要があります。"
-  },
   "files.zip-url-modal.error-url-invalid": {
     "defaultMessage": "URLは有効である必要があります。"
   },
@@ -1759,24 +1708,6 @@
   },
   "files.zip-url-modal.install-failed-title": {
     "defaultMessage": "インストールに失敗"
-  },
-  "files.zip-url-modal.step-copy-description": {
-    "defaultMessage": "バージョンページのURLをコピーして、以下に貼り付けてください。"
-  },
-  "files.zip-url-modal.step-copy-title": {
-    "defaultMessage": "URLをコピー"
-  },
-  "files.zip-url-modal.step-find-description": {
-    "defaultMessage": "CurseForgeを閲覧して、目的のMODパックを探してください。"
-  },
-  "files.zip-url-modal.step-find-title": {
-    "defaultMessage": "Modパックを探す"
-  },
-  "files.zip-url-modal.step-select-description": {
-    "defaultMessage": "「ファイル」タブを開き、インストールするバージョンを選択してください。"
-  },
-  "files.zip-url-modal.step-select-title": {
-    "defaultMessage": "バージョンを選択"
   },
   "files.zip-url-modal.unknown-error": {
     "defaultMessage": "不明なエラーが発生しました"
@@ -1931,12 +1862,6 @@
   "hosting.content.failed-to-bulk-delete": {
     "defaultMessage": "コンテンツの削除に失敗しました"
   },
-  "hosting.content.failed-to-bulk-disable": {
-    "defaultMessage": "コンテンツの無効化に失敗しました"
-  },
-  "hosting.content.failed-to-bulk-enable": {
-    "defaultMessage": "コンテンツの有効化に失敗しました"
-  },
   "hosting.content.failed-to-bulk-update": {
     "defaultMessage": "コンテンツの更新に失敗しました"
   },
@@ -1951,9 +1876,6 @@
   },
   "hosting.content.failed-to-remove": {
     "defaultMessage": "コンテンツの削除に失敗しました"
-  },
-  "hosting.content.failed-to-toggle": {
-    "defaultMessage": "{name}の切り替えに失敗しました"
   },
   "hosting.content.failed-to-unlink": {
     "defaultMessage": "Modパックのリンク解除に失敗しました"
@@ -2000,9 +1922,6 @@
   "hosting.loader.reset-server": {
     "defaultMessage": "サーバーをリセット"
   },
-  "hosting.loader.reset-server-description": {
-    "defaultMessage": "サーバー上のすべてのデータ（ワールド、MOD、設定ファイルなど）を削除します。バックアップは保持され、復元可能です。"
-  },
   "hosting.loader.reset-to-onboarding-button": {
     "defaultMessage": "オンボーディング画面にリセット"
   },
@@ -2018,8 +1937,14 @@
   "hosting.loader.reset-to-onboarding-success-title": {
     "defaultMessage": "サーバーがオンボーディングにリセットされました"
   },
-  "hosting.loader.support-options-title": {
-    "defaultMessage": "サポートオプション"
+  "hosting.save-banner.resolve-errors": {
+    "defaultMessage": "保存する前に変更内容のエラーを解決してください。"
+  },
+  "hosting.settings.properties.motd-profanity": {
+    "defaultMessage": "Minecraftの使用ガイドラインにより、サーバーのMOTDには言葉遣いを含めることができません。検出された：“{value}”。"
+  },
+  "hosting.settings.properties.motd-profanity-save-error": {
+    "defaultMessage": "Minecraftの使用ガイドラインにより、サーバーのMOTD には言葉遣いを含めることができません。検出された: “{value}”"
   },
   "hosting.specs.burst": {
     "defaultMessage": "{cpus}個のCPUに増加"
@@ -2234,12 +2159,6 @@
   "installation-settings.platform-lock-tooltip": {
     "defaultMessage": "ローダーを切り替えるにはサーバをリセットする必要があります。"
   },
-  "installation-settings.reinstall-modpack.description": {
-    "defaultMessage": "Modパックを再インストールすると、{type}のコンテンツは元の状態にリセットされ、追加したModやコンテンツは削除されます。"
-  },
-  "installation-settings.reinstall-modpack.title": {
-    "defaultMessage": "Modパックを再インストール"
-  },
   "installation-settings.reinstalling-modpack": {
     "defaultMessage": "Modパックを再インストール中"
   },
@@ -2315,6 +2234,219 @@
   "instance.confirm-repair.server-label": {
     "defaultMessage": "サーバー"
   },
+  "instance.icon-editor.background": {
+    "defaultMessage": "背景"
+  },
+  "instance.icon-editor.background.blue": {
+    "defaultMessage": "青色"
+  },
+  "instance.icon-editor.background.dark-gray": {
+    "defaultMessage": "濃い灰色"
+  },
+  "instance.icon-editor.background.dark-green": {
+    "defaultMessage": "濃い緑色"
+  },
+  "instance.icon-editor.background.gray": {
+    "defaultMessage": "灰色"
+  },
+  "instance.icon-editor.background.green": {
+    "defaultMessage": "緑色"
+  },
+  "instance.icon-editor.background.indigo": {
+    "defaultMessage": "藍色"
+  },
+  "instance.icon-editor.background.lavender": {
+    "defaultMessage": "ラベンダー色"
+  },
+  "instance.icon-editor.background.light-gray": {
+    "defaultMessage": "薄灰色"
+  },
+  "instance.icon-editor.background.lime": {
+    "defaultMessage": "黄緑色"
+  },
+  "instance.icon-editor.background.orange": {
+    "defaultMessage": "橙色"
+  },
+  "instance.icon-editor.background.pink": {
+    "defaultMessage": "桃色"
+  },
+  "instance.icon-editor.background.purple": {
+    "defaultMessage": "紫色"
+  },
+  "instance.icon-editor.background.red": {
+    "defaultMessage": "赤色"
+  },
+  "instance.icon-editor.background.rose": {
+    "defaultMessage": "薔薇色"
+  },
+  "instance.icon-editor.background.yellow": {
+    "defaultMessage": "黄色"
+  },
+  "instance.icon-editor.description": {
+    "defaultMessage": "要素を組み合わせてカスタムアイコンを作成しましょう。"
+  },
+  "instance.icon-editor.recents": {
+    "defaultMessage": "最近使用したアイコン"
+  },
+  "instance.icon-editor.save": {
+    "defaultMessage": "アイコンを保存"
+  },
+  "instance.icon-editor.surprise-me": {
+    "defaultMessage": "ランダム化"
+  },
+  "instance.icon-editor.symbol": {
+    "defaultMessage": "記号"
+  },
+  "instance.icon-editor.symbol.backpack": {
+    "defaultMessage": "リュック"
+  },
+  "instance.icon-editor.symbol.beacon": {
+    "defaultMessage": "ビーコン"
+  },
+  "instance.icon-editor.symbol.blue-shark": {
+    "defaultMessage": "ブルーシャーク"
+  },
+  "instance.icon-editor.symbol.bookshelf": {
+    "defaultMessage": "本棚"
+  },
+  "instance.icon-editor.symbol.brown-bear": {
+    "defaultMessage": "ブラウンベア"
+  },
+  "instance.icon-editor.symbol.cake": {
+    "defaultMessage": "ケーキ"
+  },
+  "instance.icon-editor.symbol.campfire": {
+    "defaultMessage": "焚き火"
+  },
+  "instance.icon-editor.symbol.chest": {
+    "defaultMessage": "チェスト"
+  },
+  "instance.icon-editor.symbol.cogwheel": {
+    "defaultMessage": "歯車"
+  },
+  "instance.icon-editor.symbol.command-block": {
+    "defaultMessage": "コマンドブロック"
+  },
+  "instance.icon-editor.symbol.cooking-pot": {
+    "defaultMessage": "鍋"
+  },
+  "instance.icon-editor.symbol.couch": {
+    "defaultMessage": "ソファー"
+  },
+  "instance.icon-editor.symbol.crafting-table": {
+    "defaultMessage": "作業台"
+  },
+  "instance.icon-editor.symbol.create-wrench": {
+    "defaultMessage": "レンチ"
+  },
+  "instance.icon-editor.symbol.creeper": {
+    "defaultMessage": "クリーパー"
+  },
+  "instance.icon-editor.symbol.enchanting-table": {
+    "defaultMessage": "エンチャントテーブル"
+  },
+  "instance.icon-editor.symbol.ender-chest": {
+    "defaultMessage": "エンダーチェスト"
+  },
+  "instance.icon-editor.symbol.ender-dragon": {
+    "defaultMessage": "エンダードラゴン"
+  },
+  "instance.icon-editor.symbol.engine": {
+    "defaultMessage": "エンジン"
+  },
+  "instance.icon-editor.symbol.fabric": {
+    "defaultMessage": "Fabric"
+  },
+  "instance.icon-editor.symbol.forge": {
+    "defaultMessage": "Forge"
+  },
+  "instance.icon-editor.symbol.furnace": {
+    "defaultMessage": "かまど"
+  },
+  "instance.icon-editor.symbol.gizmo": {
+    "defaultMessage": "Gizmo"
+  },
+  "instance.icon-editor.symbol.globe": {
+    "defaultMessage": "地球儀"
+  },
+  "instance.icon-editor.symbol.grass-block": {
+    "defaultMessage": "草ブロック"
+  },
+  "instance.icon-editor.symbol.lantern": {
+    "defaultMessage": "ランタン"
+  },
+  "instance.icon-editor.symbol.moobloom": {
+    "defaultMessage": "ムーブルーム"
+  },
+  "instance.icon-editor.symbol.mr-pack": {
+    "defaultMessage": "Mr Pack"
+  },
+  "instance.icon-editor.symbol.neoforge": {
+    "defaultMessage": "NeoForge"
+  },
+  "instance.icon-editor.symbol.orb": {
+    "defaultMessage": "オーブ"
+  },
+  "instance.icon-editor.symbol.oxygen-distributor": {
+    "defaultMessage": "酸素分配機"
+  },
+  "instance.icon-editor.symbol.pancakes": {
+    "defaultMessage": "パンケーキ"
+  },
+  "instance.icon-editor.symbol.pickaxe": {
+    "defaultMessage": "ツルハシ"
+  },
+  "instance.icon-editor.symbol.poke-ball": {
+    "defaultMessage": "モンスターボール"
+  },
+  "instance.icon-editor.symbol.quilt": {
+    "defaultMessage": "Quilt"
+  },
+  "instance.icon-editor.symbol.redstone-block": {
+    "defaultMessage": "レッドストーンブロック"
+  },
+  "instance.icon-editor.symbol.sculk-sensor": {
+    "defaultMessage": "スカルクセンサー"
+  },
+  "instance.icon-editor.symbol.skeleton": {
+    "defaultMessage": "スケルトン"
+  },
+  "instance.icon-editor.symbol.skillet": {
+    "defaultMessage": "フライパン"
+  },
+  "instance.icon-editor.symbol.slime-block": {
+    "defaultMessage": "スライムブロック"
+  },
+  "instance.icon-editor.symbol.space-helmet": {
+    "defaultMessage": "宇宙ヘルメット"
+  },
+  "instance.icon-editor.symbol.sticky-piston": {
+    "defaultMessage": "粘着ピストン"
+  },
+  "instance.icon-editor.symbol.sword": {
+    "defaultMessage": "剣"
+  },
+  "instance.icon-editor.symbol.terminal": {
+    "defaultMessage": "ターミナル"
+  },
+  "instance.icon-editor.symbol.tiny-potato": {
+    "defaultMessage": "小さなジャガイモ"
+  },
+  "instance.icon-editor.symbol.tire": {
+    "defaultMessage": "タイヤ"
+  },
+  "instance.icon-editor.symbol.tnt": {
+    "defaultMessage": "TNT"
+  },
+  "instance.icon-editor.symbol.wrenth-rinth": {
+    "defaultMessage": "Modrinthのレンチ"
+  },
+  "instance.icon-editor.symbol.zombie": {
+    "defaultMessage": "ゾンビ"
+  },
+  "instance.icon-editor.title": {
+    "defaultMessage": "アイコンエディター"
+  },
   "instance.worlds.game_mode.adventure": {
     "defaultMessage": "アドベンチャーモード"
   },
@@ -2378,6 +2510,9 @@
   "instances.content-install.show-unavailable": {
     "defaultMessage": "利用できない場合でも表示"
   },
+  "instances.managed-content-modal.disabled": {
+    "defaultMessage": "無効化済み"
+  },
   "instances.managed-content-modal.download-file": {
     "defaultMessage": "ファイルをダウンロード"
   },
@@ -2387,11 +2522,8 @@
   "instances.managed-content-modal.empty-title": {
     "defaultMessage": "コンテンツが見つかりません"
   },
-  "instances.managed-content-modal.external-content": {
-    "defaultMessage": "外部コンテンツ"
-  },
-  "instances.managed-content-modal.external-content-description": {
-    "defaultMessage": "このファイルは Modrinth 上で公開されていません"
+  "instances.managed-content-modal.enabled": {
+    "defaultMessage": "有効化済み"
   },
   "instances.managed-content-modal.header": {
     "defaultMessage": "コンテンツを管理"
@@ -2488,15 +2620,6 @@
   },
   "label.changes-saved": {
     "defaultMessage": "変更が保存されました"
-  },
-  "label.client-depends-warning": {
-    "defaultMessage": "このMODはクライアント側のMODに依存しているため、サーバーの起動時に問題が発生する可能性があります。"
-  },
-  "label.client-only-warning": {
-    "defaultMessage": "これはクライアント側のMODであり、サーバーの起動時に問題を引き起こす可能性があります。"
-  },
-  "label.client-retained-warning": {
-    "defaultMessage": "これは依存関係としてインストールされたクライアント側のMODであり、サーバーの起動時に問題を引き起こす可能性があります。"
   },
   "label.collections": {
     "defaultMessage": "コレクション"
@@ -2888,9 +3011,6 @@
   "markdown-editor.markdown-formatting-support": {
     "defaultMessage": "これは<markdown-link>マークダウン</markdown-link>をサポートしています。"
   },
-  "markdown-editor.max-length.label": {
-    "defaultMessage": "最大の長さ："
-  },
   "markdown-editor.max-length.unlimited": {
     "defaultMessage": "無限"
   },
@@ -3233,23 +3353,32 @@
   "profile.button.create-project": {
     "defaultMessage": "プロジェクトを作成"
   },
+  "profile.button.force-password-reset": {
+    "defaultMessage": "パスワードを強制的にリセットする"
+  },
   "profile.button.info": {
     "defaultMessage": "ユーザーの詳細を表示"
+  },
+  "profile.button.lock": {
+    "defaultMessage": "アカウントをロック"
   },
   "profile.button.manage-projects": {
     "defaultMessage": "プロジェクトを管理"
   },
-  "profile.button.remove-affiliate": {
-    "defaultMessage": "アフィリエイトから削除"
+  "profile.button.reset-2fa": {
+    "defaultMessage": "二要素認証をリセットする"
   },
-  "profile.button.set-affiliate": {
-    "defaultMessage": "アフィリエイトに設定"
+  "profile.button.revoke-sessions": {
+    "defaultMessage": "すべてのセッションを取り消す"
   },
   "profile.button.shared-instances": {
     "defaultMessage": "共有インスタンスを表示"
   },
   "profile.button.unblock": {
     "defaultMessage": "ブロック解除"
+  },
+  "profile.button.unlock": {
+    "defaultMessage": "アカウントのロックを解除"
   },
   "profile.details.error.github-popup-blocked": {
     "defaultMessage": "Modrinth でのポップアップを許可してから、もう一度お試しください。"
@@ -3278,11 +3407,44 @@
   "profile.details.label.payment-methods": {
     "defaultMessage": "支払い方法"
   },
+  "profile.details.label.view-github-profile": {
+    "defaultMessage": "プロフィールを表示"
+  },
+  "profile.details.title": {
+    "defaultMessage": "ユーザー詳細"
+  },
+  "profile.details.tooltip.email-not-verified": {
+    "defaultMessage": "メール認証がされていません"
+  },
+  "profile.details.tooltip.email-verified": {
+    "defaultMessage": "メール認証済み"
+  },
+  "profile.error.load-description": {
+    "defaultMessage": "ユーザープロファイルを読み込めませんでした。"
+  },
   "profile.error.not-found": {
     "defaultMessage": "ユーザーが見つかりません"
   },
+  "profile.force-password-reset.admonition-body": {
+    "defaultMessage": "{username}のパスワードはすぐに削除され、すべてのデバイスでログアウトされます。 そして、新しいものを設定するリンクが下記のメールに送信されます。 メールを変更すると、アカウント上のメールが置き換わります。 リンクは24時間後に有効期限が切れ、アカウントがロックされている間でも使用できます。"
+  },
+  "profile.force-password-reset.button": {
+    "defaultMessage": "パスワードをリセットする"
+  },
+  "profile.force-password-reset.email-label": {
+    "defaultMessage": "アカウントのメールアドレス"
+  },
   "profile.label.badges": {
     "defaultMessage": "バッジ"
+  },
+  "profile.label.collection": {
+    "defaultMessage": "コレクション"
+  },
+  "profile.label.no-collections": {
+    "defaultMessage": "このユーザーはコレクションがありません！"
+  },
+  "profile.label.no-collections-auth-description": {
+    "defaultMessage": "まだコレクションがないようです。"
   },
   "profile.label.no-projects": {
     "defaultMessage": "このユーザーはまだプロジェクトがありません！"
@@ -3295,6 +3457,18 @@
   },
   "profile.official-account": {
     "defaultMessage": "Modrinth 公式アカウント"
+  },
+  "profile.reset-2fa.admonition-body": {
+    "defaultMessage": "{username}の認証コードとバックアップコードが削除され、通知されます。本人確認後にのみこれを行います。"
+  },
+  "profile.reset-2fa.admonition-title": {
+    "defaultMessage": "二要素認証を解除しますか？"
+  },
+  "profile.reset-2fa.button": {
+    "defaultMessage": "2要素認証をリセットする"
+  },
+  "profile.unblock-user.error-description": {
+    "defaultMessage": "このユーザーのブロック解除中にエラーが発生しました。もう一度やり直してください。"
   },
   "profile.unblock-user.success-title": {
     "defaultMessage": "ユーザーのブロックを解除しました"
@@ -3318,7 +3492,7 @@
     "defaultMessage": "サーバー"
   },
   "project-card.environment.singleplayer": {
-    "defaultMessage": "シングルプレイヤー"
+    "defaultMessage": "シングルプレイ"
   },
   "project-type.all": {
     "defaultMessage": "すべて"
@@ -3336,22 +3510,22 @@
     "defaultMessage": "データパック"
   },
   "project-type.mod.capital": {
-    "defaultMessage": "{count, plural, other{#個のMod}}"
+    "defaultMessage": "{count, plural, other {Mod}}"
   },
   "project-type.mod.category": {
     "defaultMessage": "Mod"
   },
   "project-type.mod.lowercase": {
-    "defaultMessage": "{count, plural, other{#個のMod}}"
+    "defaultMessage": "{count, plural, other {mod}}"
   },
   "project-type.modpack.capital": {
-    "defaultMessage": "{count}個のModパック"
+    "defaultMessage": "{count, plural, other {Modパック}}"
   },
   "project-type.modpack.category": {
     "defaultMessage": "Modパック"
   },
   "project-type.modpack.lowercase": {
-    "defaultMessage": "{count}個のModパック"
+    "defaultMessage": "{count, plural, other {Modパック}}"
   },
   "project-type.plugin.capital": {
     "defaultMessage": "プラグイン"
@@ -3360,16 +3534,16 @@
     "defaultMessage": "プラグイン"
   },
   "project-type.plugin.lowercase": {
-    "defaultMessage": "{count}個のプラグイン"
+    "defaultMessage": "{count, plural, other {プラグイン}}"
   },
   "project-type.project.capital": {
-    "defaultMessage": "{count}個のプロジェクト"
+    "defaultMessage": "{count, plural, other {プロジェクト}}"
   },
   "project-type.project.category": {
     "defaultMessage": "プロジェクト"
   },
   "project-type.project.lowercase": {
-    "defaultMessage": "{count}個のプロジェクト"
+    "defaultMessage": "{count, plural, other {プロジェクト}}"
   },
   "project-type.resourcepack.capital": {
     "defaultMessage": "リソースパック"
@@ -3381,13 +3555,13 @@
     "defaultMessage": "リソースパック"
   },
   "project-type.server.capital": {
-    "defaultMessage": "{count, plural,one {台のサーバー}other {台のサーバー}}"
+    "defaultMessage": "{count, plural, other {サーバー}}"
   },
   "project-type.server.category": {
     "defaultMessage": "サーバー"
   },
   "project-type.server.lowercase": {
-    "defaultMessage": "{count, plural,one {台のサーバー}other {台のサーバー}}"
+    "defaultMessage": "{count, plural, other {サーバー}}"
   },
   "project-type.shader.capital": {
     "defaultMessage": "シェーダー"
@@ -3414,10 +3588,10 @@
     "defaultMessage": "サーバー側"
   },
   "project.about.compatibility.environments.singleplayer": {
-    "defaultMessage": "シングルプレイヤー"
+    "defaultMessage": "シングルプレイ"
   },
   "project.about.compatibility.environments.singleplayer-only": {
-    "defaultMessage": "シングルプレイヤー専用"
+    "defaultMessage": "シングルプレイ専用"
   },
   "project.about.compatibility.game.minecraftJava": {
     "defaultMessage": "Minecraft: Java Edition"
@@ -3588,10 +3762,10 @@
     "defaultMessage": "全ての機能はサーバー側で実行され、バニラクライアントと互換性があります。シングルプレイの内部サーバーでも動作します。"
   },
   "project.environment.server-only.title": {
-    "defaultMessage": "サーバー側のみ、シングルプレイヤーでも動作します"
+    "defaultMessage": "サーバー側のみ、シングルプレイでも動作します"
   },
   "project.environment.singleplayer-only.description": {
-    "defaultMessage": "シングルプレイヤーまたはマルチプレイヤーサーバーに接続されていないときに機能します。"
+    "defaultMessage": "シングルプレイまたはマルチプレイサーバーに接続されていないときに機能します。"
   },
   "project.environment.singleplayer-only.title": {
     "defaultMessage": "シングルプレイのみ"
@@ -3908,8 +4082,11 @@
   "project.settings.disclosures.ai.types-text": {
     "defaultMessage": "テキスト"
   },
+  "project.settings.disclosures.telemetry.consent-always-active": {
+    "defaultMessage": "常にアクティブ"
+  },
   "project.settings.disclosures.title": {
-    "defaultMessage": "開示"
+    "defaultMessage": "開示事項"
   },
   "project.settings.environment.client_and_server.description": {
     "defaultMessage": "部分的ではありますが、クライアント側とサーバー側の両方にいくつかの機能があります。"
@@ -3969,13 +4146,13 @@
     "defaultMessage": "全ての機能はサーバー側で実行され、バニラクライアントと互換性があります。"
   },
   "project.settings.environment.server_only.supports_singleplayer.title": {
-    "defaultMessage": "シングルプレイヤーでも動作"
+    "defaultMessage": "シングルプレイでも動作"
   },
   "project.settings.environment.server_only.title": {
     "defaultMessage": "サーバー側のみ"
   },
   "project.settings.environment.singleplayer.description": {
-    "defaultMessage": "シングルプレイヤーまたはマルチプレイヤーサーバーに接続されていないときに機能します。"
+    "defaultMessage": "シングルプレイまたはマルチプレイサーバーに接続されていないときに機能します。"
   },
   "project.settings.environment.singleplayer.title": {
     "defaultMessage": "シングルプレイのみ"
@@ -4049,6 +4226,9 @@
   "project.versions.channel.release.symbol": {
     "defaultMessage": "R"
   },
+  "project.versions.filter.channel": {
+    "defaultMessage": "チャンネル"
+  },
   "project.versions.filter.toggle-tooltip": {
     "defaultMessage": "{filter}のフィルターを切り替える"
   },
@@ -4106,8 +4286,20 @@
   "report.item-type.version": {
     "defaultMessage": "バージョン"
   },
+  "report.type.spam": {
+    "defaultMessage": "スパム行為"
+  },
   "s.bg": {
     "defaultMessage": "バックグラウンドタスクが実行中です"
+  },
+  "search.filter.dependent_project": {
+    "defaultMessage": "{project} に依存"
+  },
+  "search.filter.included_content.remove_project.tooltip": {
+    "defaultMessage": "プロジェクトを削除"
+  },
+  "search.filter.included_content.search_placeholder": {
+    "defaultMessage": "コンテンツを検索…"
   },
   "search.filter.locked.default": {
     "defaultMessage": "フィルターロック済み"
@@ -4139,14 +4331,44 @@
   "search.filter.option.show_more": {
     "defaultMessage": "さらに表示"
   },
+  "search.filter.option.sub_options.collapse.tooltip": {
+    "defaultMessage": "詳細オプションを非表示"
+  },
+  "search.filter.option.sub_options.expand.tooltip": {
+    "defaultMessage": "詳細オプションを表示"
+  },
+  "search.filter_type.advanced": {
+    "defaultMessage": "高度な除外設定"
+  },
+  "search.filter_type.advanced.disclosure.advertisements": {
+    "defaultMessage": "広告"
+  },
   "search.filter_type.advanced.disclosure.ai_content": {
     "defaultMessage": "AI生成コンテンツ"
   },
   "search.filter_type.advanced.disclosure.ai_content.usage": {
     "defaultMessage": "AI{usage}"
   },
+  "search.filter_type.advanced.disclosure.ai_functionality": {
+    "defaultMessage": "生成AI機能"
+  },
+  "search.filter_type.advanced.disclosure.archived": {
+    "defaultMessage": "アーカイブ済み"
+  },
+  "search.filter_type.advanced.disclosure.derivative_work": {
+    "defaultMessage": "派生コンテンツ"
+  },
+  "search.filter_type.advanced.disclosure.epilepsy_triggers": {
+    "defaultMessage": "光過敏症の誘因"
+  },
   "search.filter_type.advanced.disclosure.paid_features": {
     "defaultMessage": "有料機能"
+  },
+  "search.filter_type.advanced.disclosure.system_interactions": {
+    "defaultMessage": "外部システムの相互作用"
+  },
+  "search.filter_type.advanced.disclosure.telemetry": {
+    "defaultMessage": "データの遠隔収集"
   },
   "search.filter_type.environment": {
     "defaultMessage": "環境"
@@ -4199,6 +4421,9 @@
   "search.filter_type.shader_loader": {
     "defaultMessage": "ローダー"
   },
+  "search.photosensitivity-warning-modal.dont-show-again": {
+    "defaultMessage": "次回から表示しない"
+  },
   "search.server_content_type.modpack": {
     "defaultMessage": "Mod導入済み"
   },
@@ -4208,11 +4433,23 @@
   "servers.access-page.activity-log-filter.action-group.backups": {
     "defaultMessage": "バックアップ"
   },
+  "servers.access-page.activity-log-filter.action-group.content": {
+    "defaultMessage": "コンテンツとModパック"
+  },
   "servers.access-page.activity-log-filter.action-group.server": {
     "defaultMessage": "サーバー"
   },
+  "servers.access-page.activity-log-filter.action-group.users": {
+    "defaultMessage": "ユーザーおよび招待"
+  },
   "servers.access-page.activity-log-filter.action-types": {
     "defaultMessage": "アクション"
+  },
+  "servers.access-page.activity-log-filter.action.addon-added": {
+    "defaultMessage": "コンテンツが追加されました"
+  },
+  "servers.access-page.activity-log-filter.action.addon-deleted": {
+    "defaultMessage": "コンテンツが削除されました"
   },
   "servers.access-page.activity-log-filter.action.addon-disabled": {
     "defaultMessage": "無効化されたコンテンツ"
@@ -4685,6 +4922,18 @@
   "servers.audit-log.event.server-reset": {
     "defaultMessage": "サーバーをリセットしました"
   },
+  "servers.audit-log.event.server-restarted": {
+    "defaultMessage": "サーバーが再起動されました"
+  },
+  "servers.audit-log.event.server-started": {
+    "defaultMessage": "サーバーが起動しました"
+  },
+  "servers.audit-log.event.server-stopped": {
+    "defaultMessage": "サーバーが停止されました"
+  },
+  "servers.audit-log.event.unknown": {
+    "defaultMessage": "不明なイベント"
+  },
   "servers.audit-log.scope.server": {
     "defaultMessage": "サーバー"
   },
@@ -4766,9 +5015,6 @@
   "servers.backups.admonition.restoring-backup.title": {
     "defaultMessage": "バックアップから復元しています"
   },
-  "servers.backups.bulk-bar.aria-label": {
-    "defaultMessage": "{count, plural, one {選択したバックアップ1件に対する一括操作} other {選択したバックアップ#件に対する一括操作}}"
-  },
   "servers.backups.bulk-bar.selected-count": {
     "defaultMessage": "{count, plural,one {# バックアップが選択されました} other {# バックアップが選択されました}}"
   },
@@ -4793,50 +5039,14 @@
   "servers.backups.empty.heading": {
     "defaultMessage": "バックアップパックはありません"
   },
-  "servers.backups.filtered-empty.clear-filters": {
-    "defaultMessage": "フィルターを除く"
-  },
-  "servers.backups.filtered-empty.description": {
-    "defaultMessage": "すべてのバックアップを閲覧するには違ったフィルターまたはフィルターを除いてください。"
-  },
-  "servers.backups.filtered-empty.heading": {
-    "defaultMessage": "一致するバックアップがありません"
+  "servers.backups.interval.hours": {
+    "defaultMessage": "{hours}時間"
   },
   "servers.backups.item.auto": {
     "defaultMessage": "自動"
   },
-  "servers.backups.item.backup-schedule": {
-    "defaultMessage": "バックアップスケジュール"
-  },
-  "servers.backups.item.creator-avatar-alt": {
-    "defaultMessage": "{username}のアバター"
-  },
-  "servers.backups.item.creator.support": {
-    "defaultMessage": "サポート"
-  },
-  "servers.backups.item.manual-backup": {
-    "defaultMessage": "手動バックアップ"
-  },
-  "servers.backups.item.rename": {
-    "defaultMessage": "リネーム"
-  },
-  "servers.backups.item.restore": {
-    "defaultMessage": "修復"
-  },
-  "servers.backups.select-backup-aria": {
-    "defaultMessage": "{name}というバックアップを選択する"
-  },
   "servers.backups.toolbar.create-backup": {
     "defaultMessage": "バックアップを作成"
-  },
-  "servers.backups.toolbar.filter-auto": {
-    "defaultMessage": "自動"
-  },
-  "servers.backups.toolbar.filter-manual": {
-    "defaultMessage": "手動"
-  },
-  "servers.backups.toolbar.select-all": {
-    "defaultMessage": "すべて選択"
   },
   "servers.busy.backup-creating": {
     "defaultMessage": "バックアップ作成中"
@@ -4846,6 +5056,15 @@
   },
   "servers.busy.installing": {
     "defaultMessage": "サーバーがインストール中です"
+  },
+  "servers.download.failed.title": {
+    "defaultMessage": "ダウンロードに失敗しました"
+  },
+  "servers.download.unavailable.description": {
+    "defaultMessage": "このワールドファイルは現在ダウンロードできません。"
+  },
+  "servers.download.unavailable.title": {
+    "defaultMessage": "ダウンロードできません"
   },
   "servers.files.zip-created": {
     "defaultMessage": "ZIPファイルを作成しました"
@@ -4907,6 +5126,15 @@
   "servers.installing-banner.error.unknown": {
     "defaultMessage": "インストール中に予期せぬエラーが発生しました。"
   },
+  "servers.lift-suspension.duration.days": {
+    "defaultMessage": "{count, plural, other {#日}}"
+  },
+  "servers.lift-suspension.duration.hours": {
+    "defaultMessage": "{count, plural, other {#時間}}"
+  },
+  "servers.lift-suspension.duration.minutes": {
+    "defaultMessage": "{count, plural, other {#分}}"
+  },
   "servers.list-empty.already-have-server-label": {
     "defaultMessage": "既にサーバーをお持ちですか？"
   },
@@ -4917,19 +5145,19 @@
     "defaultMessage": "新しいサーバー"
   },
   "servers.list-empty.no-servers-description": {
-    "defaultMessage": "Modrinth Appを使えば、MODのインストール、友達の招待、そして一緒にプレイすることなど、すべてが可能です。"
+    "defaultMessage": "Modrinth Appを使えば、Modのインストール、友達の招待、そして一緒にプレイすることなど、すべてが可能です。"
   },
   "servers.list-empty.one-click-mod-installs-description": {
     "defaultMessage": "お好みのModを選んだら、あとはすべて対応いたします。"
   },
   "servers.list-empty.one-click-mod-installs-title": {
-    "defaultMessage": "ワンクリックでMODをインストール"
+    "defaultMessage": "ワンクリックでModをインストール"
   },
   "servers.list-empty.play-with-friends-title": {
-    "defaultMessage": "友達と遊ぶ"
+    "defaultMessage": "フレンドと遊ぶ"
   },
   "servers.list-empty.simple-setup-description": {
-    "defaultMessage": "サーバーは、シングルプレイヤーワールドと同じように設定してください。"
+    "defaultMessage": "サーバーは、シングルプレイワールドと同じように設定できます。"
   },
   "servers.list-empty.simple-setup-title": {
     "defaultMessage": "簡単なセットアップ"
@@ -4990,15 +5218,6 @@
   },
   "servers.manage.servers-title": {
     "defaultMessage": "Modrinth ホスティング"
-  },
-  "servers.manage.settings-hint.description": {
-    "defaultMessage": "こちらに移動しました！"
-  },
-  "servers.manage.settings-hint.dismiss": {
-    "defaultMessage": "次回から表示しない"
-  },
-  "servers.manage.settings-hint.title": {
-    "defaultMessage": "サーバー設定の場所が移動しました"
   },
   "servers.manage.shared-servers-title": {
     "defaultMessage": "共有サーバー"
@@ -5130,10 +5349,10 @@
     "defaultMessage": "レビュー"
   },
   "servers.region.australia": {
-    "defaultMessage": "オーストラリア"
+    "defaultMessage": "オーストラリア (シドニー)"
   },
   "servers.region.central-europe": {
-    "defaultMessage": "中央ヨーロッパ"
+    "defaultMessage": "ドイツ (リムブルク)"
   },
   "servers.region.custom.prompt": {
     "defaultMessage": "サーバーに必要なRAMはどのくらいですか？"
@@ -5142,13 +5361,13 @@
     "defaultMessage": "メモリ"
   },
   "servers.region.north-america-central": {
-    "defaultMessage": "北米中部"
+    "defaultMessage": "アメリカ (ダラス)"
   },
   "servers.region.north-america-east": {
-    "defaultMessage": "北米東部"
+    "defaultMessage": "アメリカ (バージニア州)"
   },
   "servers.region.north-america-west": {
-    "defaultMessage": "北米西部"
+    "defaultMessage": "アメリカ (サンノゼ)"
   },
   "servers.region.prompt": {
     "defaultMessage": "サーバーをどこに設置しますか？"
@@ -5157,10 +5376,10 @@
     "defaultMessage": "ご希望の地域が見つかりませんか？ <link>Modrinth Hostingを利用したい場所をお知らせください！</link>"
   },
   "servers.region.southeast-asia": {
-    "defaultMessage": "東南アジア"
+    "defaultMessage": "シンガポール"
   },
   "servers.region.western-europe": {
-    "defaultMessage": "西ヨーロッパ"
+    "defaultMessage": "イギリス (コヴェントリー)"
   },
   "servers.remove-access-modal.added-label": {
     "defaultMessage": "{time} に追加済み"
@@ -5210,17 +5429,26 @@
   "servers.remove-access-modal.what-happens-label": {
     "defaultMessage": "どうなるの？"
   },
-  "servers.setup.onboarding.installation-failed.text": {
-    "defaultMessage": "インストール中に予期しないエラーが発生しました。時間をおいて再度お試しください。"
+  "servers.settings.advanced.sftp.roll-credentials": {
+    "defaultMessage": "Sftpの認証情報が更新されました"
   },
-  "servers.setup.onboarding.installation-failed.title": {
-    "defaultMessage": "インストールの失敗"
+  "servers.settings.advanced.sftp.roll-credentials-error-text": {
+    "defaultMessage": "しばらくしてから再試行してください。"
   },
-  "servers.setup.onboarding.modpack-upload-failed.text": {
-    "defaultMessage": "アップロード中に予期しないエラーが発生しました。時間をおいて再度お試しください。"
+  "servers.settings.advanced.sftp.roll-credentials-error-title": {
+    "defaultMessage": "SFTP資格情報の更新に失敗しました"
   },
-  "servers.setup.onboarding.modpack-upload-failed.title": {
-    "defaultMessage": "モッドパックのアップロード失敗"
+  "servers.settings.advanced.sftp.roll-credentials-modal-description": {
+    "defaultMessage": "以前使用していたユーザー名とパスワードは使用できなくなります。"
+  },
+  "servers.settings.advanced.sftp.roll-credentials-modal-title": {
+    "defaultMessage": "ログイン情報が更新されました"
+  },
+  "servers.settings.advanced.sftp.roll-credentials-success-text": {
+    "defaultMessage": "SFTPのユーザー名とパスワードが再生成されました。"
+  },
+  "servers.settings.advanced.sftp.roll-credentials-success-title": {
+    "defaultMessage": "SFTPの資格情報が更新されました"
   },
   "servers.setup.onboarding.setup-server.button": {
     "defaultMessage": "サーバーをセットアップ"
@@ -5237,17 +5465,11 @@
   "servers.setup.onboarding.step.configure-world.title": {
     "defaultMessage": "ワールドを設定する"
   },
-  "servers.setup.onboarding.step.invite-friends.description": {
-    "defaultMessage": "アドレスをコピーして友達に共有し、参加に必要なModを教えてあげましょう"
-  },
   "servers.setup.onboarding.step.invite-friends.title": {
     "defaultMessage": "フレンドを招待"
   },
   "servers.setup.onboarding.steps.heading": {
     "defaultMessage": "サーバーをセットアップする（約2分）"
-  },
-  "servers.setup.onboarding.uploading.progress": {
-    "defaultMessage": "アップロード中 ({percent, number}%)"
   },
   "servers.setup.onboarding.welcome.description": {
     "defaultMessage": "サーバーの準備が完了しました。プレイを開始する手順は以下の通りです！"
@@ -5288,14 +5510,47 @@
   "settings.billing.title": {
     "defaultMessage": "請求とサブスクリプション"
   },
+  "settings.display.project-list-layouts.mod": {
+    "defaultMessage": "Modページ"
+  },
   "settings.display.project-list-layouts.mode.grid": {
     "defaultMessage": "グリッド表示"
   },
   "settings.display.project-list-layouts.mode.rows": {
     "defaultMessage": "行表示"
   },
+  "settings.display.project-list-layouts.modpack": {
+    "defaultMessage": "Modパックページ"
+  },
+  "settings.display.project-list-layouts.plugin": {
+    "defaultMessage": "プラグインページ"
+  },
+  "settings.display.project-list-layouts.resourcepack": {
+    "defaultMessage": "リソースパックページ"
+  },
+  "settings.display.project-list-layouts.server": {
+    "defaultMessage": "サーバーページ"
+  },
+  "settings.display.project-list-layouts.shader": {
+    "defaultMessage": "シェーダーページ"
+  },
+  "settings.display.project-list-layouts.title": {
+    "defaultMessage": "プロジェクトリストのレイアウト"
+  },
+  "settings.display.project-list-layouts.user": {
+    "defaultMessage": "ユーザープロフィールページ"
+  },
+  "settings.display.sidebar.advanced-rendering.description": {
+    "defaultMessage": "ぼかし効果などの高度なレンダリングを有効にします。ただし、グラフィックアクセラレーションが使用できない場合は、パフォーマンスが低下する可能性があります。"
+  },
+  "settings.display.sidebar.advanced-rendering.title": {
+    "defaultMessage": "高度なレンダリング"
+  },
   "settings.display.theme.dark": {
     "defaultMessage": "ダーク"
+  },
+  "settings.display.theme.description": {
+    "defaultMessage": "Modrinth全体のカラーテーマを選択してください。"
   },
   "settings.display.theme.light": {
     "defaultMessage": "ライト"
@@ -5311,6 +5566,12 @@
   },
   "settings.display.theme.retro": {
     "defaultMessage": "レトロ"
+  },
+  "settings.display.theme.sync-across-devices": {
+    "defaultMessage": "テーマをデバイス間で同期"
+  },
+  "settings.display.theme.sync-across-devices.description": {
+    "defaultMessage": "サインインしているすべての場所でこのテーマを使用します。このデバイスで別のテーマを使い続ける場合は、この設定をオフにしてください。"
   },
   "settings.display.theme.system": {
     "defaultMessage": "システムと同期"
@@ -5372,14 +5633,29 @@
   "settings.profile.profile-picture.title": {
     "defaultMessage": "プロファイルアイコン"
   },
+  "settings.profile.save-error": {
+    "defaultMessage": "プロフィールの更新に失敗しました"
+  },
+  "settings.profile.sign-in-required.title": {
+    "defaultMessage": "Modrinthアカウントが必要です"
+  },
   "settings.sessions.title": {
     "defaultMessage": "セッション"
+  },
+  "settings.social.blocked-users.column.user": {
+    "defaultMessage": "ユーザー"
+  },
+  "settings.social.blocked-users.empty": {
+    "defaultMessage": "誰もブロックしていません。"
   },
   "settings.social.blocked-users.unblock": {
     "defaultMessage": "ブロックを解除"
   },
   "settings.social.blocked-users.user-avatar": {
     "defaultMessage": "{username}のアバター"
+  },
+  "settings.social.friend-requests.title": {
+    "defaultMessage": "フレンド申請"
   },
   "settings.social.interaction-source.everyone": {
     "defaultMessage": "全員"
@@ -5661,7 +5937,7 @@
     "defaultMessage": "モデル"
   },
   "tag.category.multiplayer": {
-    "defaultMessage": "マルチプレイヤー"
+    "defaultMessage": "マルチプレイ"
   },
   "tag.category.network": {
     "defaultMessage": "ネットワーク"
@@ -6000,3 +6276,4 @@
     "defaultMessage": "タイプ"
   }
 }
+

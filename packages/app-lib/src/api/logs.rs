@@ -2,6 +2,7 @@ use std::fmt::Write as _;
 use std::io::{BufRead, SeekFrom};
 use std::time::SystemTime;
 
+use anyhow::bail;
 use futures::TryFutureExt;
 use serde::{Deserialize, Serialize};
 use tokio::{
@@ -10,11 +11,13 @@ use tokio::{
 };
 
 use crate::{
-    State,
+    ErrorKind, State,
     prelude::Credentials,
     util::io::{self, IOError},
     state::libraries,
 };
+
+pub use crate::util::redactions::CensoredString;
 
 #[derive(Serialize, Debug)]
 pub struct Logs {
@@ -37,39 +40,6 @@ pub struct LatestLogCursor {
     pub cursor: u64,
     pub output: CensoredString,
     pub new_file: bool,
-}
-
-#[derive(Serialize, Debug)] // Not deserialize
-#[serde(transparent)]
-pub struct CensoredString(String);
-impl CensoredString {
-    pub fn censor(mut s: String, credentials_list: &[Credentials]) -> Self {
-        let username = whoami::username();
-        s = s
-            .replace(&format!("/{username}/"), "/{COMPUTER_USERNAME}/")
-            .replace(&format!("\\{username}\\"), "\\{COMPUTER_USERNAME}\\");
-        for credentials in credentials_list {
-            // Use the offline profile to guarantee that this function does not cause
-            // Mojang API request, and is never delayed by a network request. The offline
-            // profile is optimistically updated on upsert from time to time anyway
-            s = s
-                .replace(&credentials.access_token, "{MINECRAFT_ACCESS_TOKEN}")
-                .replace(
-                    &credentials.offline_profile.name,
-                    "{MINECRAFT_USERNAME}",
-                )
-                .replace(
-                    &credentials.offline_profile.id.as_simple().to_string(),
-                    "{MINECRAFT_UUID}",
-                )
-                .replace(
-                    &credentials.offline_profile.id.as_hyphenated().to_string(),
-                    "{MINECRAFT_UUID}",
-                );
-        }
-
-        Self(s)
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -113,7 +83,7 @@ async fn resolve_instance_path(
     Err(crate::ErrorKind::InputError(format!(
         "未知的实例 ID 或路径: {instance}"
     ))
-    .as_error())
+    .into())
 }
 
 fn split_line_ending(line: &str) -> (&str, &str) {
@@ -426,11 +396,7 @@ async fn get_output_by_filename_from_path(
             return Ok(CensoredString::censor(compacted.output, &credentials));
         }
     }
-    Err(crate::ErrorKind::OtherError(format!(
-        "不支持的文件扩展名: {}",
-        path.display()
-    ))
-    .into())
+    bail!("file extension not supported {}", path.display())
 }
 
 #[tracing::instrument]
@@ -540,7 +506,7 @@ pub async fn get_generic_live_log_cursor(
         return Ok(LatestLogCursor {
             cursor: 0,
             new_file: false,
-            output: CensoredString("".to_string()),
+            output: CensoredString::default(),
         });
     }
 

@@ -1,3 +1,5 @@
+use crate::ErrorKind;
+use anyhow::bail;
 use crate::event::emit::emit_instance_groups_changed;
 use crate::state::instance_groups;
 use serde::{Deserialize, Serialize};
@@ -23,24 +25,21 @@ fn validate_group_name(name: &str) -> crate::Result<&str> {
     let name = name.trim();
 
     if name.is_empty() {
-        return Err(crate::ErrorKind::InputError(
-            "Group name cannot be empty".to_string(),
-        )
-        .into());
+        bail!(ErrorKind::InputError(
+            "group name cannot be empty".to_string(),
+        ));
     }
 
     if name.chars().count() > MAX_GROUP_NAME_LENGTH {
-        return Err(crate::ErrorKind::InputError(format!(
-            "Group name cannot exceed {MAX_GROUP_NAME_LENGTH} characters"
-        ))
-        .into());
+        bail!(ErrorKind::InputError(format!(
+            "group name cannot exceed {MAX_GROUP_NAME_LENGTH} characters"
+        )));
     }
 
     if name.eq_ignore_ascii_case("none") {
-        return Err(crate::ErrorKind::InputError(
-            "Group name cannot be None".to_string(),
-        )
-        .into());
+        bail!(ErrorKind::InputError(
+            "group name cannot be None".to_string(),
+        ));
     }
 
     Ok(name)
@@ -52,11 +51,10 @@ fn normalize_membership_updates(
     let mut instance_ids = HashSet::new();
     for update in &mut updates {
         if !instance_ids.insert(update.instance_id.clone()) {
-            return Err(crate::ErrorKind::InputError(format!(
-                "Duplicate instance {} in group membership update",
+            bail!(ErrorKind::InputError(format!(
+                "duplicate instance {} in group membership update",
                 update.instance_id
-            ))
-            .into());
+            )));
         }
 
         let mut group_ids = HashSet::new();
@@ -119,6 +117,21 @@ pub async fn set_group_memberships(
         }
     }
 
+    let state = crate::State::get().await?;
+    for update in &updates {
+        if let Some(directory) = crate::state::libraries::find_json_instance(&state, &update.instance_id).await? {
+            let _guard = state.instance_locks.lock_content(&update.instance_id).await;
+            if let Some(mut json) = crate::state::libraries::InstanceJson::read_from_dir(&directory)? {
+                json.groups = update.group_ids.clone();
+                json.write_to_dir(&directory)?;
+            } else {
+                let mut json = crate::state::libraries::CelestialJson::read_from_dir(&directory)?.unwrap_or_default();
+                json.groups = update.group_ids.clone();
+                json.write_to_dir(&directory)?;
+            }
+        }
+    }
+
     instance_groups::set_memberships(
         &updates
             .iter()
@@ -142,10 +155,9 @@ pub async fn rename_group(
     new_name: String,
 ) -> crate::Result<InstanceGroup> {
     if id == FAVORITES_GROUP_ID {
-        return Err(crate::ErrorKind::InputError(
+        bail!(ErrorKind::InputError(
             "Favorites cannot be renamed".to_string(),
-        )
-        .into());
+        ));
     }
 
     let new_name = validate_group_name(&new_name)?;
@@ -167,10 +179,9 @@ pub async fn rename_group(
 
 pub async fn delete_group(id: String) -> crate::Result<()> {
     if id == FAVORITES_GROUP_ID {
-        return Err(crate::ErrorKind::InputError(
+        bail!(ErrorKind::InputError(
             "Favorites cannot be deleted".to_string(),
-        )
-        .into());
+        ));
     }
 
     let Some(instance_ids) = instance_groups::delete(&id).await? else {

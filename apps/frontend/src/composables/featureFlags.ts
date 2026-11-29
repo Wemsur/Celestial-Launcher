@@ -24,12 +24,10 @@ export const DEFAULT_FEATURE_FLAGS = validateValues({
 	showVersionFilesInTable: false,
 	showVersionEnvironmentColumn: false,
 	showAdsWithPlus: false,
-	alwaysShowChecklistAsPopup: true,
 	testTaxForm: false,
 
 	// Feature toggles
 	projectTypesPrimaryNav: false,
-	enableMedalPromotion: true,
 	hidePlusPromoInUserMenu: false,
 	projectBackground: false,
 	searchBackground: false,
@@ -53,12 +51,14 @@ export const DEFAULT_FEATURE_FLAGS = validateValues({
 	alwaysIgnoreErrorBanner: false,
 	showViewProdRouteBanner: false,
 	showModeratorProjectMemberUi: false,
+	alwaysShowPublishingChecklistForStaff: false,
 	archonApiStaging: false,
 	showHostingAccessInstanceAuditLog: false,
 	versionDevInfoCollapsed: true,
 	alwaysShowVersionDevInfo: false,
 	advancedFiltersCollapsed: true,
 	dismissedPhotosensitivityFilterWarning: false,
+	hideGameAwardsVotingDetails: false,
 } as const)
 
 export type FeatureFlag = keyof typeof DEFAULT_FEATURE_FLAGS

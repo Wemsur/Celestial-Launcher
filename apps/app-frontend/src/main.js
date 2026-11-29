@@ -1,8 +1,8 @@
-import 'floating-vue/dist/style.css'
 import 'overlayscrollbars/overlayscrollbars.css'
 
-import { VueQueryPlugin } from '@tanstack/vue-query'
-import FloatingVue from 'floating-vue'
+import { installTooltipDirective } from '@modrinth/ui'
+import { focusManager, VueQueryPlugin } from '@tanstack/vue-query'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { createApp } from 'vue'
 
 import App from '@/App.vue'
@@ -15,27 +15,19 @@ import router from '@/routes'
 debugStartup('Frontend entry module evaluated')
 const app = createApp(App)
 
+focusManager.setEventListener((setFocused) => {
+	const unlisten = getCurrentWindow().onFocusChanged(({ payload }) => setFocused(payload))
+	return () => void unlisten.then((stop) => stop())
+})
+
 app.use(VueQueryPlugin)
 app.use(router)
 if (import.meta.env.DEV) {
 	void traceStartupStep('Initial router readiness', () => router.isReady()).catch(() => {})
 }
-app.use(FloatingVue, {
-	themes: {
-		'ribbit-popout': {
-			$extend: 'dropdown',
-			placement: 'bottom-end',
-			instantMove: true,
-			distance: 8,
-		},
-		'dismissable-prompt': {
-			$extend: 'dropdown',
-			placement: 'bottom-start',
-		},
-	},
-})
 app.use(i18nPlugin)
 app.use(i18nDebugPlugin)
+installTooltipDirective(app)
 app.directive('overlay-scrollbars', overlayScrollbarsDirective)
 
 async function mount() {

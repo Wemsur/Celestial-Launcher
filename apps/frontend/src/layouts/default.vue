@@ -1,4 +1,6 @@
 <template>
+	<TooltipDirective />
+
 	<div
 		ref="main_page"
 		class="layout"
@@ -70,6 +72,7 @@
 			:errors="generatedStateErrors"
 			:api-url="config.public.apiBaseUrl"
 		/>
+
 		<ViewOnModrinthBanner />
 		<header
 			class="desktop-only relative z-[5] mx-auto grid max-w-[1280px] grid-cols-[1fr_auto] items-center gap-2 px-6 py-4 lg:grid-cols-[auto_1fr_auto]"
@@ -379,14 +382,6 @@
 							tone: 'orange',
 						},
 						{
-							id: 'tech-review',
-							label: formatMessage(messages.techReview),
-							icon: ShieldAlertIcon,
-							type: 'link',
-							to: '/moderation/technical-review',
-							tone: 'orange',
-						},
-						{
 							id: 'review-reports',
 							label: formatMessage(messages.reports),
 							icon: ReportIcon,
@@ -474,19 +469,19 @@
 							shown: isAdmin(auth.user),
 						},
 						{
-							id: 'affiliates',
-							label: 'Affiliate links',
-							icon: AffiliateIcon,
-							type: 'link',
-							to: '/admin/affiliates',
-							shown: isAdmin(auth.user),
-						},
-						{
 							id: 'analytics-events',
 							label: 'Analytics events',
 							icon: ChartIcon,
 							type: 'link',
 							to: '/admin/analytics/events',
+							shown: isAdmin(auth.user),
+						},
+						{
+							id: 'copyright-archives',
+							label: 'Copyright archives',
+							icon: ChartIcon,
+							type: 'link',
+							to: '/admin/copyright-archives',
 							shown: isAdmin(auth.user),
 						},
 						{ type: 'divider' },
@@ -594,10 +589,10 @@
 							<UserRoleIcon :role="account.role" />
 						</template>
 					</TeleportOverflowMenu>
-					<ButtonLink v-else type="colored" color="brand" :to="signInRouteObj">
+					<Button v-else type="colored" color="brand" @click="openSignIn">
 						<LogInIcon aria-hidden="true" />
 						{{ formatMessage(commonMessages.signInButton) }}
-					</ButtonLink>
+					</Button>
 					<ButtonLink
 						v-tooltip="formatMessage(commonMessages.settingsLabel)"
 						to="/settings"
@@ -650,15 +645,15 @@
 							<div>{{ formatMessage(commonMessages.visitYourProfile) }}</div>
 						</div>
 					</ButtonLink>
-					<ButtonLink
+					<Button
 						v-else
 						type="colored"
 						color="brand"
-						:to="signInRouteObj"
 						class="!h-auto !whitespace-normal"
+						@click="openSignIn"
 					>
 						<LogInIcon aria-hidden="true" /> {{ formatMessage(commonMessages.signInButton) }}
-					</ButtonLink>
+					</Button>
 				</div>
 				<div class="links">
 					<template v-if="auth.user">
@@ -738,7 +733,7 @@
 					</template>
 					<template v-else>
 						<SearchIcon aria-hidden="true" class="smaller" />
-						{{ formatMessage(navMenuMessages.search) }}
+						<span>{{ formatMessage(navMenuMessages.search) }}</span>
 					</template>
 				</Button>
 				<template v-if="auth.user">
@@ -811,7 +806,6 @@
 </template>
 <script setup>
 import {
-	AffiliateIcon,
 	ArrowBigUpDashIcon,
 	ArrowLeftRightIcon,
 	BellIcon,
@@ -852,12 +846,12 @@ import {
 	ServerSearchIcon,
 	ServerStackIcon,
 	SettingsIcon,
-	ShieldAlertIcon,
 	SunIcon,
 	ToggleRightIcon,
 	TransferIcon,
 	UserIcon,
 	UserSearchIcon,
+	UserXIcon,
 	XIcon,
 } from '@modrinth/assets'
 import {
@@ -875,11 +869,12 @@ import {
 	injectUserPreferences,
 	providePageContext,
 	TeleportOverflowMenu,
+	TooltipDirective,
 	useHostingIntercom,
 	UserRoleIcon,
 	useVIntl,
 } from '@modrinth/ui'
-import { isAdmin, isStaff, UserBadge } from '@modrinth/utils'
+import { isAdmin, isStaff } from '@modrinth/utils'
 import { useQuery } from '@tanstack/vue-query'
 
 import { getTaxThreshold } from '@/providers/creator-withdraw.ts'
@@ -899,14 +894,20 @@ import OrganizationCreateModal from '~/components/ui/create/OrganizationCreateMo
 import ProjectCreateModal from '~/components/ui/create/ProjectCreateModal.vue'
 import ModrinthFooter from '~/components/ui/ModrinthFooter.vue'
 import {
+	browseSignedOut,
 	forgetStoredAccount,
 	switchToSignedOut,
 	switchToStoredAccount,
 	useStoredAccounts,
 } from '~/composables/accounts.ts'
 import { getSignInRouteObj } from '~/composables/auth.ts'
+import { promptAuth } from '~/composables/auth-modal.ts'
 import { logout } from '~/composables/user.js'
-import { errors as generatedStateErrors, taxComplianceThresholds } from '~/generated/state.json'
+import {
+	errors as generatedStateErrors,
+	prideProjectIds,
+	taxComplianceThresholds,
+} from '~/generated/state.json'
 import { provideCurrentProjectId } from '~/providers/current-project.ts'
 import { getProjectTypeMessage } from '~/utils/i18n-project-type.ts'
 import { hasActiveMidas } from '~/utils/user-membership.ts'
@@ -927,8 +928,13 @@ const config = useRuntimeConfig()
 const route = useNativeRoute()
 const router = useNativeRouter()
 const signInRouteObj = computed(() => getSignInRouteObj(route))
+
+function openSignIn() {
+	void promptAuth(signInRouteObj.value)
+}
+
 const storedAccounts = useStoredAccounts()
-const link = config.public.siteUrl + route.path.replace(/\/+$/, '')
+const canonicalUrl = computed(() => config.public.siteUrl + route.path.replace(/\/+$/, ''))
 const client = injectModrinthClient()
 const pageContext = injectPageContext()
 const hostingIntercomActive = computed(() => route.path.startsWith('/hosting') && !!auth.value.user)
@@ -978,12 +984,7 @@ const showTinMismatchBanner = computed(() => {
 const PRIDE_COLLECTION_ID = 'M4c3ITvd'
 const PRIDE_ARTICLE_SLUGS = ['pride-campaign-2025', 'pride-campaign-2026', 'proud-of-you-2026']
 
-const { data: prideCollection } = useQuery({
-	queryKey: computed(() => ['collection', PRIDE_COLLECTION_ID]),
-	queryFn: () => client.labrinth.collections.get(PRIDE_COLLECTION_ID),
-})
-
-const prideProjectIds = computed(() => new Set(prideCollection.value?.projects ?? []))
+const prideProjectIdSet = new Set(prideProjectIds)
 
 const currentProjectId = ref()
 provideCurrentProjectId(currentProjectId)
@@ -995,7 +996,7 @@ const showPrideBackdrop = computed(() => {
 	if (route.params.collection === PRIDE_COLLECTION_ID) {
 		return true
 	}
-	return !!currentProjectId.value && prideProjectIds.value.has(currentProjectId.value)
+	return !!currentProjectId.value && prideProjectIdSet.has(currentProjectId.value)
 })
 
 async function fetchIntercomToken() {
@@ -1081,10 +1082,6 @@ const messages = defineMessages({
 		id: 'layout.action.review-projects',
 		defaultMessage: 'Project review',
 	},
-	techReview: {
-		id: 'layout.action.tech-review',
-		defaultMessage: 'Tech review',
-	},
 	reports: {
 		id: 'layout.action.reports',
 		defaultMessage: 'Review reports',
@@ -1104,10 +1101,6 @@ const messages = defineMessages({
 	manageServerNotices: {
 		id: 'layout.action.manage-server-notices',
 		defaultMessage: 'Manage server notices',
-	},
-	manageAffiliates: {
-		id: 'layout.action.manage-affiliates',
-		defaultMessage: 'Manage affiliate links',
 	},
 	analyticsEvents: {
 		id: 'layout.action.analytics-events',
@@ -1173,6 +1166,10 @@ const messages = defineMessages({
 		id: 'layout.nav.remove-account',
 		defaultMessage: 'Remove account',
 	},
+	useSignedOut: {
+		id: 'layout.nav.use-signed-out',
+		defaultMessage: 'Use signed out',
+	},
 	accountSwitchFailed: {
 		id: 'layout.nav.switch-account-failed',
 		defaultMessage: "Couldn't switch accounts. Please try again.",
@@ -1191,8 +1188,9 @@ useFavicon()
 useHead({
 	link: [
 		{
+			key: 'canonical',
 			rel: 'canonical',
-			href: link,
+			href: canonicalUrl,
 		},
 	],
 })
@@ -1219,7 +1217,7 @@ useSeoMeta({
 		}),
 	ogType: 'website',
 	ogImage: 'https://cdn.modrinth.com/modrinth-new.png',
-	ogUrl: link,
+	ogUrl: canonicalUrl,
 
 	// Twitter
 	twitterCard: 'summary',
@@ -1282,14 +1280,22 @@ const accountSwitcherOptions = computed(() => [
 		},
 	})),
 	{
+		id: 'use-signed-out',
+		label: formatMessage(messages.useSignedOut),
+		icon: UserXIcon,
+		selected: !auth.value.user,
+		action: () => browseSignedOut(),
+	},
+	{
 		type: 'divider',
 	},
 	{
 		id: 'add-account',
 		label: formatMessage(messages.addAccount),
 		icon: PlusIcon,
-		type: 'link',
-		to: signInRouteObj.value,
+		action: () => {
+			openSignIn()
+		},
 	},
 ])
 
@@ -1410,14 +1416,6 @@ const userMenuOptions = computed(() => {
 			icon: ChartIcon,
 			type: 'link',
 			to: '/dashboard/analytics',
-		},
-		{
-			id: 'affiliate-links',
-			label: formatMessage(commonMessages.affiliateLinksButton),
-			icon: AffiliateIcon,
-			type: 'link',
-			to: '/dashboard/affiliate-links',
-			shown: Boolean(user.badges & UserBadge.AFFILIATE),
 		},
 		{
 			id: 'revenue',

@@ -1,5 +1,4 @@
 pub mod admin;
-pub mod affiliate;
 pub mod analytics_event;
 pub mod attribution;
 pub mod billing;
@@ -43,7 +42,6 @@ pub fn config(cfg: &mut web::ServiceConfig) {
                     .configure(analytics_event::config),
             )
             .service(web::scope("/moderation").configure(moderation::config))
-            .service(web::scope("/affiliate").configure(affiliate::config))
             .service(web::scope("/campaign").configure(campaign::config))
             .service(web::scope("/search-management").configure(search::config))
             .service(web::scope("/globals").configure(globals::config))
@@ -68,7 +66,6 @@ pub fn config(cfg: &mut web::ServiceConfig) {
 		description = include_str!("../../api_internal_description.md"),
 	),
 	paths(
-		admin::count_download,
 		blocked_users::block_status,
 		privacy::invite_privacy_status,
 		admin::force_reindex,
@@ -78,6 +75,7 @@ pub fn config(cfg: &mut web::ServiceConfig) {
 		session::refresh,
 		flows::init,
 		flows::auth_callback,
+		flows::exchange_login_code,
 		flows::create_oauth_account,
 		flows::discord_community_link,
 		flows::delete_auth_provider,
@@ -106,6 +104,33 @@ pub fn config(cfg: &mut web::ServiceConfig) {
 		pats::create_pat,
 		pats::edit_pat,
 		pats::delete_pat,
+
+        moderation::get_project_auto_approve,
+		moderation::project_flag::module::list_modules,
+		moderation::project_flag::module::get_module,
+		moderation::project_flag::module::create_module,
+		moderation::project_flag::module::update_module,
+		moderation::project_flag::module::delete_module,
+		moderation::project_flag::project::get_project_flags,
+				moderation::project_flag::project::get_project_context,
+		moderation::project_flag::rule::list_runs,
+				moderation::project_flag::rule::get_run_activity,
+		moderation::project_flag::rule::list_run_results,
+		moderation::project_flag::rule::start_run,
+		moderation::project_flag::rule::delete_run,
+		moderation::project_flag::rule::eval_rule,
+		moderation::project_flag::rule::list_rules,
+		moderation::project_flag::rule::get_rule_schema,
+		moderation::project_flag::rule::get_rule,
+		moderation::project_flag::rule::create_rule,
+		moderation::project_flag::rule::update_rule,
+		moderation::project_flag::rule::delete_rule,
+
+		moderation::copyright_archives::list,
+		moderation::copyright_archives::create,
+		moderation::copyright_archives::replace,
+		moderation::copyright_archives::delete,
+
 		moderation::get_projects,
 		moderation::get_project_ids,
 		moderation::get_project_meta,
@@ -134,7 +159,6 @@ pub fn config(cfg: &mut web::ServiceConfig) {
 		moderation::tech_review::submit_report,
 		moderation::tech_review::update_issue_details,
 		moderation::tech_review::update_global_issue_details,
-		moderation::tech_review::add_report,
 		moderation::external_license::search,
 		moderation::external_license::lookup,
 		moderation::external_license::get_by_sha1,
@@ -142,12 +166,13 @@ pub fn config(cfg: &mut web::ServiceConfig) {
 		moderation::external_license::add_file,
 		moderation::external_license::reassign_file,
 		moderation::external_license::update_license,
-		affiliate::ingest_click,
-		affiliate::get_all,
-		affiliate::create,
-		affiliate::get,
-		affiliate::delete,
-		affiliate::patch,
+		admin::user_credentials::force_password_reset,
+		admin::user_credentials::reset_2fa,
+		moderation::user_restrictions::restrict_user,
+		moderation::user_restrictions::unrestrict_user,
+		admin::user_lock::lock_user,
+		admin::user_lock::unlock_user,
+		admin::user_sessions::revoke_user_sessions,
 		campaign::tiltify_webhook,
 		campaign::pride_26,
 		search::tasks,
@@ -179,6 +204,7 @@ pub fn config(cfg: &mut web::ServiceConfig) {
 		billing::credit,
 		delphi::ingest_report,
 		delphi::_run,
+		delphi::get_file,
 		delphi::version,
 		delphi::issue_type_schema,
 		external_notifications::create,

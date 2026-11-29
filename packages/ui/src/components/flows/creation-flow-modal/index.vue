@@ -4,8 +4,12 @@
 		:stages="ctx.stageConfigs"
 		:context="ctx"
 		:fade="fade"
+		:animate-stages="type === 'server-onboarding'"
+		:disable-close="ctx.navigating.value"
 		disable-progress
 		@hide="handleHide"
+		@after-hide="emit('after-hide')"
+		@after-show="emit('after-show')"
 	/>
 </template>
 
@@ -17,6 +21,7 @@ import MultiStageModal from '../../base/MultiStageModal.vue'
 import {
 	createCreationFlowContext,
 	type CreationFlowContextValue,
+	type CurseForgeTarget,
 	type FlowType,
 	type LoaderManifestResolver,
 	type ProjectInstallCreateData,
@@ -35,7 +40,8 @@ const props = withDefaults(
 		initialLoader?: string
 		initialGameVersion?: string
 		fetchExistingInstanceNames?: () => Promise<string[]>
-		onBack?: (() => void) | null
+		onBack?: (() => boolean | void) | null
+		browseModpacks?: () => Promise<void>
 		fade?: 'standard' | 'warning' | 'danger'
 		searchProjects?: (query: string, limit?: number) => Promise<ProjectSearchResult>
 		prepareProjectInstall?: (
@@ -45,6 +51,7 @@ const props = withDefaults(
 		createProjectInstall?: (data: ProjectInstallCreateData) => Promise<void>
 		getProjectVersions?: (projectId: string) => Promise<{ id: string }[]>
 		getLoaderManifest?: LoaderManifestResolver
+		getCurseForgeTarget?: () => Promise<CurseForgeTarget>
 		randomizeInstanceIcon?: () => Promise<{ path: string; previewUrl: string } | null>
 		customizeInstanceIcon?: () => void
 		finishDisabled?: boolean
@@ -63,13 +70,14 @@ const props = withDefaults(
 		initialGameVersion: undefined,
 		fetchExistingInstanceNames: undefined,
 		onBack: null,
+		browseModpacks: undefined,
 		randomizeInstanceIcon: undefined,
 		customizeInstanceIcon: undefined,
 	},
 )
 
 const emit = defineEmits<{
-	(e: 'hide' | 'browse-modpacks'): void
+	(e: 'hide' | 'after-hide' | 'after-show' | 'browse-modpacks'): void
 	(e: 'create', config: CreationFlowContextValue): void
 }>()
 
@@ -91,11 +99,13 @@ const ctx = createCreationFlowContext(
 		initialGameVersion: props.initialGameVersion,
 		fetchExistingInstanceNames: props.fetchExistingInstanceNames,
 		onBack: props.onBack ?? undefined,
+		browseModpacks: props.browseModpacks,
 		searchProjects: props.searchProjects,
 		prepareProjectInstall: props.prepareProjectInstall,
 		createProjectInstall: props.createProjectInstall,
 		getProjectVersions: props.getProjectVersions,
 		getLoaderManifest: props.getLoaderManifest,
+		getCurseForgeTarget: props.getCurseForgeTarget,
 		randomizeInstanceIcon: props.randomizeInstanceIcon,
 		customizeInstanceIcon: props.customizeInstanceIcon,
 		finishDisabled: computed(() => props.finishDisabled ?? false),
@@ -138,7 +148,9 @@ function storedLibraryPath(): string | null {
 
 /** `preselectedLibrary` wins over the prop: the caller resolves it as the user
  *  clicks, and a prop written in that same tick has not reached us yet. */
-async function show(preselectedLibrary?: string | null) {
+async function show(selectionOrPrepare?: string | null | ((context: CreationFlowContextValue) => void | Promise<void>)) {
+	const preselectedLibrary = typeof selectionOrPrepare === 'function' ? undefined : selectionOrPrepare
+	const prepare = typeof selectionOrPrepare === 'function' ? selectionOrPrepare : undefined
 	// Sync the freshest props into ctx BEFORE reset so both the library list
 	// and preselected path are always up-to-date on each open.
 	ctx.availableLibraries.value = props.availableLibraries ?? []
@@ -155,6 +167,7 @@ async function show(preselectedLibrary?: string | null) {
 	ctx.selectedLibraryPath.value = preselected
 	void ctx.prefetchLoaderMetadata()
 	modal.value?.setStage(0)
+	await prepare?.(ctx)
 	modal.value?.show()
 }
 

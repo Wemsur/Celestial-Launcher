@@ -1,18 +1,26 @@
 import type { Labrinth } from '@modrinth/api-client'
-import { useStorage } from '@vueuse/core'
-import type { LocationQueryValue, RouteLocationNormalizedLoaded } from 'vue-router'
+import type { RouteLocationNormalizedLoaded } from 'vue-router'
 
-import { rememberStoredAccount } from '@/composables/accounts.ts'
+import {
+	promotePendingAuthMethod,
+	rememberSessionCreated,
+	rememberStoredAccount,
+} from '@/composables/accounts.ts'
 import { useAuthCookie } from '@/composables/auth-cookie.ts'
+import { useAuthRoute } from '@/composables/auth-modal.ts'
+import {
+	getQueryString,
+	LAUNCHER_APP_SESSION_QUERY_PARAM,
+	LAUNCHER_AUTH_QUERY_PARAMS,
+} from '@/composables/launcher-auth.ts'
+import { runPrivileged } from '@/composables/reauth.ts'
 
 type AuthState = {
 	user: Labrinth.Users.v2.User | null
 	token: string
 }
 
-type QueryValue = LocationQueryValue | LocationQueryValue[] | undefined
 type FullPathRoute = Pick<RouteLocationNormalizedLoaded, 'fullPath'>
-type LauncherRoute = Pick<RouteLocationNormalizedLoaded, 'query'>
 type AuthInitRoute = Pick<RouteLocationNormalizedLoaded, 'fullPath' | 'path' | 'query'>
 
 const normalizeAuthToken = (value: unknown) => {
@@ -45,13 +53,6 @@ const clearAuthCookie = (auth: AuthState, authCookie: { value: string | null }) 
 	auth.user = null
 }
 
-const getQueryString = (value: QueryValue) => {
-	if (Array.isArray(value)) {
-		return value[0] ?? null
-	}
-	return value ?? null
-}
-
 export const useAuthState = () =>
 	useState<AuthState>('auth', () => ({
 		user: null,
@@ -73,7 +74,7 @@ export const useAuth = async (
 
 export const initAuth = async (
 	oldToken: string | null | undefined = null,
-	route?: AuthInitRoute,
+	_route?: AuthInitRoute,
 ) => {
 	const auth: AuthState = {
 		user: null,
@@ -84,7 +85,6 @@ export const initAuth = async (
 		return auth
 	}
 
-	const resolvedRoute = route ?? useRoute()
 	const authCookie = useAuthCookie()
 
 	if (oldToken) {
@@ -92,24 +92,6 @@ export const initAuth = async (
 		if (normalized) {
 			authCookie.value = normalized
 		}
-	}
-
-	const oauthCode = normalizeAuthToken(resolvedRoute.query.code)
-	if (oauthCode && !resolvedRoute.fullPath.includes('new_account=true')) {
-		authCookie.value = oauthCode
-	}
-
-	if (
-		resolvedRoute.fullPath.includes('new_account=true') &&
-		resolvedRoute.path !== '/auth/welcome'
-	) {
-		const redirect = resolvedRoute.path.startsWith('/auth/') ? null : resolvedRoute.fullPath
-
-		await navigateTo(
-			`/auth/welcome?authToken=${oauthCode}${
-				redirect ? `&redirect=${encodeURIComponent(redirect)}` : ''
-			}`,
-		)
 	}
 
 	const tokenStr = normalizeAuthToken(authCookie.value)
@@ -152,10 +134,13 @@ export const initAuth = async (
 					},
 				},
 				true,
-			)) as { session: unknown }
+			)) as { session: unknown; created?: string }
 
 			auth.token = normalizeAuthToken(session.session)
 			if (auth.token) {
+				if (session.created) {
+					rememberSessionCreated(auth.token, session.created)
+				}
 				authCookie.value = auth.token
 				try {
 					auth.user = (await useBaseFetch(
@@ -205,9 +190,14 @@ export const getSignInRouteObj = (route: FullPathRoute, redirectOverride?: strin
 
 export const ADD_ACCOUNT_QUERY_PARAM = 'add_account'
 
-export const getAuthUrl = (provider: string, redirect?: string) => {
+export const getAuthUrl = (
+	provider: string,
+	redirect?: string,
+	includeAppSession = false,
+	codeChallenge?: string | null,
+) => {
 	const config = useRuntimeConfig()
-	const route = useNativeRoute()
+	const route = useAuthRoute()
 	const launcher = getQueryString(route.query.launcher)
 	const addingAccount =
 		route.query[ADD_ACCOUNT_QUERY_PARAM] !== undefined || route.path === '/auth/reauthenticate'
@@ -216,15 +206,14 @@ export const getAuthUrl = (provider: string, redirect?: string) => {
 	if (launcher) {
 		callbackUrl.searchParams.set('launcher', launcher)
 
-		const ipver = getQueryString(route.query.ipver)
-		const port = getQueryString(route.query.port)
-
-		if (ipver) {
-			callbackUrl.searchParams.set('ipver', ipver)
+		for (const param of LAUNCHER_AUTH_QUERY_PARAMS) {
+			const value = getQueryString(route.query[param])
+			if (value) {
+				callbackUrl.searchParams.set(param, value)
+			}
 		}
-
-		if (port) {
-			callbackUrl.searchParams.set('port', port)
+		if (includeAppSession) {
+			callbackUrl.searchParams.set(LAUNCHER_APP_SESSION_QUERY_PARAM, 'true')
 		}
 	} else if (redirect) {
 		callbackUrl.searchParams.set('redirect', redirect)
@@ -234,48 +223,28 @@ export const getAuthUrl = (provider: string, redirect?: string) => {
 		callbackUrl.searchParams.set(ADD_ACCOUNT_QUERY_PARAM, 'true')
 	}
 
-	return `${config.public.apiBaseUrl}auth/init?provider=${provider}&url=${encodeURIComponent(callbackUrl.toString())}`
+	const challengeQuery = codeChallenge ? `&code_challenge=${encodeURIComponent(codeChallenge)}` : ''
+
+	return `${config.public.apiBaseUrl}auth/init?provider=${provider}&url=${encodeURIComponent(callbackUrl.toString())}${challengeQuery}`
 }
 
 export const promotePendingSignInOAuthProvider = () => {
-	if (!import.meta.client) return
-	const pending = useStorage<string | null>(
-		'auth-pending-sign-in-oauth-provider',
-		null,
-		undefined,
-		{ initOnMounted: true },
-	)
-	if (!pending.value) return
-	const last = useStorage<string | null>('auth-last-sign-in-oauth-provider', null, undefined, {
-		initOnMounted: true,
-	})
-	last.value = pending.value
-	pending.value = null
+	promotePendingAuthMethod()
 }
 
 export const removeAuthProvider = async (provider: string) => {
 	startLoading()
-
-	const auth = await useAuth()
-
-	await useBaseFetch('auth/provider', {
-		method: 'DELETE',
-		body: {
-			provider,
-		},
-	})
-
-	await useAuth(auth.value.token)
-
-	stopLoading()
-}
-
-export const getLauncherRedirectUrl = (route: LauncherRoute) => {
-	const ipver = getQueryString(route.query.ipver)
-	const port = Number(getQueryString(route.query.port))
-	const usesLocalhostRedirectionScheme = ['4', '6'].includes(ipver ?? '') && port < 65536
-
-	return usesLocalhostRedirectionScheme
-		? `http://${ipver === '4' ? '127.0.0.1' : '[::1]'}:${port}`
-		: 'https://launcher-files.modrinth.com'
+	try {
+		await runPrivileged(async () => {
+			await useBaseFetch('auth/provider', {
+				method: 'DELETE',
+				body: {
+					provider,
+				},
+			})
+		})
+		await useAuth(useAuthState().value.token)
+	} finally {
+		stopLoading()
+	}
 }

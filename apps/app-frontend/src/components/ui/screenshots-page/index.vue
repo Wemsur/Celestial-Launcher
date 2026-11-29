@@ -345,7 +345,7 @@ const screenshotOptionsInstance = computed(() =>
 	),
 )
 const screenshotsError = computed(() => {
-	const error =
+	const error: unknown =
 		screenshotsQuery.error.value ||
 		(groupBy.value === 'custom' ? screenshotGroupsQuery.error.value : null)
 	return error ? toError(error) : null
@@ -677,6 +677,7 @@ const previewItems = computed(() =>
 
 const deleteMutation = useMutation({
 	mutationFn: (keys: ScreenshotKey[]) => delete_screenshots(keys),
+	networkMode: 'always',
 	onSuccess: async (_, keys) => {
 		await invalidateScreenshots(keys.map((key) => key.instance_id))
 	},
@@ -684,10 +685,12 @@ const deleteMutation = useMutation({
 const exportMutation = useMutation({
 	mutationFn: ({ keys, path }: { keys: ScreenshotKey[]; path: string }) =>
 		export_screenshots(keys, path),
+	networkMode: 'always',
 })
 const moveMutation = useMutation({
 	mutationFn: ({ keys, targetInstanceId }: { keys: ScreenshotKey[]; targetInstanceId: string }) =>
 		move_screenshots(keys, targetInstanceId),
+	networkMode: 'always',
 	onSuccess: async (_, variables) => {
 		await invalidateScreenshots([
 			...variables.keys.map((key) => key.instance_id),
@@ -703,6 +706,7 @@ const saveEditMutation = useMutation({
 		mode: 'create_copy' | 'replace_edit'
 	}) =>
 		save_edited_screenshot(getScreenshotKey(payload.screenshot), payload.pngBytes, payload.mode),
+	networkMode: 'always',
 	onSuccess: async (saved) => {
 		await invalidateScreenshots([saved.instance_id])
 		await imageViewer.value?.markSavedAndView(getSelectionKey(saved))
@@ -1651,7 +1655,6 @@ onBeforeUnmount(() => {
 			<Button
 				v-tooltip="formatMessage(commonMessages.clearButton)"
 				type="quiet"
-				:aria-label="formatMessage(commonMessages.clearButton)"
 				:disabled="bulkBusy"
 				@click="clearSelection"
 			>
@@ -1663,7 +1666,6 @@ onBeforeUnmount(() => {
 			<Button
 				v-tooltip="formatMessage(messages.newGroup)"
 				type="quiet"
-				:aria-label="formatMessage(messages.newGroup)"
 				:disabled="bulkBusy"
 				@click="createCustomGroup"
 			>
@@ -1674,7 +1676,6 @@ onBeforeUnmount(() => {
 				v-if="selectedGroupedScreenshots.length > 0"
 				v-tooltip="formatMessage(messages.removeFromGroup)"
 				type="quiet"
-				:aria-label="formatMessage(messages.removeFromGroup)"
 				:disabled="bulkBusy"
 				@click="removeSelectedScreenshotsFromGroups"
 			>
@@ -1684,7 +1685,6 @@ onBeforeUnmount(() => {
 			<Button
 				v-tooltip="formatMessage(messages.exportZip)"
 				type="quiet"
-				:aria-label="formatMessage(messages.exportZip)"
 				:disabled="bulkBusy"
 				@click="exportSelected"
 			>
@@ -1697,7 +1697,6 @@ onBeforeUnmount(() => {
 				type="quiet"
 				color="red"
 				interaction="filled"
-				:aria-label="formatMessage(commonMessages.deleteLabel)"
 				:disabled="bulkBusy"
 				@click="bulkDeleteModal?.show()"
 			>

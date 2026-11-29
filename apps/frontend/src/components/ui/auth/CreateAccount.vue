@@ -1,7 +1,5 @@
 <template>
-	<div
-		class="shadow-card mx-auto flex w-full max-w-[27rem] flex-col gap-6 rounded-2xl border border-solid border-button-bg bg-surface-3 !p-6"
-	>
+	<AuthCard>
 		<h1
 			class="mx-auto my-0 flex w-full justify-center text-center text-2xl font-semibold text-contrast"
 		>
@@ -58,7 +56,7 @@
 			<label class="text-md font-semibold text-contrast">{{
 				formatMessage(messages.securityCheckLabel)
 			}}</label>
-			<HCaptcha v-if="globals?.captcha_enabled" :ref="onSetCaptchaRef" v-model="tokenModel" />
+			<Turnstile v-if="globals?.captcha_enabled" :ref="onSetCaptchaRef" v-model="tokenModel" />
 		</section>
 
 		<div
@@ -94,7 +92,7 @@
 			{{ formatMessage(messages.completeSignUpButton) }}
 			<RightArrowIcon />
 		</Button>
-	</div>
+	</AuthCard>
 </template>
 
 <script setup lang="ts">
@@ -111,7 +109,8 @@ import {
 } from '@modrinth/ui'
 import { computed, ref } from 'vue'
 
-import HCaptcha from '@/components/ui/auth/HCaptcha.vue'
+import AuthCard from '@/components/ui/auth/AuthCard.vue'
+import Turnstile from '@/components/ui/auth/Turnstile.vue'
 
 interface AuthGlobals {
 	captcha_enabled?: boolean

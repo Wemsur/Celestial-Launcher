@@ -6,13 +6,14 @@ use crate::state::instances::{
     adapters::sqlite::{content_rows, instance_rows},
 };
 use crate::state::{
-    InstanceIconConfig, InstanceInstallStage, LauncherFeatureVersion,
-    ModLoader, ReleaseChannel, State,
+    IconConfig, InstanceInstallStage, LauncherFeatureVersion, ModLoader,
+    ReleaseChannel, State,
 };
 use crate::util::fetch;
 use crate::util::io;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use sqlx::SqlitePool;
 use tracing::{info, trace};
 use uuid::Uuid;
 
@@ -24,7 +25,7 @@ pub struct CreateInstance {
     pub loader: ModLoader,
     pub loader_version: Option<String>,
     pub icon_path: Option<String>,
-    pub icon_config: Option<InstanceIconConfig>,
+    pub icon_config: Option<IconConfig>,
     pub link: InstanceLink,
     pub library_path: Option<String>,
     /// Explicit format from the frontend (overrides path-based detection).
@@ -75,6 +76,7 @@ pub(crate) async fn create_instance(
                 &input.game_version,
                 input.loader,
                 input.loader_version.as_deref(),
+                &state.directories,
             )
             .await?
             .map(|value| value.id)
@@ -163,6 +165,7 @@ pub(crate) async fn create_instance(
                 &input.game_version,
                 input.loader,
                 input.loader_version.as_deref(),
+                &state.directories,
             )
             .await?
             .map(|value| value.id)
@@ -170,12 +173,8 @@ pub(crate) async fn create_instance(
             None
         };
 
-        let icon_path = resolve_icon_path(
-            input.icon_path.as_deref(),
-            matches!(&input.link, InstanceLink::SharedInstance { .. }),
-            state,
-        )
-        .await?;
+        let icon_path =
+            resolve_icon_path(input.icon_path.as_deref(), true, state).await?;
         let now = Utc::now();
         let abs_path_str = full_path.to_string_lossy().to_string();
         let instance_id = libraries::instance_id_from_path(&abs_path_str);
@@ -212,7 +211,7 @@ pub(crate) async fn create_instance(
         let launch_overrides =
             InstanceLaunchOverrides::empty(instance_id.clone());
 
-        let mut tx = state.pool.begin().await?;
+        let mut tx = state.pool.begin_with("BEGIN IMMEDIATE").await?;
         instance_rows::insert_instance(&instance, &mut tx).await?;
         instance_rows::insert_default_instance_sync_preferences(
             &instance_id,
@@ -306,6 +305,7 @@ async fn resolve_instance_path(
     let base_path = path
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| sanitize_instance_name(name));
+    crate::state::content_store::validate_relative(&base_path)?;
     let mut path = base_path.clone();
     let state = State::get().await?;
     let library_format = if let Some(lib) = library_path {
@@ -322,7 +322,7 @@ async fn resolve_instance_path(
         libraries::resolve_instance_dir(&state, &path)
     };
 
-    if path_available(&path, &full_path, &state).await? {
+    if path_available(&path, &full_path, &state.pool).await? {
         return Ok((path, full_path));
     }
 
@@ -336,7 +336,7 @@ async fn resolve_instance_path(
             libraries::resolve_instance_dir(&state, &path)
         };
 
-        if path_available(&path, &full_path, &state).await? {
+        if path_available(&path, &full_path, &state.pool).await? {
             return Ok((path, full_path));
         }
 
@@ -347,20 +347,20 @@ async fn resolve_instance_path(
 async fn path_available(
     path: &str,
     full_path: &std::path::Path,
-    state: &State,
+    pool: &SqlitePool,
 ) -> crate::Result<bool> {
     if full_path.exists() {
         return Ok(false);
     }
 
-    Ok(instance_rows::get_instance_by_path(path, &state.pool)
+    Ok(instance_rows::get_instance_by_path(path, pool)
         .await?
         .is_none())
 }
 
 pub(crate) async fn resolve_icon_path(
     icon_path: Option<&str>,
-    ignore_missing_remote_icon: bool,
+    ignore_remote_icon_errors: bool,
     state: &State,
 ) -> crate::Result<Option<String>> {
     let Some(icon) = icon_path else {
@@ -368,24 +368,30 @@ pub(crate) async fn resolve_icon_path(
     };
 
     let file = if icon.starts_with("https://") || icon.starts_with("http://") {
-        let bytes = match fetch::fetch(
-            icon,
-            None,
-            None,
-            None,
-            &state.fetch_semaphore,
-            &state.pool,
-        )
-        .await
-        {
-            Ok(bytes) => bytes,
-            Err(error) if ignore_missing_remote_icon => {
-                tracing::warn!("Error while getting instance icon: {error}");
+        let cached = async {
+            let bytes = fetch::fetch(
+                icon,
+                None,
+                None,
+                None,
+                &state.fetch_semaphore,
+                &state.pool,
+            )
+            .await?;
+            crate::api::instance::cache_icon(bytes, state).await
+        }
+        .await;
+        match cached {
+            Ok(file) => file,
+            Err(error) if ignore_remote_icon_errors => {
+                tracing::warn!(
+                    icon,
+                    "Error while getting instance icon: {error}"
+                );
                 return Ok(None);
             }
             Err(error) => return Err(error),
-        };
-        crate::api::instance::cache_icon(bytes, state).await?
+        }
     } else {
         crate::api::instance::cache_icon_from_path(
             &state.directories.caches_dir().join(icon),

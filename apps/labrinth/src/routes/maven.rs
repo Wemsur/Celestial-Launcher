@@ -1,12 +1,12 @@
 use crate::auth::checks::{is_visible_project, is_visible_version};
-use crate::database::PgPool;
-use crate::database::models::legacy_loader_fields::MinecraftGameVersion;
-use crate::database::models::loader_fields::Loader;
+use crate::database::models::loader_item::Loader;
 use crate::database::models::project_item::ProjectQueryResult;
 use crate::database::models::version_item::{
     FileQueryResult, VersionQueryResult,
 };
+use crate::database::{PgPool, ReadOnlyPgPool};
 use crate::models::ids::{ProjectId, VersionId};
+use crate::models::minecraft::legacy_game_version_name;
 use crate::models::pats::Scopes;
 use crate::models::projects::FileType;
 use crate::queue::session::AuthQueue;
@@ -15,6 +15,7 @@ use crate::util::error::ApiContext as _;
 use crate::util::error::Context;
 use crate::{auth::get_user_from_headers, database};
 use actix_web::{HttpRequest, HttpResponse, get, route, web};
+use anyhow::anyhow;
 use quick_xml::escape::escape;
 use std::collections::HashSet;
 use xredis::RedisPool;
@@ -25,6 +26,86 @@ pub fn config(cfg: &mut actix_web::web::ServiceConfig) {
     cfg.service(version_file_sha512);
     cfg.service(version_file_sha1);
     cfg.service(version_file);
+}
+
+async fn redirect_maven_ref(
+    req: &HttpRequest,
+    pool: &PgPool,
+    redis: &RedisPool,
+) -> Result<Option<HttpResponse>, ApiError> {
+    let Some(project_ref) = req.match_info().get("id") else {
+        return Ok(None);
+    };
+    let Some(target_project_id) =
+        crate::routes::resolve_ref(project_ref, pool, redis).await?
+    else {
+        return Ok(None);
+    };
+
+    let Some(route_pattern) = req.match_pattern() else {
+        return Ok(None);
+    };
+    let route_segments = route_pattern.split('/').collect::<Vec<_>>();
+    let Some(project_ref_index) =
+        route_segments.iter().position(|segment| *segment == "{id}")
+    else {
+        return Ok(None);
+    };
+    let mut path_segments = req
+        .uri()
+        .path()
+        .split('/')
+        .map(ToOwned::to_owned)
+        .collect::<Vec<_>>();
+    let Some(project_ref_segment) = path_segments.get_mut(project_ref_index)
+    else {
+        return Ok(None);
+    };
+    let target_project_ref = target_project_id.to_string();
+    *project_ref_segment = target_project_ref.clone();
+
+    if let (Some(version), Some(filename)) = (
+        req.match_info().get("versionnum"),
+        req.match_info().get("file"),
+    ) {
+        let source_prefix = format!("{project_ref}-{version}");
+        if filename
+            .get(..source_prefix.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(&source_prefix))
+        {
+            let target_prefix = format!("{target_project_ref}-{version}");
+            let rewritten_filename =
+                format!("{target_prefix}{}", &filename[source_prefix.len()..]);
+            if let Some(filename_index) = route_segments
+                .iter()
+                .position(|segment| segment.starts_with("{file}"))
+            {
+                let route_suffix = route_segments[filename_index]
+                    .strip_prefix("{file}")
+                    .unwrap_or_default();
+                if let Some(filename_segment) =
+                    path_segments.get_mut(filename_index)
+                {
+                    *filename_segment = format!(
+                        "{}{route_suffix}",
+                        urlencoding::encode(&rewritten_filename)
+                    );
+                }
+            }
+        }
+    }
+
+    let mut location = path_segments.join("/");
+    if let Some(query) = req.uri().query() {
+        location.push('?');
+        location.push_str(query);
+    }
+
+    Ok(Some(
+        HttpResponse::PermanentRedirect()
+            .append_header((actix_web::http::header::LOCATION, location))
+            .finish(),
+    ))
 }
 
 #[derive(Default, Debug, Clone, YaSerialize)]
@@ -85,13 +166,19 @@ pub async fn maven_metadata(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) =
+        redirect_maven_ref(&req, pool.as_ref(), redis.as_ref()).await?
+    {
+        return Ok(response);
+    }
+
     let project_id = params.into_inner().0;
     let Some(project) =
         database::models::DBProject::get(&project_id, &**pool, &redis)
             .await
-            .wrap_api_err("fetching Maven project")?
+            .internal_context("fetching Maven project")?
     else {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     };
 
     let user_option = get_user_from_headers(
@@ -102,14 +189,13 @@ pub async fn maven_metadata(
         Scopes::PROJECT_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     if !is_visible_project(&project.inner, &user_option, &pool, false)
         .await
-        .wrap_api_err("checking project visibility")?
+        .api_context("checking project visibility")?
     {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     }
 
     let version_names = sqlx::query!(
@@ -127,7 +213,7 @@ pub async fn maven_metadata(
     )
     .fetch_all(&**pool)
     .await
-    .wrap_internal_err("fetching version names from database")?;
+    .internal_context("fetching version names from database")?;
 
     let mut new_versions = Vec::new();
     let mut vals = HashSet::new();
@@ -172,8 +258,8 @@ pub async fn maven_metadata(
 
     Ok(HttpResponse::Ok().content_type("text/xml").body(
         yaserde::ser::to_string(&respdata)
-            .map_err(eyre::Report::msg)
-            .wrap_internal_err("serializing Maven metadata as XML")?,
+            .map_err(anyhow::Error::msg)
+            .internal_context("serializing Maven metadata as XML")?,
     ))
 }
 
@@ -190,7 +276,7 @@ async fn find_version(
     let all_versions =
         database::models::DBVersion::get_many(&project.versions, pool, redis)
             .await
-            .wrap_internal_err("fetching versions from database")?;
+            .internal_context("fetching versions from database")?;
 
     let exact_matches = all_versions
         .iter()
@@ -211,7 +297,7 @@ async fn find_version(
 
     let db_loaders: HashSet<String> = Loader::list(pool, redis)
         .await
-        .wrap_internal_err("fetching loader from Redis")?
+        .internal_context("fetching loader from Redis")?
         .into_iter()
         .map(|x| x.loader)
         .collect();
@@ -232,15 +318,15 @@ async fn find_version(
 
             // For maven in particular, we will hardcode it to use GameVersions rather than generic loader fields, as this is minecraft-java exclusive
             if !game_versions.is_empty() {
-                let version_game_versions =
-                    x.version_fields.clone().into_iter().find_map(|v| {
-                        MinecraftGameVersion::try_from_version_field(&v).ok()
-                    });
-                if let Some(version_game_versions) = version_game_versions {
-                    bool &= version_game_versions
-                        .iter()
-                        .any(|y| game_versions.contains(&y.version));
-                }
+                bool &= x.inner.components.minecraft_mod.as_ref().is_some_and(
+                    |component| {
+                        component.game_versions.iter().any(|name| {
+                            game_versions.iter().any(|requested| {
+                                requested == legacy_game_version_name(&name.0)
+                            })
+                        })
+                    },
+                );
             }
 
             bool
@@ -319,49 +405,54 @@ fn find_file<'a>(
 pub async fn version_file(
     req: HttpRequest,
     params: web::Path<(String, String, String)>,
-    pool: web::Data<PgPool>,
+    pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) =
+        redirect_maven_ref(&req, &pool, redis.as_ref()).await?
+    {
+        return Ok(response);
+    }
+
     let (project_id, vnum, file) = params.into_inner();
     let Some(project) =
-        database::models::DBProject::get(&project_id, &**pool, &redis)
+        database::models::DBProject::get(&project_id, &***pool, &redis)
             .await
-            .wrap_api_err("fetching Maven project")?
+            .internal_context("fetching Maven project")?
     else {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     };
 
     let user_option = get_user_from_headers(
         &req,
-        &**pool,
+        &***pool,
         &redis,
         &session_queue,
         Scopes::PROJECT_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     if !is_visible_project(&project.inner, &user_option, &pool, false)
         .await
-        .wrap_api_err("checking project visibility")?
+        .api_context("checking project visibility")?
     {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     }
 
     let Some(version) = find_version(&project, &vnum, &pool, &redis)
         .await
-        .wrap_api_err("fetching Maven version")?
+        .api_context("fetching Maven version")?
     else {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     };
 
     if !is_visible_version(&version.inner, &user_option, &pool, &redis)
         .await
-        .wrap_api_err("checking version visibility")?
+        .api_context("checking version visibility")?
     {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     }
 
     if file.eq_ignore_ascii_case(&format!("{}-{}.pom", &project_id, &vnum)) {
@@ -379,8 +470,8 @@ pub async fn version_file(
         };
         return Ok(HttpResponse::Ok().content_type("text/xml").body(
             yaserde::ser::to_string(&respdata)
-                .map_err(eyre::Report::msg)
-                .wrap_internal_err("serializing Maven project as XML")?,
+                .map_err(anyhow::Error::msg)
+                .internal_context("serializing Maven project as XML")?,
         ));
     } else if let Some(selected_file) =
         find_file(&project_id, &vnum, &version, &file)
@@ -390,7 +481,7 @@ pub async fn version_file(
             .body(""));
     }
 
-    Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+    Err(ApiError::NotFound(anyhow!("resource not found")))
 }
 
 #[utoipa::path(
@@ -406,49 +497,54 @@ pub async fn version_file(
 pub async fn version_file_sha1(
     req: HttpRequest,
     params: web::Path<(String, String, String)>,
-    pool: web::Data<PgPool>,
+    pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) =
+        redirect_maven_ref(&req, &pool, redis.as_ref()).await?
+    {
+        return Ok(response);
+    }
+
     let (project_id, vnum, file) = params.into_inner();
     let Some(project) =
-        database::models::DBProject::get(&project_id, &**pool, &redis)
+        database::models::DBProject::get(&project_id, &***pool, &redis)
             .await
-            .wrap_api_err("fetching Maven project")?
+            .internal_context("fetching Maven project")?
     else {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     };
 
     let user_option = get_user_from_headers(
         &req,
-        &**pool,
+        &***pool,
         &redis,
         &session_queue,
         Scopes::PROJECT_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     if !is_visible_project(&project.inner, &user_option, &pool, false)
         .await
-        .wrap_api_err("checking project visibility")?
+        .api_context("checking project visibility")?
     {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     }
 
     let Some(version) = find_version(&project, &vnum, &pool, &redis)
         .await
-        .wrap_api_err("fetching Maven version")?
+        .api_context("fetching Maven version")?
     else {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     };
 
     if !is_visible_version(&version.inner, &user_option, &pool, &redis)
         .await
-        .wrap_api_err("checking version visibility")?
+        .api_context("checking version visibility")?
     {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     }
 
     Ok(find_file(&project_id, &vnum, &version, &file)
@@ -472,49 +568,54 @@ pub async fn version_file_sha1(
 pub async fn version_file_sha512(
     req: HttpRequest,
     params: web::Path<(String, String, String)>,
-    pool: web::Data<PgPool>,
+    pool: web::Data<ReadOnlyPgPool>,
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
+    if let Some(response) =
+        redirect_maven_ref(&req, &pool, redis.as_ref()).await?
+    {
+        return Ok(response);
+    }
+
     let (project_id, vnum, file) = params.into_inner();
     let Some(project) =
-        database::models::DBProject::get(&project_id, &**pool, &redis)
+        database::models::DBProject::get(&project_id, &***pool, &redis)
             .await
-            .wrap_api_err("fetching Maven project")?
+            .internal_context("fetching Maven project")?
     else {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     };
 
     let user_option = get_user_from_headers(
         &req,
-        &**pool,
+        &***pool,
         &redis,
         &session_queue,
         Scopes::PROJECT_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     if !is_visible_project(&project.inner, &user_option, &pool, false)
         .await
-        .wrap_api_err("checking project visibility")?
+        .api_context("checking project visibility")?
     {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     }
 
     let Some(version) = find_version(&project, &vnum, &pool, &redis)
         .await
-        .wrap_api_err("fetching Maven version")?
+        .api_context("fetching Maven version")?
     else {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     };
 
     if !is_visible_version(&version.inner, &user_option, &pool, &redis)
         .await
-        .wrap_api_err("checking version visibility")?
+        .api_context("checking version visibility")?
     {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     }
 
     Ok(find_file(&project_id, &vnum, &version, &file)

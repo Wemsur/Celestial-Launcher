@@ -35,16 +35,7 @@
 					<template #header-world="{ column }">
 						<span class="inline-flex min-w-0 max-w-full items-center gap-1 font-semibold">
 							<span class="min-w-0 truncate">{{ column.label }}</span>
-							<Tooltip
-								theme="dismissable-prompt"
-								class="inline-flex shrink-0"
-								:triggers="['hover', 'focus']"
-								:popper-triggers="['hover', 'focus']"
-								popper-class="v-popper--interactive"
-								placement="top"
-								:delay="{ show: 200, hide: 100 }"
-								no-auto-focus
-							>
+							<Tooltip theme="dismissable-prompt" class="inline-flex shrink-0" placement="top">
 								<button
 									type="button"
 									:aria-label="formatMessage(messages.instanceTooltipTitle)"
@@ -152,17 +143,29 @@
 								{{ actorName(entry) }}
 							</span>
 						</AutoLink>
-						<div class="min-w-0">
+						<div class="flex min-w-0 flex-col gap-1">
+							<span class="text-sm font-semibold text-secondary">
+								{{ formatMessage(messages.eventColumn) }}
+							</span>
 							<component :is="entry.event.component" v-bind="entry.event.props" />
 						</div>
-						<div class="flex min-w-0 items-center gap-1 text-sm text-secondary">
-							<span v-if="showWorldColumn" v-tooltip="entry.world?.name" class="min-w-0 truncate">
-								{{ entry.world?.name ?? formatMessage(messages.serverScope) }}
-							</span>
-							<BulletDivider v-if="showWorldColumn" class="shrink-0" />
-							<span v-tooltip="formatDate(entry.timestamp)" class="shrink-0">
-								{{ formatRelativeTime(entry.timestamp) }}
-							</span>
+						<div class="grid grid-cols-2 gap-3">
+							<div v-if="showWorldColumn" class="flex min-w-0 flex-col gap-1">
+								<span class="text-sm font-semibold text-secondary">
+									{{ formatMessage(messages.worldColumn) }}
+								</span>
+								<span v-tooltip="entry.world?.name" class="min-w-0 truncate">
+									{{ entry.world?.name ?? formatMessage(messages.serverScope) }}
+								</span>
+							</div>
+							<div class="flex min-w-0 flex-col gap-1">
+								<span class="text-sm font-semibold text-secondary">
+									{{ formatMessage(messages.timeColumn) }}
+								</span>
+								<span v-tooltip="formatDate(entry.timestamp)" class="min-w-0 truncate">
+									{{ formatRelativeTime(entry.timestamp) }}
+								</span>
+							</div>
 						</div>
 					</div>
 				</TransitionGroup>
@@ -188,16 +191,7 @@
 						>
 							<span class="inline-flex min-w-0 max-w-full items-center gap-1 font-semibold">
 								<span class="min-w-0 truncate">{{ formatMessage(messages.worldColumn) }}</span>
-								<Tooltip
-									theme="dismissable-prompt"
-									class="inline-flex shrink-0"
-									:triggers="['hover', 'focus']"
-									:popper-triggers="['hover', 'focus']"
-									popper-class="v-popper--interactive"
-									placement="top"
-									:delay="{ show: 200, hide: 100 }"
-									no-auto-focus
-								>
+								<Tooltip theme="dismissable-prompt" class="inline-flex shrink-0" placement="top">
 									<button
 										type="button"
 										:aria-label="formatMessage(messages.instanceTooltipTitle)"
@@ -252,14 +246,14 @@
 
 <script setup lang="ts">
 import { IntercomBubbleIcon, UnknownIcon } from '@modrinth/assets'
-import { Tooltip } from 'floating-vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
+
+import { Tooltip } from '#ui/components/floating'
 
 import { useFormatDateTime, useRelativeTime } from '../../../composables'
 import { defineMessages, useVIntl } from '../../../composables/i18n'
 import AutoLink from '../../base/AutoLink.vue'
 import Avatar from '../../base/Avatar.vue'
-import BulletDivider from '../../base/BulletDivider.vue'
 import Table, { type SortDirection, type TableColumn } from '../../base/Table.vue'
 import TimeFramePicker, {
 	type TimeFrameLastUnit,

@@ -31,7 +31,6 @@ import { useRouter } from 'vue-router'
 
 import { useAppEvent } from '@/composables/use-app-event'
 import { handleSevereError } from '@/composables/use-error.js'
-import { trackEvent } from '@/helpers/analytics'
 import { getInstanceIconUrl, kill, run } from '@/helpers/instance'
 import { get_by_instance_id } from '@/helpers/process'
 import type { GameInstance } from '@/helpers/types'
@@ -140,11 +139,6 @@ const play = async (event: MouseEvent) => {
 		} else {
 			await run(instance.id)
 			emit('play')
-			trackEvent('InstanceStart', {
-				loader: instance.loader,
-				game_version: instance.game_version,
-				source: 'InstanceItem',
-			})
 		}
 	} catch (err) {
 		handleSevereError(err, { instanceId: instance.id })
@@ -157,11 +151,6 @@ const stop = async (event: MouseEvent) => {
 	event?.stopPropagation()
 	loading.value = true
 	await kill(props.instance.id).catch(handleError)
-	trackEvent('InstanceStop', {
-		loader: props.instance.loader,
-		game_version: props.instance.game_version,
-		source: 'InstanceItem',
-	})
 	emit('stop')
 	loading.value = false
 }
@@ -183,7 +172,7 @@ onMounted(() => {
 const cardOptions = useTemplateRef('cardOptions')
 const showStop = computed(() => playing.value && !loading.value)
 const playDisabled = computed(
-	() => props.instance.quarantined || playing.value || loading.value || installing.value,
+	() => props.instance.launch_blocked || playing.value || loading.value || installing.value,
 )
 
 const seeInstance = async () => {
@@ -225,7 +214,7 @@ const contextMenuOptions = computed((): ButtonMenuOption[] => [
 				icon: installing.value ? SpinnerIcon : PlayIcon,
 				tone: 'brand',
 				disabled: playDisabled.value,
-				tooltip: props.instance.quarantined
+				tooltip: props.instance.launch_blocked
 					? formatMessage(messages.lockedTooltip)
 					: playing.value
 						? formatMessage(messages.alreadyOpenTooltip)
@@ -357,7 +346,7 @@ function openContextMenu(event: MouseEvent) {
 					<Button
 						v-else
 						v-tooltip="
-							instance.quarantined
+							instance.launch_blocked
 								? formatMessage(messages.lockedTooltip)
 								: playing
 									? formatMessage(messages.alreadyOpenTooltip)
