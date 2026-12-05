@@ -5,12 +5,10 @@ use crate::install::{
     InstallProgress, InstallProgressReporter,
 };
 use crate::state::JavaVersion;
-use crate::util::fetch::{
-    FetchProgressFn, fetch_advanced, fetch_advanced_with_progress, fetch_json,
-};
+use crate::util::fetch::FetchProgressFn;
+use crate::launcher::download_sources::{MinecraftDownloadSources, FileRole, fetch_metadata};
 use bytes::Bytes;
 use dashmap::DashMap;
-use reqwest::Method;
 use serde::Deserialize;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -363,16 +361,15 @@ async fn auto_install_java_inner(
             )
             .await?;
     }
-    let packages = fetch_json::<Vec<Package>>(
-        Method::GET,
-        &metadata_url,
-        None,
-        None,
-        None,
-        &state.fetch_semaphore,
-        &state.pool,
-    )
-    .await?;
+	let packages: Vec<Package> = fetch_metadata(
+		&state.pool, &state.fetch_semaphore, &metadata_url, FileRole::Java, None,
+		&|packages: &Vec<Package>| !packages.is_empty() && packages.iter().all(|package| {
+			reqwest::Url::parse(&package.download_url).is_ok_and(|url| {
+				url.scheme() == "https" && url.host_str() == Some("cdn.azul.com")
+					&& url.username().is_empty() && url.password().is_none()
+			})
+		}),
+	).await?;
     if let Some(loading_bar) = &loading_bar {
         emit_loading(loading_bar, 10.0, Some("Downloading java version"))?;
     }
@@ -398,7 +395,8 @@ async fn auto_install_java_inner(
             None,
         )
         .await?;
-        let file = if reporter.is_some() {
+		let sources = MinecraftDownloadSources::load(&state).await?;
+		let downloaded = if reporter.is_some() {
             let mut last_reported_bytes = 0_u64;
             let download_reporter = reporter.clone();
             let mut progress = move |current: u64,
@@ -431,35 +429,13 @@ async fn auto_install_java_inner(
                 })
             };
 
-            fetch_advanced_with_progress(
-                Method::GET,
-                &download.download_url,
-                None,
-                None,
-                None,
-                None,
-                loading_bar.as_ref().map(|loading_bar| (loading_bar, 80.0)),
-                None,
-                &state.fetch_semaphore,
-                &state.pool,
-                Some(&mut progress as &mut FetchProgressFn<'_>),
-            )
-            .await?
-        } else {
-            fetch_advanced(
-                Method::GET,
-                &download.download_url,
-                None,
-                None,
-                None,
-                None,
-                loading_bar.as_ref().map(|loading_bar| (loading_bar, 80.0)),
-                None,
-                &state.fetch_semaphore,
-                &state.pool,
-            )
-            .await?
-        };
+			sources.fetch(&state, &download.download_url, FileRole::Java, None, None,
+				Some(&mut progress as &mut FetchProgressFn<'_>)).await?
+		} else {
+			sources.fetch(&state, &download.download_url, FileRole::Java, None, None, None).await?
+		};
+		let file = Bytes::from(io::read(downloaded.path()).await?);
+		if let Some(loading_bar) = &loading_bar { emit_loading(loading_bar, 80.0, None)?; }
 
         let path = state.directories.java_versions_dir();
 

@@ -1591,15 +1591,15 @@ impl CachedEntry {
 
                 futures::future::try_join_all(fetch_urls.iter().map(
                     |(_, _, url)| {
-                        fetch_json(
-                            Method::GET,
-                            url,
-                            None,
-                            None,
-                            None,
-                            fetch_semaphore,
-                            pool,
-                        )
+						crate::launcher::download_sources::fetch_metadata(
+							pool, fetch_semaphore, url,
+							crate::launcher::download_sources::FileRole::Loader, None,
+							&|manifest: &minecraft_meta_manifest::fabriclike::Manifest| {
+								!manifest.game_versions.is_empty() && (
+									manifest.game_versions.iter().any(|version| !version.loaders.is_empty())
+									|| manifest.version_groups.iter().any(|group| !group.loaders.is_empty()))
+							},
+						)
                     },
                 ))
                 .await?
@@ -1618,18 +1618,18 @@ impl CachedEntry {
                 })
                 .collect()
             }
-            CacheValueType::MinecraftManifest => {
-                fetch_original_value!(
-                    MinecraftManifest,
-                    env!("MODRINTH_LAUNCHER_META_URL"),
-                    format!(
-                        "minecraft/v{}/manifest.json",
-                        minecraft_meta_manifest::minecraft::CURRENT_FORMAT_VERSION
-                    ),
-                    None,
-                    CacheValue::MinecraftManifest
-                )
-            }
+			CacheValueType::MinecraftManifest => {
+				let url = format!("{}minecraft/v{}/manifest.json", env!("MODRINTH_LAUNCHER_META_URL"),
+					minecraft_meta_manifest::minecraft::CURRENT_FORMAT_VERSION);
+				let manifest = crate::launcher::download_sources::fetch_metadata(
+					pool, fetch_semaphore, &url, crate::launcher::download_sources::FileRole::Metadata, None,
+					&|manifest: &minecraft_meta_manifest::minecraft::Catalog| {
+						!manifest.versions.is_empty()
+							&& manifest.versions.iter().any(|version| version.id == manifest.latest.release)
+					},
+				).await?;
+				vec![(CacheValue::MinecraftManifest(manifest).get_entry(), true)]
+			}
             CacheValueType::Categories => {
                 fetch_original_value!(
                     Categories,

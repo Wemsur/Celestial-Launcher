@@ -339,14 +339,16 @@ fn reqwest_client_builder_with_timeout() -> reqwest::ClientBuilder {
     reqwest_client_builder().read_timeout(Duration::from_secs(30))
 }
 
-fn reqwest_client_builder() -> reqwest::ClientBuilder {
-    reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        // Raised from the default: a cold API on a slow link can take well over a
-        // minute for the first byte, and the caller has its own retry budget.
-        .read_timeout(Duration::from_secs(120))
-        .tcp_keepalive(Some(Duration::from_secs(10)))
-        .user_agent(crate::launcher_user_agent())
+pub(crate) fn reqwest_download_client_builder() -> reqwest::ClientBuilder {
+	reqwest::Client::builder()
+		.tcp_keepalive(Some(Duration::from_secs(10)))
+		.user_agent(crate::launcher_user_agent())
+}
+
+pub(crate) fn reqwest_client_builder() -> reqwest::ClientBuilder {
+	reqwest_download_client_builder()
+		.connect_timeout(Duration::from_secs(15))
+		.read_timeout(Duration::from_secs(120))
 }
 
 pub static INSECURE_REQWEST_CLIENT: LazyLock<reqwest::Client> =
@@ -500,6 +502,10 @@ enum DownloadedFilePath {
 }
 
 impl DownloadedFile {
+	pub(crate) fn from_temporary(path: tempfile::TempPath, size: u64, sha512: String, reused: bool) -> Self {
+		Self { path: DownloadedFilePath::Temporary(Arc::new(path)), size, sha512, reused }
+	}
+
     pub fn path(&self) -> &Path {
         match &self.path {
             DownloadedFilePath::Temporary(path) => path.as_ref().as_ref(),
@@ -707,34 +713,78 @@ impl CheckedFileFailure {
 	}
 }
 
+// Large files must make useful progress, not just drip a byte before each stall deadline.
+const MINECRAFT_SPEED_WINDOW: Duration = Duration::from_secs(15);
+const MINECRAFT_MIN_BYTES_PER_SECOND: u64 = 32 * 1024;
+const MINECRAFT_SPEED_CHECK_MIN_SIZE: u64 = 1024 * 1024;
+const MINECRAFT_RESPONSE_TIMEOUT: Duration = Duration::from_secs(15);
+
+fn validate_minecraft_download_url(url: &reqwest::Url, allowed_hosts: &[String]) -> crate::Result<()> {
+	if url.scheme() != "https" || url.port_or_known_default() != Some(443)
+		|| !url.username().is_empty() || url.password().is_some()
+	{
+		bail!(ErrorKind::InputError("Minecraft downloads require anonymous HTTPS on port 443".into()));
+	}
+	let host = url.host_str().unwrap_or_default();
+	if !allowed_hosts.iter().any(|allowed| allowed == host) {
+		bail!(ErrorKind::InputError(format!("Unapproved Minecraft download host: {host}")));
+	}
+	Ok(())
+}
+
+/// Dedicated anonymous GET loop: the mirror may redirect to an approved CDN node,
+/// but every hop still needs HTTPS, the normal port, and an exact allowed host.
+async fn send_minecraft_checked(
+	mut url: reqwest::Url,
+	allowed_hosts: &[String],
+	on_redirect: &(impl Fn(&str, &str) + Sync),
+) -> crate::Result<reqwest::Response> {
+	for hop in 0..=MAX_REDIRECTS {
+		validate_minecraft_download_url(&url, allowed_hosts)?;
+		let response = NO_REDIRECT_REQWEST_CLIENT.get(url.clone()).send().await
+			.map_err(reqwest::Error::without_url)?;
+		if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+			return Ok(response);
+		}
+		let Some(location) = response.headers().get(reqwest::header::LOCATION) else {
+			return Ok(response);
+		};
+		let location = location.to_str().map_err(|_| {
+			ErrorKind::InputError("Minecraft redirect Location is not valid UTF-8".into())
+		})?;
+		let target = url.join(location).map_err(|_| {
+			ErrorKind::InputError("Invalid Minecraft redirect target".into())
+		})?;
+		validate_minecraft_download_url(&target, allowed_hosts)?;
+		// Do not log query strings: CDN redirects may carry temporary access signatures.
+		on_redirect(url.host_str().unwrap_or_default(), target.host_str().unwrap_or_default());
+		tracing::debug!(from_host = url.host_str(), to_host = target.host_str(), hop,
+			"Minecraft download redirect");
+		url = target;
+	}
+	bail!(ErrorKind::InputError(format!("Too many Minecraft redirects (more than {MAX_REDIRECTS})")));
+}
+
 /// A single anonymous, host-checked transfer. Minecraft owns the retry budget.
+/// Returns the verified file, actual response host, and transfer time (excluding queueing).
 pub(crate) async fn fetch_checked_file(
 	url: reqwest::Url,
 	sha1: &str,
 	expected_size: u64,
 	allowed_hosts: &[String],
+	on_redirect: &(impl Fn(&str, &str) + Sync),
 	semaphore: &FetchSemaphore,
 	progress: Option<&mut FetchProgressFn<'_>>,
 	stall_timeout: Duration,
 	staging: &Path,
-) -> Result<DownloadedFile, CheckedFileFailure> {
+) -> Result<(DownloadedFile, String, Duration), CheckedFileFailure> {
 	let _permit = semaphore.0.acquire().await
 		.map_err(|error| CheckedFileFailure::Fatal(error.into()))?;
-	let deadline = tokio::time::Instant::now() + stall_timeout;
-	let response = tokio::time::timeout_at(deadline, send_checked(
-		&NO_REDIRECT_REQWEST_CLIENT,
-		Method::GET,
-		url,
-		&HashMap::new(),
-		None,
-		|host| async move {
-			if allowed_hosts.iter().any(|allowed| allowed == &host) {
-				Ok(())
-			} else {
-				Err(ErrorKind::InputError(format!("Unapproved Minecraft download host: {host}")).into())
-			}
-		},
-	)).await.map_err(|_| CheckedFileFailure::timeout())?
+	let started = std::time::Instant::now();
+	// Header/redirect negotiation is not the body stall timer. A busy mirror
+	// dispatcher may need longer than five seconds before handing us a node.
+	let response = tokio::time::timeout(MINECRAFT_RESPONSE_TIMEOUT, send_minecraft_checked(url, allowed_hosts, on_redirect))
+		.await.map_err(|_| CheckedFileFailure::timeout())?
 		.map_err(|error| {
 			let (retryable, stalled) = match crate::error_kinds(&error).next() {
 				Some(ErrorKind::FetchError(inner)) => (inner.is_timeout() || inner.is_connect() || inner.is_body(), inner.is_timeout()),
@@ -764,10 +814,13 @@ pub(crate) async fn fetch_checked_file(
 			CheckedFileFailure::Rejected(error)
 		});
 	}
+	let actual_host = response.url().host_str().unwrap_or_default().to_string();
+	let deadline = tokio::time::Instant::now() + stall_timeout;
 	let file = read_file_response_with_policy(
 		response, progress, Some((deadline, stall_timeout)), Some(expected_size), Some(staging),
 	).await?;
-	validate_checked_file(file, sha1, expected_size).await
+	let file = validate_checked_file(file, sha1, expected_size).await?;
+	Ok((file, actual_host, started.elapsed()))
 }
 
 async fn validate_checked_file(file: DownloadedFile, sha1: &str, expected_size: u64) -> Result<DownloadedFile, CheckedFileFailure> {
@@ -792,6 +845,12 @@ async fn read_file_response(
 		.map_err(CheckedFileFailure::into_error)
 }
 
+fn minecraft_transfer_too_slow(expected_size: u64, downloaded: u64, window_bytes: u64, elapsed: Duration) -> bool {
+	expected_size >= MINECRAFT_SPEED_CHECK_MIN_SIZE && downloaded < expected_size
+		&& elapsed >= MINECRAFT_SPEED_WINDOW
+		&& u128::from(window_bytes) * 1000 < u128::from(MINECRAFT_MIN_BYTES_PER_SECOND) * elapsed.as_millis()
+}
+
 async fn read_file_response_with_policy(
 	response: reqwest::Response,
 	mut progress: Option<&mut FetchProgressFn<'_>>,
@@ -802,6 +861,9 @@ async fn read_file_response_with_policy(
 	use futures::StreamExt;
 	let (mut file, path) = temporary_file(staging).await.map_err(CheckedFileFailure::Fatal)?;
 	let total = response.content_length().unwrap_or(0);
+	let host = response.url().host_str().unwrap_or_default().to_string();
+	let mut speed_window = tokio::time::Instant::now();
+	let mut speed_window_bytes = 0_u64;
 	let mut stream = response.bytes_stream();
 	let mut hasher = ContentHasher::default();
 	let mut size = 0_u64;
@@ -821,6 +883,23 @@ async fn read_file_response_with_policy(
 		if size_limit.is_some_and(|limit| size > limit) {
 			return Err(CheckedFileFailure::Rejected(ErrorKind::FSError("Minecraft download exceeds its expected size".into()).into()));
 		}
+		if timing.is_some() && let Some(expected) = size_limit {
+			let elapsed = speed_window.elapsed();
+			if minecraft_transfer_too_slow(expected, size, size - speed_window_bytes, elapsed) {
+				return Err(CheckedFileFailure::Retryable {
+					error: ErrorKind::FSError("Minecraft transfer stayed below 32 KiB/s for 15 seconds".into()).into(),
+					retry_after: None,
+					stalled: true,
+				});
+			}
+			if expected >= MINECRAFT_SPEED_CHECK_MIN_SIZE && elapsed >= MINECRAFT_SPEED_WINDOW {
+				tracing::info!(host, bytes = size, total_bytes = expected,
+					kib_per_second = ((size - speed_window_bytes) as f64 / 1024.0 / elapsed.as_secs_f64()) as u64,
+					"Minecraft transfer progress");
+				speed_window = tokio::time::Instant::now();
+				speed_window_bytes = size;
+			}
+		}
 		if let Some((deadline, timeout)) = timing.as_mut() {
 			*deadline = tokio::time::Instant::now() + *timeout;
 		}
@@ -839,6 +918,29 @@ async fn read_file_response_with_policy(
 #[cfg(test)]
 mod checked_file_tests {
 	use super::*;
+
+	#[test]
+	fn minecraft_redirects_preserve_transport_and_host_checks() {
+		let allowed = vec!["bmclapi2.bangbang93.com".to_string(), "mirrors.cernet.edu.cn".to_string()];
+		assert!(validate_minecraft_download_url(&reqwest::Url::parse("https://mirrors.cernet.edu.cn/file?signature=temporary").unwrap(), &allowed).is_ok());
+		for url in [
+			"http://mirrors.cernet.edu.cn/file", "https://mirrors.cernet.edu.cn:8443/file",
+			"https://user:secret@mirrors.cernet.edu.cn/file", "https://mirrors.cernet.edu.cn.evil.test/file",
+			"https://unapproved.test/file", "https://127.0.0.1/file", "https://[::1]/file",
+		] {
+			assert!(validate_minecraft_download_url(&reqwest::Url::parse(url).unwrap(), &allowed).is_err());
+		}
+	}
+
+	#[test]
+	fn sustained_low_speed_is_bounded_without_rejecting_small_or_complete_files() {
+		let window = MINECRAFT_SPEED_WINDOW;
+		assert!(minecraft_transfer_too_slow(2 * 1024 * 1024, 1024, 1024, window));
+		assert!(!minecraft_transfer_too_slow(2 * 1024 * 1024, 1024, 1024, window / 2));
+		assert!(!minecraft_transfer_too_slow(2 * 1024 * 1024, 1024 * 1024, MINECRAFT_MIN_BYTES_PER_SECOND * window.as_secs(), window));
+		assert!(!minecraft_transfer_too_slow(4096, 1024, 1024, window));
+		assert!(!minecraft_transfer_too_slow(2 * 1024 * 1024, 2 * 1024 * 1024, 1024, window));
+	}
 
 	async fn response(chunks: Vec<(Duration, &'static [u8])>) -> reqwest::Response {
 		let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();

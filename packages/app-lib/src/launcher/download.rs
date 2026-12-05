@@ -3,7 +3,7 @@ use crate::launcher::profile::{
     ResolvedVersion as GameVersionInfo, merge_partial_version,
 };
 
-use super::download_sources::{FileRole, MinecraftDownloadSources};
+use super::download_sources::{FileRole, MinecraftDownloadSources, fetch_metadata};
 use crate::install::{
     InstallErrorContext, InstallPhaseDetails, InstallPhaseId, InstallProgress,
     InstallProgressReporter,
@@ -28,7 +28,6 @@ use minecraft_meta_manifest::{
     fabriclike::LoaderVersion,
     minecraft::{Asset, AssetsIndex, Library, Version as GameVersion},
 };
-use reqwest::Method;
 use std::{
     future::Future,
     path::{Path, PathBuf},
@@ -40,7 +39,7 @@ use std::{
 };
 use tokio::sync::OnceCell;
 
-const MINECRAFT_DOWNLOAD_CONCURRENCY: usize = 8;
+const MINECRAFT_DOWNLOAD_CONCURRENCY: usize = 64;
 
 const MINECRAFT_DOWNLOAD_PROGRESS_MIN_BYTES: u64 = 256 * 1024;
 
@@ -195,6 +194,24 @@ async fn fetch_minecraft_file(
 	};
 	progress.add_bytes(advance_file_progress(&high_water, bytes.size, expected_size)).await?;
 	Ok(bytes)
+}
+
+async fn cached_file_valid(st: &State, path: &Path, sha1: Option<&str>, size: Option<u64>, force: bool) -> crate::Result<bool> {
+	if force { return Ok(false); }
+	let metadata = match tokio::fs::symlink_metadata(path).await {
+		Ok(metadata) => metadata,
+		Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+		Err(error) => return Err(error.into()),
+	};
+	if !metadata.is_file() || metadata.file_type().is_symlink() { return Ok(false); }
+	if size.is_some_and(|expected| metadata.len() != expected) { return Ok(false); }
+	if let Some(hash) = sha1 {
+		let _permit = crate::install::control::download_step(st.io_semaphore.0.acquire()).await?
+			.map_err(|_| ErrorKind::FSError("Runtime cache I/O budget is closed".into()))?;
+		let (_, actual) = crate::install::control::download_step(sha1_file_async(path)).await??;
+		return Ok(actual.eq_ignore_ascii_case(hash));
+	}
+	Ok(true)
 }
 
 fn should_download(path_exists: bool, force: bool) -> bool {
@@ -435,23 +452,25 @@ pub fn download_minecraft<'a>(
     libraries_dir: Option<PathBuf>,
     instance_assets_dir: Option<PathBuf>,
 ) -> impl Future<Output = crate::Result<()>> + Send + 'a {
-    Box::pin(download_minecraft_inner(
-        st,
-        version,
-        loading_bar,
-        java_arch,
-        force,
-        minecraft_updated,
-        reporter,
-        phase_details,
-        instance_dir,
-        instance_version_id,
-        libraries_dir,
-        instance_assets_dir,
-    ))
+	Box::pin(async move {
+		crate::install::control::download_step(download_minecraft_inner(
+			st,
+			version,
+			loading_bar,
+			java_arch,
+			force,
+			minecraft_updated,
+			reporter,
+			phase_details,
+			instance_dir,
+			instance_version_id,
+			libraries_dir,
+			instance_assets_dir,
+		)).await?
+	})
 }
 
-#[tracing::instrument(skip(st, version, reporter))]
+#[tracing::instrument(skip_all, fields(version = version.id.as_str(), java_arch, force))]
 async fn download_minecraft_inner(
     st: &State,
     version: &GameVersionInfo,
@@ -499,7 +518,9 @@ async fn download_minecraft_inner(
         instance_assets_dir.as_deref(),
     )
     .await
-    .context("downloading assets index")?;
+    .context("downloading assets index");
+	if assets_index.is_err() { sources.log_summary(st, false).await; }
+	let assets_index = assets_index?;
     if let Some(progress) = &progress {
         progress
             .add_total(missing_asset_bytes(
@@ -525,6 +546,7 @@ async fn download_minecraft_inner(
         download_assets_with_sources(st, &sources, version.assets == "legacy", &assets_index, loading_bar, amount, force, progress.clone(), instance_assets_dir.as_deref()), // 40
         download_libraries_with_sources(st, &sources, version.libraries.as_slice(), &version.id, loading_bar, amount, java_arch, force, minecraft_updated, progress.clone(), libraries_dir) // 40
     };
+	sources.log_summary(st, client.is_ok() && log_config.is_ok() && assets.is_ok() && libraries.is_ok()).await;
     client?;
     log_config?;
     assets?;
@@ -570,21 +592,21 @@ pub async fn download_version_info(
         )));
     }
 
-    let removed_loader = loader.is_some_and(super::is_locally_installed_loader);
-    let res = if path.exists() && (!force.unwrap_or(false) || removed_loader) {
-        io::read(&path)
-            .err_into::<crate::Error>()
-            .await
-            .and_then(|ref it| {
-                serde_json::from_slice(it)
-                    .context(format!("parsing version info {}", path.display()))
-            })
-    } else {
-        tracing::info!(
-            "Downloading version info for version {} from {}",
-            &version.id,
-            version.url
-        );
+	let removed_loader = loader.is_some_and(super::is_locally_installed_loader);
+	let cached = if path.exists() && (!force.unwrap_or(false) || removed_loader) {
+		let bytes = io::read(&path).await?;
+		serde_json::from_slice::<GameVersionInfo>(&bytes).ok().filter(|info| {
+			info.id.as_str() == effective_id && !info.main_class.is_empty()
+				&& info.downloads.contains_key(&d::minecraft::DownloadType::Client)
+		})
+	} else { None };
+	if removed_loader && cached.is_none() {
+		bail!(ErrorKind::LauncherError("locally installed loader metadata is missing or invalid".into()));
+	}
+	let res = if let Some(cached) = cached {
+		Ok::<_, crate::Error>(cached)
+	} else {
+		tracing::info!(version = %version.id, "Downloading and validating Minecraft version metadata");
         if let Some(reporter) = reporter {
             reporter
                 .set_context(
@@ -598,17 +620,13 @@ pub async fn download_version_info(
                 )
                 .await?;
         }
-        let mut info: GameVersionInfo = fetch_json(
-            Method::GET,
-            version.url.as_str(),
-            None,
-            None,
-            None,
-            &st.api_semaphore,
-            &st.pool,
-        )
-        .await
-        .context(format!("fetching Minecraft {} version info", version.id))?;
+		let mut info: GameVersionInfo = fetch_metadata(
+			&st.pool, &st.api_semaphore, version.url.as_str(), FileRole::Metadata,
+			Some(&version.sha1.to_string()), &|info: &GameVersionInfo| {
+				info.id == version.id && !info.main_class.is_empty()
+					&& info.downloads.contains_key(&d::minecraft::DownloadType::Client)
+			},
+		).await.context(format!("fetching Minecraft {} version info", version.id))?;
 
         if let Some(loader) = loader {
             if let Some(reporter) = reporter {
@@ -624,17 +642,10 @@ pub async fn download_version_info(
                     )
                     .await?;
             }
-            let partial: d::profile::ProfileMetadata = fetch_json(
-                Method::GET,
-                loader.url.as_str(),
-                None,
-                None,
-                None,
-                &st.api_semaphore,
-                &st.pool,
-            )
-            .await
-            .context(format!("fetching loader {} version info", loader.id))?;
+			let partial: d::profile::ProfileMetadata = fetch_metadata(
+				&st.pool, &st.api_semaphore, loader.url.as_str(), FileRole::Loader,
+				None, &|profile: &d::profile::ProfileMetadata| !profile.id.is_empty(),
+			).await.context(format!("fetching loader {} version info", loader.id))?;
             info = merge_partial_version(partial, info);
         }
 
@@ -697,7 +708,7 @@ async fn download_client_with_sources(
         .version_dir(cache_version)
         .join(format!("{cache_version}.jar"));
 
-    if !path.exists() || force {
+	if !cached_file_valid(st, &path, Some(&client_download.sha1.to_string()), Some(client_download.size as u64), force).await? {
         let bytes = fetch_minecraft_file(
             st,
 			sources,
@@ -772,7 +783,7 @@ async fn download_assets_index_with_sources(
             .join(format!("{}.json", &version.asset_index.id))
     };
 
-    let res = if path.exists() && !force {
+    let res = if cached_file_valid(st, &path, Some(&version.asset_index.sha1.to_string()), Some(version.asset_index.size as u64), force).await? {
         io::read(&path)
             .err_into::<crate::Error>()
             .await
@@ -788,7 +799,7 @@ async fn download_assets_index_with_sources(
 			sources,
 			FileRole::Launcher,
             version.asset_index.url.as_str(),
-            None,
+            Some(&version.asset_index.sha1.to_string()),
             Some(version.asset_index.size as u64),
             progress,
             InstallErrorContext::new("download Minecraft assets index")
@@ -798,14 +809,12 @@ async fn download_assets_index_with_sources(
                 .build(),
         )
         .await?;
-        let index: AssetsIndex = read_json(index.path(), &st.io_semaphore)
-            .await
-            .context("parsing downloaded assets index")?;
-        write(&path, &serde_json::to_vec(&index)?, &st.io_semaphore)
-            .await
-            .context(format!("writing assets index to {}", path.display()))?;
-        tracing::info!("Fetched assets index");
-        Ok(index)
+		let parsed: AssetsIndex = read_json(index.path(), &st.io_semaphore)
+			.await.context("parsing downloaded assets index")?;
+		index.copy_to(&path, &st.io_semaphore).await
+			.context(format!("writing assets index to {}", path.display()))?;
+		tracing::info!(objects = parsed.objects.len(), "Fetched and verified assets index");
+		Ok(parsed)
     }?;
 
     if let Some(loading_bar) = loading_bar {
@@ -815,7 +824,7 @@ async fn download_assets_index_with_sources(
     Ok(res)
 }
 
-#[tracing::instrument(skip(st, index))]
+#[tracing::instrument(skip_all, fields(with_legacy, force))]
 
 async fn download_assets_with_sources(
     st: &State,
@@ -857,9 +866,8 @@ async fn download_assets_with_sources(
                         name.replace('/', &String::from(std::path::MAIN_SEPARATOR))
                     )
                 };
-                let should_fetch_object = !resource_path.exists() || force;
-                let should_fetch_legacy =
-                    (with_legacy && !legacy_resource_path.exists()) || force;
+				let should_fetch_object = !cached_file_valid(st, &resource_path, Some(&hash), Some(asset.size as u64), force).await?;
+				let should_fetch_legacy = with_legacy && !cached_file_valid(st, &legacy_resource_path, Some(&hash), Some(asset.size as u64), force).await?;
                 let fetch_progress = if should_fetch_object || should_fetch_legacy {
                     progress.clone()
                 } else {
@@ -926,7 +934,7 @@ async fn download_assets_with_sources(
     Ok(())
 }
 
-#[tracing::instrument(skip(st, libraries))]
+#[tracing::instrument(skip_all, fields(version, java_arch, force))]
 #[allow(clippy::too_many_arguments)]
 async fn download_libraries_with_sources(
     st: &State,
@@ -996,52 +1004,40 @@ async fn download_libraries_with_sources(
 				if let Some((url, sha1, size)) =
 					library.native_download(java_arch)?
             {
-                    let data = fetch_minecraft_file(
-                        st,
-						sources,
-						FileRole::Library,
-						url.as_str(),
-						sha1.as_ref().map(ToString::to_string).as_deref(),
-						size.map(u64::from),
-                        progress.clone(),
-                        InstallErrorContext::new("download Minecraft native library")
-                            .minecraft_version(version.to_string())
-                            .file_path(library.name.clone())
-                            .target_path(
-                                natives_dir
-                                    .display()
-                                    .to_string(),
-                            )
-                            .build(),
-                    )
-                    .await?;
-
-                    if let Ok(mut archive) =
-                        zip::ZipArchive::new(std::fs::File::open(data.path())?)
-                    {
-                        match archive.extract(&natives_dir) {
-                            Ok(_) => tracing::debug!(
-                                "Fetched native {}",
-                                &library.name
-                            ),
-                            Err(err) => tracing::error!(
-                                "Failed extracting native {}. err: {err}",
-                                &library.name
-                            ),
-                        }
-                    } else {
-                        tracing::error!(
-                            "Failed extracting native {}",
-                            &library.name
-                        );
-                    }
+					let mut coordinate: d::util::MavenCoordinate = library.name.parse()?;
+					coordinate.classifier = library.native_classifier(java_arch).map(|value| value.parse()).transpose()?;
+					let relative = coordinate.to_maven_path();
+					let native_path = lib_dir.join(relative.strip_prefix("maven/").unwrap_or(&relative));
+					let native_hash = sha1.map(|value| value.to_string());
+					if !cached_file_valid(st, &native_path, native_hash.as_deref(), size.map(u64::from), force).await? {
+						let data = fetch_minecraft_file(
+							st, sources, FileRole::Library, url.as_str(), native_hash.as_deref(), size.map(u64::from), progress.clone(),
+							InstallErrorContext::new("download Minecraft native library")
+								.minecraft_version(version.to_string()).file_path(library.name.clone())
+								.target_path(native_path.display().to_string()).build(),
+						).await?;
+						data.copy_to(&native_path, &st.io_semaphore).await?;
+					}
+					static EXTRACTIONS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+					let permit = crate::install::control::download_step(EXTRACTIONS.acquire()).await??;
+					let extraction = tokio::task::spawn_blocking(move || -> crate::Result<()> {
+						let _permit = permit;
+						let mut archive = zip::ZipArchive::new(std::fs::File::open(native_path)?)?;
+						archive.extract(&natives_dir)?;
+						Ok(())
+					});
+					crate::install::control::download_step(extraction).await???;
             } else {
                 let artifact_path = d::util::get_path_from_artifact(&library.name)?;
                 let path = lib_dir.join(&artifact_path);
 
-                if path.exists() && !force {
-                    return Ok(());
-                }
+				let existing_integrity = library.downloads.as_ref().and_then(|downloads| downloads.artifact.as_ref());
+				let existing_hash = existing_integrity.map(|artifact| artifact.sha1.to_string()).or_else(|| {
+					library.checksums.as_ref()?.iter().find(|hash| hash.len() == 40 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())).cloned()
+				});
+				if cached_file_valid(st, &path, existing_hash.as_deref(), existing_integrity.map(|artifact| artifact.size as u64), force).await? {
+					return Ok(());
+				}
 
                 if let Some(d::minecraft::LibraryDownloads {
                     artifact: Some(ref artifact),
@@ -1103,17 +1099,13 @@ async fn download_libraries_with_sources(
                     // failed download here is not a fatal condition.
                     //
                     // See DEV-479.
-                    match fetch_file(
-                        &url,
-                        None,
-                        None,
-                        None,
-                        &st.fetch_semaphore,
-                        &st.pool,
-                        None,
-                        &st.directories.store_staging_dir(),
-                    )
-                    .await
+					match fetch_minecraft_file(
+						st, sources, FileRole::Library, &url, existing_hash.as_deref(),
+						existing_integrity.map(|artifact| artifact.size as u64), progress.clone(),
+						InstallErrorContext::new("download optional legacy Minecraft library")
+							.minecraft_version(version.to_string()).file_path(library.name.clone())
+							.target_path(path.display().to_string()).build(),
+					).await
                     {
                         Ok(bytes) => {
                             bytes.copy_to(&path, &st.io_semaphore).await?;
@@ -1124,13 +1116,10 @@ async fn download_libraries_with_sources(
                                 &path
                             );
                         }
-                        Err(err) => {
-                            tracing::debug!(
-                                "Failed to download library {} from {url} - \
-                                this is not necessarily an error: {err:#?}",
-                                &library.name
-                            );
-                        }
+						Err(_) => {
+							crate::install::control::download_step(async {}).await?;
+							tracing::debug!(library = library.name, "Optional legacy Minecraft library unavailable");
+						}
                     }
                 }
             }
@@ -1171,7 +1160,7 @@ async fn download_log_config_with_sources(
 
     let path = st.directories.log_configs_dir().join(&log_download.id);
 
-    if !path.exists() || force {
+	if !cached_file_valid(st, &path, Some(&log_download.sha1.to_string()), Some(log_download.size as u64), force).await? {
         let bytes = fetch_minecraft_file(
             st,
 			sources,

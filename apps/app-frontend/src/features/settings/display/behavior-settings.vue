@@ -60,7 +60,7 @@ const messages = defineMessages({
 	minecraftDownloadSourceDescription: {
 		id: 'app.behavior-settings.minecraft-download-source-preference.description',
 		defaultMessage:
-			'All three preferences allow fallback to another source. Mirrors use BMCLAPI, a third-party service. Automatic starts with the original source; if it times out or stalls and a mirror succeeds, the mirror is temporarily prioritized for files of the same type and original host in this download batch. After a 60-second cooldown, the original source can be tried again.',
+			'All preferences allow fallback when a source fails. Automatic uses source health and measured speed; Official first and Mirror first prefer the corresponding healthy source. Supported files use BMCLAPI or Maven Central mirrors, which are third-party services. Generated launcher metadata and Java keep their own providers. Changes apply to new downloads; active downloads keep the preference they started with.',
 	},
 	minecraftDownloadSourceAuto: {
 		id: 'app.behavior-settings.minecraft-download-source-preference.options.auto',

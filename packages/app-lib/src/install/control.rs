@@ -166,6 +166,117 @@ fn canceled() -> crate::Error {
     crate::ErrorKind::InputError("install was canceled".to_string()).into()
 }
 
+/// Network deadlines and rate samples exclude time spent paused.
+pub(crate) async fn network_step<F: std::future::Future>(
+	timeout: std::time::Duration,
+	future: F,
+) -> crate::Result<Option<(F::Output, std::time::Duration)>> {
+	let mut future = Box::pin(future);
+	let Ok(control) = CURRENT_INSTALL.try_with(Clone::clone) else {
+		let start = std::time::Instant::now();
+		return Ok(tokio::time::timeout(timeout, future).await.ok().map(|output| (output, start.elapsed())));
+	};
+	let mut mode = control.mode.subscribe();
+	let mut elapsed = std::time::Duration::ZERO;
+	loop {
+		let current = *mode.borrow_and_update();
+		match current {
+			Mode::Canceling => return Err(canceled()),
+			Mode::Finishing => return Err(unavailable()),
+			Mode::Paused => { mode.changed().await.map_err(|_| unavailable())?; continue; }
+			Mode::Running => {}
+		}
+		let start = std::time::Instant::now();
+		let deadline = tokio::time::sleep(timeout.saturating_sub(elapsed));
+		tokio::pin!(deadline);
+		tokio::select! {
+			biased;
+			changed = mode.changed() => {
+				changed.map_err(|_| unavailable())?;
+				elapsed = elapsed.saturating_add(start.elapsed());
+			}
+			output = &mut future => return Ok(Some((output, elapsed.saturating_add(start.elapsed())))),
+			() = &mut deadline => return Ok(None),
+		}
+	}
+}
+
+#[cfg(test)]
+mod network_tests {
+	use super::*;
+	use std::time::Duration;
+
+	#[tokio::test]
+	async fn in_flight_pause_does_not_consume_network_budget() {
+		let registration = register(Uuid::new_v4());
+		let control = registration.control.clone();
+		CURRENT_INSTALL.scope(control.clone(), async {
+			let (send, receive) = tokio::sync::oneshot::channel::<()>();
+			let step = network_step(Duration::from_secs(1), receive);
+			tokio::pin!(step);
+			tokio::select! {
+				biased;
+				_ = &mut step => panic!("receive must be pending"),
+				_ = tokio::task::yield_now() => {}
+			}
+			control.set_paused(true).unwrap();
+			tokio::select! {
+				_ = &mut step => panic!("paused network operation must not finish or time out"),
+				_ = tokio::time::sleep(Duration::from_millis(1100)) => {}
+			}
+			control.set_paused(false).unwrap();
+			send.send(()).unwrap();
+			let (output, active) = step.await.unwrap().unwrap();
+			output.unwrap();
+			assert!(active < Duration::from_secs(1));
+		}).await;
+	}
+
+	#[tokio::test]
+	async fn cancellation_drops_all_pending_download_branches() {
+		for paused in [false, true] {
+			let registration = register(Uuid::new_v4());
+			let control = registration.control.clone();
+			let budget = tokio::sync::Semaphore::new(1);
+			CURRENT_INSTALL.scope(control.clone(), async {
+				let step = download_step(async {
+					let _permit = budget.acquire().await.unwrap();
+					tokio::join!(std::future::pending::<()>(), std::future::pending::<()>());
+				});
+				tokio::pin!(step);
+				tokio::select! {
+					biased;
+					_ = &mut step => panic!("download branches must be pending"),
+					_ = tokio::task::yield_now() => {}
+				}
+				assert_eq!(budget.available_permits(), 0);
+				control.set_paused(paused).unwrap();
+				control.cancel().unwrap();
+				assert!(tokio::time::timeout(Duration::from_secs(1), step).await.unwrap().is_err());
+				assert_eq!(budget.available_permits(), 1);
+			}).await;
+		}
+	}
+
+	#[tokio::test]
+	async fn cancellation_interrupts_paused_network_operation() {
+		let registration = register(Uuid::new_v4());
+		let control = registration.control.clone();
+		control.set_paused(true).unwrap();
+		CURRENT_INSTALL.scope(control.clone(), async {
+			let step = network_step(Duration::from_secs(1), std::future::pending::<()>());
+			tokio::pin!(step);
+			tokio::select! {
+				biased;
+				_ = &mut step => panic!("paused operation must wait"),
+				_ = tokio::task::yield_now() => {}
+			}
+			control.cancel().unwrap();
+			assert!(step.await.is_err());
+		}).await;
+	}
+}
+
 /// Boxes the download before polling so cancellation does not inherit its size.
 pub(crate) fn download_step<F: std::future::Future>(
     future: F,

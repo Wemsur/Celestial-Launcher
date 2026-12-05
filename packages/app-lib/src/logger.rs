@@ -28,7 +28,7 @@ pub fn start_logger(_app_identifier: &str) -> Option<()> {
             )
         });
     tracing_subscriber::registry()
-        .with(tracing_subscriber::fmt::layer())
+        .with(tracing_subscriber::fmt::layer().compact())
         .with(filter)
         .with(tracing_error::ErrorLayer::default())
         .init();
