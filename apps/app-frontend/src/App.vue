@@ -530,6 +530,9 @@ const os = ref('')
 const isDevEnvironment = ref(false)
 
 const stateInitialized = ref(false)
+watch(stateInitialized, (initialized) => {
+	if (initialized) void refreshSidebarRecentInstances()
+})
 const globalSyncedOptionsQuery = useQuery({
 	...globalSyncedOptionsQueryOptions(),
 	enabled: computed(() => stateInitialized.value),

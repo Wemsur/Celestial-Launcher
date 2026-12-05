@@ -78,6 +78,7 @@ const handleKeydown = (event: KeyboardEvent) => {
 		class="group/card cursor-pointer -outline-offset-2 focus-visible:!outline-2 hover:brightness-110"
 		:instance="instance"
 		:selected="selected"
+		icon-hover
 		dimmed
 		:class="{ '!cursor-default opacity-50': !selectable }"
 		data-library-instance-card

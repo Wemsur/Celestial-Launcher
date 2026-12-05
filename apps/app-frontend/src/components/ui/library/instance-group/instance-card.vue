@@ -208,6 +208,7 @@ defineExpose({
 			'!cursor-default opacity-50': !selectable,
 		}"
 		:instance="instance"
+		:icon-hover="!isDragging && !isPartOfActiveDrag"
 		:selected="selected"
 		data-library-instance-card
 		:data-instance-id="instance.id"

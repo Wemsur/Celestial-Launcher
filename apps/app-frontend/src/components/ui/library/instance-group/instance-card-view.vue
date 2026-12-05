@@ -13,10 +13,12 @@ const props = withDefaults(
 		instance: LibraryInstance
 		selected?: boolean
 		dimmed?: boolean
+		iconHover?: boolean
 	}>(),
 	{
 		selected: false,
 		dimmed: false,
+		iconHover: false,
 	},
 )
 
@@ -67,8 +69,9 @@ const tintBackground = computed(
 
 <template>
 	<div
-		class="relative isolate flex w-full min-w-0 select-none overflow-clip border border-solid text-left transition-[background-color,border-color,filter]"
+		class="instance-card-view relative isolate flex w-full min-w-0 select-none overflow-clip border border-solid text-left transition-[background-color,border-color,filter]"
 		:class="{
+			'instance-card-icon-hover': iconHover,
 			'flex-row items-center justify-start gap-2.5 rounded-xl p-2.5': compactMode,
 			'flex-col items-start justify-end gap-3 rounded-[20px] p-3': !compactMode,
 			'[border-color:color-mix(in_srgb,var(--color-text-primary)_40%,transparent)] brightness-110':
@@ -127,7 +130,7 @@ const tintBackground = computed(
 		>
 			<Avatar
 				ref="avatar"
-				class="pointer-events-none outline-none"
+				class="instance-card-icon pointer-events-none outline-none"
 				:class="[compactMode ? '!rounded-lg' : '!rounded-2xl', { 'opacity-25': dimmed }]"
 				size="100%"
 				:src="iconSrc"
@@ -169,3 +172,17 @@ const tintBackground = computed(
 		<slot name="overlay" :compact="compactMode" />
 	</div>
 </template>
+
+<style scoped>
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+	.instance-card-view :deep(img.instance-card-icon) {
+		transform-origin: center;
+		/* Preserve Avatar's loading fade; match UnoCSS presetWind3's ease-out for zoom. */
+		transition: opacity 0.2s ease-out, transform 300ms cubic-bezier(0, 0, 0.2, 1);
+	}
+
+	.instance-card-icon-hover:hover :deep(img.instance-card-icon) {
+		transform: scale(1.08);
+	}
+}
+</style>
