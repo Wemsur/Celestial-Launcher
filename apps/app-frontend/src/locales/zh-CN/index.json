@@ -1902,10 +1902,10 @@
 		"message": "未添加功能"
 	},
 	"app.plugin-apps.add": {
-		"message": "添加到左侧栏"
+		"message": "添加"
 	},
 	"app.plugin-apps.remove": {
-		"message": "移出左侧栏"
+		"message": "去除"
 	},
 	"app.plugin-apps.cancel": {
 		"message": "取消"
@@ -5590,5 +5590,7 @@
 	},
 	"search.filter.locked.server.sync": {
 		"message": "与服务器同步"
-	}
+	},
+	"app.plugin-apps.launcher": {"message": "启动器"},
+	"app.plugin-apps.plugins": {"message": "插件"}
 }

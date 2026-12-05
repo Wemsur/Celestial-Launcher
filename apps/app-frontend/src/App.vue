@@ -2371,20 +2371,6 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 			>
 				<CompassIcon />
 			</NavButton>
-			<NavButton
-				v-if="appSettings.showSkinSelectorInSidebar"
-				v-tooltip.right="formatMessage(appMessages.skinSelectorLabel)"
-				to="/skins"
-			>
-				<ShirtIcon />
-			</NavButton>
-			<NavButton
-				v-if="globalSyncedOptionsQuery.data.value?.screenshots"
-				v-tooltip.right="formatMessage(messages.screenshots)"
-				to="/screenshots"
-			>
-				<ImageIcon />
-			</NavButton>
 			<div data-plugin-slot="navbar.bottom" class="flex flex-col gap-[0.25rem]"></div>
 			<PluginAppsLauncher />
 <!--			<NavButton

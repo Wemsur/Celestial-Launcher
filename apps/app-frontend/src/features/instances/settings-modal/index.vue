@@ -57,37 +57,6 @@ const instanceRef = computed(() => props.instance)
 const tabbedModal = ref<InstanceType<typeof TabbedModal> | null>(null)
 let onAfterClose: (() => void) | undefined
 
-const unsavedChangesPopup = ref<{ nudge: () => void } | null>(null)
-
-const unsavedChangesController = ref<{
-	hasChanges: () => boolean
-	getOriginal: () => Record<string, unknown>
-	getModified: () => Record<string, unknown>
-	isSaving: () => boolean
-	reset: () => void
-	save: () => void | Promise<void>
-} | null>(null)
-
-const emptyUnsavedChangesState = {}
-const originalUnsavedChangesState = computed(
-	() => unsavedChangesController.value?.getOriginal() ?? emptyUnsavedChangesState,
-)
-const modifiedUnsavedChangesState = computed(
-	() => unsavedChangesController.value?.getModified() ?? emptyUnsavedChangesState,
-)
-const savingUnsavedChanges = computed(
-	() => unsavedChangesController.value?.isSaving() ?? false,
-)
-const hasUnsavedChanges = computed(
-	() => unsavedChangesController.value?.hasChanges() ?? false,
-)
-
-function canLeaveCurrentTab(): boolean {
-	if (!unsavedChangesController.value?.hasChanges()) return true
-	unsavedChangesPopup.value?.nudge()
-	return false
-}
-
 function hide(callback?: () => void): boolean {
 	onAfterClose = callback
 	const hidden = tabbedModal.value?.hide() ?? false
@@ -296,17 +265,6 @@ defineExpose({ show, hide })
 				pad-transparent-corners
 			/>
 			<span class="truncate">{{ instance.name }}</span>
-		</template>
-		<template #floating-action-bar>
-			<UnsavedChangesPopup
-				ref="unsavedChangesPopup"
-				:original="originalUnsavedChangesState"
-				:modified="modifiedUnsavedChangesState"
-				:saving="savingUnsavedChanges"
-				inline
-				@reset="resetUnsavedChanges"
-				@save="saveUnsavedChanges"
-			/>
 		</template>
 		<template #floating-action-bar>
 			<UnsavedChangesPopup

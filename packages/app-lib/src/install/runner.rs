@@ -349,23 +349,6 @@ async fn retry_job_inner(job_id: Uuid) -> crate::Result<InstallJobSnapshot> {
         kind: request.kind(),
     });
 
-    // Same as in `start`: only a newly created JSON-backed instance has its
-    // target nulled. Existing-instance targets stay intact; `store::instance_id`
-    // keeps their ID out of `install_jobs.instance_id`.
-    let mut target_was_nulled = false;
-    if let InstallTarget::NewInstance { instance_id: Some(id) } =
-        job.state.target.clone()
-    {
-        job.state.paths.json_backed_instance_id = Some(id.clone());
-        if crate::state::libraries::is_json_backed_id(&id) {
-            job.state.target = InstallTarget::NewInstance { instance_id: None };
-            job.state.cleanup = InstallCleanup::DeleteNewInstance {
-                instance_id: None,
-            };
-            target_was_nulled = true;
-        }
-    }
-
     let record = match store::update_status(
         job_id,
         InstallJobStatus::Queued,
@@ -866,9 +849,8 @@ async fn prepare_initial_instance(
                 job_id,
                 "prepare_duplicate_instance",
                 || async move {
-                    let metadata = crate::state::get_instance(
+                    let metadata = crate::api::instance::get_by_id(
                         &source_instance_id,
-                        &state.pool,
                     )
                     .await?
                     .ok_or(ErrorKind::InputError(
@@ -1062,17 +1044,7 @@ async fn run_job_inner(
 
     let result = match result {
         Ok(Some(instance_id)) => {
-            // For DB-backed instances, write the real ID into target so
-            // `instance_id(state)` returns it for the success completion SQL.
-            // JSON-backed instances already have their ID in
-            // paths.json_backed_instance_id and must NOT write it back to
-            // install_jobs.instance_id (FK violation).
-            if !matches!(
-                job_state.target,
-                InstallTarget::NewInstance { instance_id: None }
-            ) {
-                set_instance_id(&mut job_state, instance_id.clone());
-            }
+            set_instance_id(&mut job_state, instance_id.clone());
             Ok(instance_id)
         }
         Ok(None) => Err(ErrorKind::InputError(
@@ -1094,6 +1066,14 @@ async fn run_job_inner(
             job_state.rollback_error = None;
             job_state.context = None;
 
+            if crate::state::libraries::is_json_backed_id(&instance_id) {
+                let metadata = crate::api::instance::get_by_id(&instance_id).await?
+                    .ok_or_else(|| ErrorKind::InputError(format!("unknown instance {instance_id}")))?;
+                crate::state::instances::commands::set_instance_install_stage_json(
+                    &metadata.instance.path,
+                    InstanceInstallStage::Installed,
+                ).await?;
+            }
             recovery::clear_staging_dir(&job_state, &state.content_store).await;
 
             if let Some(record) =
@@ -2069,7 +2049,7 @@ async fn install_pack_inner(
         .await?;
 
     let kept_icon = if keep_instance_icon {
-        crate::state::get_instance(&instance_id, pool)
+        crate::api::instance::get_by_id(&instance_id)
             .await?
             .and_then(|instance| instance.instance.icon_path)
             .map(PathBuf::from)
@@ -2184,7 +2164,7 @@ async fn prepare_existing_rollback(
     tracing::info!(%job_id, instance_id, "Loading install rollback metadata");
     let instance =
         diagnostics::install_step(job_id, "load_rollback_metadata", || {
-            crate::state::get_instance(instance_id, pool)
+            crate::api::instance::get_by_id(instance_id)
         })
         .await?
         .ok_or(ErrorKind::InputError(format!(
@@ -2375,10 +2355,7 @@ async fn instance_metadata(
     instance_id: &str,
     state: &State,
 ) -> crate::Result<crate::state::InstanceMetadata> {
-    crate::state::instances::commands::get_instance_metadata(
-        instance_id,
-        &state.pool,
-    )
+    crate::api::instance::get_by_id(instance_id)
     .await?
     .ok_or_else(|| {
         crate::ErrorKind::InputError("Unknown instance".to_string()).into()
@@ -2432,12 +2409,19 @@ async fn lock_instance(instance_id: &str, state: &State) -> crate::Result<()> {
                 .to_string(),
         ));
     }
-    crate::state::instances::commands::set_instance_install_stage(
-        instance_id,
-        InstanceInstallStage::MinecraftInstalling,
-        &state.pool,
-    )
-    .await?;
+    if crate::state::libraries::is_json_backed_id(instance_id) {
+        let metadata = crate::api::instance::get_by_id(instance_id).await?
+            .ok_or_else(|| ErrorKind::InputError(format!("unknown instance {instance_id}")))?;
+        crate::state::instances::commands::set_instance_install_stage_json(
+            &metadata.instance.path, InstanceInstallStage::MinecraftInstalling,
+        ).await?;
+    } else {
+        crate::state::instances::commands::set_instance_install_stage(
+            instance_id,
+            InstanceInstallStage::MinecraftInstalling,
+            &state.pool,
+        ).await?;
+    }
     emit_instance(instance_id, InstancePayloadType::Edited).await?;
 
     Ok(())
@@ -2529,6 +2513,7 @@ pub(super) async fn update_live_content_progress(
 }
 
 fn set_instance_id(job_state: &mut InstallJobState, instance_id: String) {
+    job_state.paths.json_backed_instance_id = crate::state::libraries::is_json_backed_id(&instance_id).then(|| instance_id.clone());
     job_state.target = match &job_state.target {
         InstallTarget::ExistingInstance { .. } => {
             InstallTarget::ExistingInstance {
@@ -2556,8 +2541,8 @@ fn clear_deleted_new_instance_id(job_state: &mut InstallJobState) {
         job_state.target = InstallTarget::NewInstance { instance_id: None };
         job_state.cleanup =
             InstallCleanup::DeleteNewInstance { instance_id: None };
-        // Preserve json_backed_instance_id so retry can still resolve the
-        // instance. json_backed_previous_install_stage is also preserved.
+        job_state.paths.json_backed_instance_id = None;
+        job_state.paths.json_backed_previous_install_stage = None;
     }
 }
 

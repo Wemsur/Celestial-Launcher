@@ -310,19 +310,6 @@ onBeforeUnmount(() => {
 				/>
 			</div>
 
-			<div class="flex items-center justify-between gap-4">
-				<div>
-					<h3 class="m-0 text-lg font-semibold text-contrast">
-						{{ formatMessage(messages.showSkinSelectorTitle) }}
-					</h3>
-					<p class="m-0 mt-1">{{ formatMessage(messages.showSkinSelectorDescription) }}</p>
-				</div>
-				<Toggle
-					id="show-skin-selector-in-sidebar"
-					v-model="current.showSkinSelector"
-					:aria-label="formatMessage(messages.showSkinSelectorTitle)"
-				/>
-			</div>
 
 			<div class="flex flex-col gap-2.5">
 				<h3 class="m-0 text-lg font-semibold text-contrast">

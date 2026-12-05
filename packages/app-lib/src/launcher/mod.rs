@@ -1510,12 +1510,10 @@ pub async fn launch_minecraft(
         .context("syncing instance content files")?;
     let _instance_content_lock =
         state.instance_locks.lock_content(&instance.id).await;
-    let current =
-		crate::state::instances::adapters::sqlite::instance_rows::get_instance_by_id(
-			&instance.id, &state.pool,
-		)
-		.await?
-		.ok_or(ErrorKind::InputError("unknown instance".to_string()))?;
+    let current = crate::api::instance::get_by_id(&instance.id)
+        .await?
+        .ok_or_else(|| ErrorKind::InputError("unknown instance".to_string()))?
+        .instance;
     if current.install_stage != InstanceInstallStage::Installed {
         bail!(ErrorKind::LauncherError(
 			"instance is not ready to launch; finish or recover its installation first".to_string(),

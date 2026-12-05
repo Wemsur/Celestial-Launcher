@@ -73,26 +73,19 @@ pub(super) async fn prepare_instance_update_backup(
     crate::util::io::create_dir_all(&staging_dir).await?;
 
     let result = async {
-        crate::state::instances::commands::reconcile_instance_renames(
-            &metadata.instance,
-            state,
-        )
-        .await?;
-        let mut files = content_rows::get_instance_files(
-            &metadata.instance.id,
-            &state.pool,
-        )
-        .await?;
-        let entries = content_rows::get_content_entries(
-            &metadata.applied_content_set.id,
-            &state.pool,
-        )
-        .await?;
-        let bindings = crate::state::content_store::instance_storage(
-            &state.pool,
-            &metadata.instance.id,
-        )
-        .await?;
+        let json_backed = metadata.instance.is_json_backed();
+        let (mut files, entries, bindings) = if json_backed {
+            (Vec::new(), Vec::new(), Vec::new())
+        } else {
+            crate::state::instances::commands::reconcile_instance_renames(
+                &metadata.instance, state,
+            ).await?;
+            (
+                content_rows::get_instance_files(&metadata.instance.id, &state.pool).await?,
+                content_rows::get_content_entries(&metadata.applied_content_set.id, &state.pool).await?,
+                crate::state::content_store::instance_storage(&state.pool, &metadata.instance.id).await?,
+            )
+        };
         let mut missing_file_ids = std::collections::HashSet::new();
         let mut copied_file_ids = std::collections::HashSet::new();
         for binding in &bindings {
@@ -135,11 +128,13 @@ pub(super) async fn prepare_instance_update_backup(
             .iter()
             .map(|binding| binding.blob_sha512.clone())
             .collect::<Vec<_>>();
-        let scoped_paths = scoped_paths.map(outermost_paths);
-        let instance_path = state
-            .directories
-            .instances_dir()
-            .join(&metadata.instance.path);
+        let scoped_paths = scoped_paths.map(|mut paths| {
+            if json_backed {
+                paths.extend(["instance.json", "celestial.json", "source_content.json"].map(str::to_string));
+            }
+            outermost_paths(paths)
+        });
+        let instance_path = libraries::resolve_instance_dir(state, &metadata.instance.path);
         let backup_path =
             staging_dir.join(SHARED_INSTANCE_ROLLBACK_INSTANCE_DIR);
         match &scoped_paths {
@@ -290,15 +285,14 @@ async fn restore_instance_update(
             "stop this instance before restoring its content".to_string(),
         ));
     }
-    state.content_store.recover(Some(instance_id)).await?;
+    if !rollback.instance.instance.is_json_backed() {
+        state.content_store.recover(Some(instance_id)).await?;
+    }
     let snapshot = serde_json::from_slice::<SharedInstanceUpdateRollback>(
         &crate::util::io::read(staging_dir.join(SHARED_INSTANCE_ROLLBACK_FILE))
             .await?,
     )?;
-    let instance_path = state
-        .directories
-        .instances_dir()
-        .join(&rollback.instance.instance.path);
+    let instance_path = libraries::resolve_instance_dir(state, &rollback.instance.instance.path);
     let backup_path = staging_dir.join(SHARED_INSTANCE_ROLLBACK_INSTANCE_DIR);
     if !tokio::fs::symlink_metadata(&backup_path).await?.is_dir() {
         bail!(ErrorKind::InputError(
@@ -366,6 +360,15 @@ async fn restore_instance_update(
             )
             .await?;
         }
+    }
+    if rollback.instance.instance.is_json_backed() {
+        restore_json_backed_install_stage(
+            instance_id, rollback.install_stage.as_str(), state,
+        ).await?;
+        crate::state::instances::commands::invalidate_content_cache(
+            &rollback.instance.instance, state,
+        ).await;
+        return Ok(());
     }
     content_rows::restore_instance_content_snapshot(
         &rollback.instance.instance.id,
@@ -653,6 +656,32 @@ async fn recover_orphaned_install_stages(state: &State) -> crate::Result<()> {
         .await?;
         emit_instance(&instance.id, InstancePayloadType::Edited).await?;
     }
+    for instance in libraries::list_instances_from_json(state).await? {
+        if !matches!(instance.install_stage,
+            crate::state::InstanceInstallStage::MinecraftInstalling
+                | crate::state::InstanceInstallStage::PackInstalling)
+        {
+            continue;
+        }
+        let related = jobs.iter().filter(|job| {
+            target_instance_id(&job.state.target)
+                .or(job.state.paths.json_backed_instance_id.as_deref())
+                == Some(instance.id.as_str())
+        }).collect::<Vec<_>>();
+        if related.iter().any(|job| !job.status.is_finished() || job.state.rollback_error.is_some())
+            || crate::state::instance_has_running_process(&instance.id, state).await?
+        {
+            continue;
+        }
+        let latest = related.into_iter().max_by_key(|job| job.modified);
+        let stage = if latest.is_some_and(|job| job.status == InstallJobStatus::Succeeded) {
+            crate::state::InstanceInstallStage::Installed
+        } else {
+            crate::state::InstanceInstallStage::NotInstalled
+        };
+        crate::state::instances::commands::set_instance_install_stage_json(&instance.path, stage).await?;
+        emit_instance(&instance.id, InstancePayloadType::Edited).await?;
+    }
     Ok(())
 }
 
@@ -681,9 +710,8 @@ async fn recover_interrupted_job_inner(
     }
 
     if let Some(instance_id) = target_instance_id(&job.state.target)
-        && instance_rows::get_instance_by_id(instance_id, &state.pool)
-            .await?
-            .is_none()
+        .or(job.state.paths.json_backed_instance_id.as_deref())
+        && crate::api::instance::get_by_id(instance_id).await?.is_none()
     {
         let canceled_phase = job.state.progress.phase;
         job.state.error = Some(InstallErrorView::from_message(
@@ -783,6 +811,8 @@ fn clear_deleted_new_instance_id(job_state: &mut InstallJobState) {
         job_state.target = InstallTarget::NewInstance { instance_id: None };
         job_state.cleanup =
             InstallCleanup::DeleteNewInstance { instance_id: None };
+        job_state.paths.json_backed_instance_id = None;
+        job_state.paths.json_backed_previous_install_stage = None;
     }
 }
 
@@ -875,7 +905,7 @@ pub async fn apply_cleanup(
 ) -> crate::Result<()> {
     match &job_state.cleanup {
         InstallCleanup::DeleteNewInstance { instance_id } => {
-            if let Some(instance_id) = instance_id {
+            if let Some(instance_id) = instance_id.as_deref().or(job_state.paths.json_backed_instance_id.as_deref()) {
                 // Try DB first; if not found there, fall back to JSON-backed detection.
                 let is_db_instance =
                     crate::state::get_instance(instance_id, &state.pool)
@@ -903,6 +933,13 @@ pub async fn apply_cleanup(
                 if let Some(staging_dir) = &job_state.paths.staging_dir {
                     restore_instance_update(staging_dir, rollback, state)
                         .await?;
+                } else if rollback.instance.instance.is_json_backed() {
+                    restore_json_backed_install_stage(
+                        instance_id, rollback.install_stage.as_str(), state,
+                    ).await?;
+                    crate::state::instances::commands::invalidate_content_cache(
+                        &rollback.instance.instance, state,
+                    ).await;
                 } else {
                     crate::state::instances::commands::set_instance_install_stage(
                         instance_id,

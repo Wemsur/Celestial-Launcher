@@ -64,7 +64,14 @@ struct InstallJobRow {
 
 impl InstallJobRecord {
     pub(crate) fn needs_recovery(&self) -> bool {
-        self.instance_id.is_some()
+        self.state.paths.json_backed_instance_id.is_some()
+            .then_some(())
+            .or_else(|| match &self.state.target {
+                super::model::InstallTarget::ExistingInstance { .. } => Some(()),
+                super::model::InstallTarget::NewInstance { instance_id } => instance_id.as_ref().map(|_| ()),
+            })
+            .or_else(|| self.instance_id.as_ref().map(|_| ()))
+            .is_some()
             && matches!(
                 self.status,
                 InstallJobStatus::Failed | InstallJobStatus::Interrupted
@@ -78,7 +85,12 @@ impl InstallJobRecord {
         let mut snapshot = InstallJobSnapshot {
             content_count: self.state.content_count,
             job_id: self.id.to_string(),
-            instance_id: self.instance_id.clone(),
+            instance_id: self.state.paths.json_backed_instance_id.clone()
+                .or_else(|| match &self.state.target {
+                    super::model::InstallTarget::ExistingInstance { instance_id } => Some(instance_id.clone()),
+                    super::model::InstallTarget::NewInstance { instance_id } => instance_id.clone(),
+                })
+                .or_else(|| self.instance_id.clone()),
             kind: self.kind,
             status: self.status,
             paused: false,
@@ -385,7 +397,7 @@ pub(crate) async fn ensure_no_pending_recovery(
     pool: &SqlitePool,
 ) -> crate::Result<()> {
     if list_all(pool).await?.iter().any(|job| {
-        job.instance_id.as_deref() == Some(instance_id)
+        job.snapshot().instance_id.as_deref() == Some(instance_id)
             && Some(job.id) != except_job
             && job.needs_recovery()
     }) {
@@ -431,7 +443,7 @@ pub async fn list_active_for_instance(
     Ok(list_interrupted_candidates(pool)
         .await?
         .into_iter()
-        .filter(|job| job.instance_id.as_deref() == Some(instance_id))
+        .filter(|job| job.snapshot().instance_id.as_deref() == Some(instance_id))
         .collect())
 }
 
@@ -621,7 +633,11 @@ pub async fn complete_success(
     state: &InstallJobState,
     pool: &SqlitePool,
 ) -> crate::Result<Option<InstallJobRecord>> {
-    let Some(instance_id) = instance_id(state) else {
+    let target_id = match &state.target {
+        super::model::InstallTarget::NewInstance { instance_id } => instance_id.as_deref(),
+        super::model::InstallTarget::ExistingInstance { instance_id } => Some(instance_id.as_str()),
+    };
+    let Some(instance_id) = state.paths.json_backed_instance_id.as_deref().or(target_id) else {
         bail!(ErrorKind::InputError(
             "install job is missing its instance id".to_string(),
         ));
@@ -680,7 +696,7 @@ pub async fn complete_success(
 
 pub async fn dismiss(id: Uuid, pool: &SqlitePool) -> crate::Result<()> {
     let job = get_required(id, pool).await?;
-    if job.instance_id.is_some() && job.needs_recovery() {
+    if job.needs_recovery() {
         bail!(ErrorKind::InputError(
             "recover or delete this instance before dismissing its failed installation"
                 .to_string(),

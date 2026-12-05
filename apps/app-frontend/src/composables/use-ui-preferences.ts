@@ -29,6 +29,13 @@ let dirty = false
  * match. Older or hand-edited documents must not replace valid defaults.
  */
 function adopt<K extends keyof UiPreferences>(key: K, value: unknown): void {
+	if (key === 'sidebarFeatureOrder' || key === 'sidebarLauncherPins') {
+		if (key === 'sidebarLauncherPins' && value === null) return
+		if (Array.isArray(value) && value.every((entry) => typeof entry === 'string')) {
+			preferences[key] = [...new Set(value)]
+		}
+		return
+	}
 	if (key === 'minecraftDownloadSourcePreference' && !isMinecraftDownloadSourcePreference(value)) {
 		return
 	}

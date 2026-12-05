@@ -25,6 +25,8 @@ export function isMinecraftDownloadSourcePreference(
 
 export interface UiPreferencesFile {
 	version: 1
+	sidebarFeatureOrder: string[]
+	sidebarLauncherPins: string[] | null
 	/** Compact "Jump in" list at the top of the right sidebar, above the play account. */
 	jumpBackInSidebar: boolean
 	/**
@@ -46,6 +48,8 @@ export interface UiPreferencesFile {
 }
 
 export const UI_PREFERENCE_DEFAULTS: Omit<UiPreferencesFile, 'version'> = {
+	sidebarFeatureOrder: [],
+	sidebarLauncherPins: null,
 	jumpBackInSidebar: true,
 	sidebarVisibleOnStartup: true,
 	// Off by default: a mirror is a third party, and the store works without one
