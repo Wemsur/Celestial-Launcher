@@ -140,8 +140,7 @@ import {
 	take_ads_window_hold,
 } from '@/helpers/ads.js'
 import { check_reachable } from '@/helpers/auth.js'
-import { getAssetUrl } from '@/helpers/background';
-import {applyBackground} from "@/helpers/backgroundApply.ts";
+import AppearanceRuntime from '@/features/settings/appearance/AppearanceRuntime.vue'
 import { get_user, get_user_many, get_version } from '@/helpers/cache.js'
 import { toError } from '@/helpers/errors'
 import { gameSettingsQueryOptions } from '@/helpers/game-options'
@@ -582,21 +581,6 @@ const authUnreachable = computed(() => {
 	return false
 })
 
-const handleDeleteBackground = async () => {
-    try {
-        // 1. 调用 Rust 删除文件
-        await invoke('delete_background');
-
-        // 2. 清理 UI 元素
-        const bgImg = document.body.querySelector('img[src*="data:image"]'); // 或者你之前创建的那个标识符
-        if (bgImg) {
-            bgImg.remove();
-        }
-        console.log("背景已删除");
-    } catch (e) {
-        console.error("删除失败:", e);
-    }
-};
 let unlistenEditMenu
 
 function handleEditMenuAction(action) {
@@ -616,16 +600,11 @@ onMounted(async () => {
 	}
 
 	await useCheckDisableMouseover()
-    await appTheme.loadHueValue()
-    await appTheme.loadBgBlur()
     await appTheme.loadInstanceCardIconBg()
 
 	document.querySelector('body').addEventListener('click', handleClick)
 	document.querySelector('body').addEventListener('auxclick', handleAuxClick)
     document.addEventListener('fullscreenchange', handleFullscreenChange)
-    console.log('Calling applyBackground...')
-    await applyBackground()
-    console.log('applyBackground completed')
 	document.querySelector('body').addEventListener('contextmenu', handleContextMenu)
 	document.addEventListener('fullscreenchange', handleFullscreenChange)
 
@@ -2272,6 +2251,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 </script>
 
 <template>
+	<AppearanceRuntime />
 	<TooltipDirective />
 	<SplashScreen v-if="!stateFailed" ref="splashScreen" data-tauri-drag-region />
 	<div id="teleports"></div>

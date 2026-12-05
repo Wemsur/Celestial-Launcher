@@ -76,11 +76,9 @@ nativeThemeQuery.addEventListener('change', (event) => {
 	native.value = event.matches ? 'dark' : 'light'
 })
 
-watch([preferred, preview], ([selectedPreferred, selectedPreview]) => {
-	const selectedTheme = selectedPreview ?? selectedPreferred
-	if (isDarkTheme(selectedTheme)) {
-		preferredDark.value = selectedTheme
-	}
+// Previewing a dark theme must not persist it as the preferred dark theme.
+watch(preferred, (selectedTheme) => {
+	if (isDarkTheme(selectedTheme)) preferredDark.value = selectedTheme
 })
 
 watch(
@@ -120,59 +118,6 @@ watch(
 )
 
 /**
- * Background blur lives in `custom_backgrounds/celestial_settings.json`
- * (`blur_enabled`), read and written through the Tauri commands below.
- * localStorage is only a cache so the very first frame paints the right state
- * without waiting on the async round-trip; the file is the source of truth.
- */
-const BG_BLUR_STORAGE_KEY = 'celestial_custom_bg_blur'
-const BG_BLUR_DEFAULT = true
-
-function cachedBgBlur(): boolean {
-	const saved = localStorage.getItem(BG_BLUR_STORAGE_KEY)
-	return saved === null ? BG_BLUR_DEFAULT : saved === 'true'
-}
-
-const customBgBlur = ref<boolean>(cachedBgBlur())
-
-function applyBgBlur(enabled: boolean): void {
-	customBgBlur.value = enabled
-	localStorage.setItem(BG_BLUR_STORAGE_KEY, String(enabled))
-	document.body.classList.toggle('custom-bgblur', enabled)
-}
-
-applyBgBlur(customBgBlur.value)
-
-async function loadBgBlur(): Promise<void> {
-	try {
-		applyBgBlur(await invoke<boolean>('load_bg_blur_status'))
-	} catch (error) {
-		console.error('Failed to load background blur setting:', error)
-	}
-}
-
-async function loadHueValue(): Promise<void> {
-	const saved = localStorage.getItem('celestial_hue_value')
-	hueValue.value = saved ? Number(saved) : 38
-	document.documentElement.style.setProperty('--brand-hue', String(hueValue.value))
-}
-
-function saveHueValue(val: number): void {
-	hueValue.value = val
-	localStorage.setItem('celestial_hue_value', String(val))
-	document.documentElement.style.setProperty('--brand-hue', String(val))
-}
-
-async function toggleBgBlur(enabled: boolean): Promise<void> {
-	applyBgBlur(enabled)
-	try {
-		await invoke('save_bg_blur_status', { isActive: enabled })
-	} catch (error) {
-		console.error('Failed to save background blur setting:', error)
-	}
-}
-
-/**
  * Instance cards using their own icon as a blurred backdrop. Same storage as the
  * background blur above — `instance_card_icon_bg` in
  * `custom_backgrounds/celestial_settings.json`, with localStorage as a
@@ -193,7 +138,8 @@ const instanceCardIconBg = ref<boolean>(cachedInstanceCardIconBg())
 
 function applyInstanceCardIconBg(enabled: boolean): void {
 	instanceCardIconBg.value = enabled
-	localStorage.setItem(INSTANCE_CARD_ICON_BG_STORAGE_KEY, String(enabled))
+	try { localStorage.setItem(INSTANCE_CARD_ICON_BG_STORAGE_KEY, String(enabled)) }
+	catch { /* This is only a first-paint cache; the backend already holds the setting. */ }
 }
 
 async function loadInstanceCardIconBg(): Promise<void> {
@@ -205,12 +151,8 @@ async function loadInstanceCardIconBg(): Promise<void> {
 }
 
 async function toggleInstanceCardIconBg(enabled: boolean): Promise<void> {
+	await invoke('save_instance_card_icon_bg', { isActive: enabled })
 	applyInstanceCardIconBg(enabled)
-	try {
-		await invoke('save_instance_card_icon_bg', { isActive: enabled })
-	} catch (error) {
-		console.error('Failed to save instance card icon background setting:', error)
-	}
 }
 
 function applyAccountAppearance(appearance: { auto: boolean; theme: string }): void {
@@ -237,13 +179,8 @@ const theme = reactive({
 	syncAcrossDevices,
 	advancedRendering,
 	hueValue,
-	customBgBlur,
 	instanceCardIconBg,
 	options: THEME_OPTIONS,
-	loadHueValue,
-	saveHueValue,
-	loadBgBlur,
-	toggleBgBlur,
 	loadInstanceCardIconBg,
 	toggleInstanceCardIconBg,
 	applyAccountAppearance,

@@ -12,9 +12,9 @@ use tauri::{Emitter, Listener, Manager};
 use tauri_plugin_fs::FsExt;
 use theseus::prelude::*;
 use std::fs;
-use base64::{Engine as _, engine::general_purpose};
 
 mod api;
+mod appearance;
 mod update_security;
 
 #[cfg(feature = "updater")]
@@ -164,7 +164,7 @@ struct CheckImportResponse {
 
 #[tauri::command]
 async fn check_for_import(
-    app_handle: tauri::AppHandle,
+    _app_handle: tauri::AppHandle,
 ) -> Result<CheckImportResponse, String> {
     // 获取 Celestial Launcher 的路径
     let new_data_dir = settings_dir().await?;
@@ -331,70 +331,6 @@ Write-Host "Import completed successfully"
     std::process::exit(0);
 }
 
-#[tauri::command]
-async fn save_background_image(
-    background_blob: Vec<u8>,
-    file_name: String,
-) -> Result<String, String> {
-    // 1. 获取应用专属的本地数据存储目录
-    let mut target_dir = settings_dir().await?;
-
-    // 2. 创建一个名为 custom_backgrounds 的专用子文件夹
-    target_dir.push("custom_backgrounds");
-    if !target_dir.exists() {
-        fs::create_dir_all(&target_dir)
-            .map_err(|e| format!("创建背景图存储文件夹失败: {}", e))?;
-    }
-    //清除旧的背景文件
-    if let Ok(entries) = fs::read_dir(&target_dir) {
-        for entry in entries.flatten() {
-            if let Ok(file_type) = entry.file_type() {
-                if file_type.is_file() {
-                    if let Some(name) = entry.file_name().to_str() {
-                        if name.starts_with("current_background.") {
-                            let _ = fs::remove_file(entry.path());
-                        }
-                    }
-                }
-            }
-        }
-    }
-    // 3. 提取文件后缀
-    let extension = std::path::Path::new(&file_name)
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .unwrap_or("png");
-
-    let final_file_name = format!("current_background.{}", extension);
-    target_dir.push(final_file_name);
-
-    // 4. 写入磁盘
-    fs::write(&target_dir, background_blob)
-        .map_err(|e| format!("写入图片文件流失败: {}", e))?;
-
-    println!("[Rust Backend] 成功持久化背景图至: {:?}", target_dir);
-
-    // 5. 返回路径
-    target_dir
-        .to_str()
-        .map(|s| s.to_string())
-        .ok_or_else(|| "路径包含非 UTF-8 字符".to_string())
-}
-
-
-// 1. 保存开关状态到文件
-#[tauri::command(rename_all = "camelCase")]
-async fn save_bg_blur_status(_app_handle: tauri::AppHandle, is_active: bool) -> Result<(), String> {
-    set_bool_setting("blur_enabled", is_active).await
-}
-
-// 2. 读取开关状态
-#[tauri::command]
-async fn load_bg_blur_status(_app_handle: tauri::AppHandle) -> Result<bool, String> {
-    // 缺省为 true —— 模糊是默认外观
-    get_bool_setting("blur_enabled", true).await
-}
-
 // 实例卡片背景：把图标做成卡片底纹。和 blur_enabled 一样是独立 KV 键。
 #[tauri::command(rename_all = "camelCase")]
 async fn save_instance_card_icon_bg(
@@ -559,49 +495,6 @@ async fn save_ui_preferences(
 ) -> Result<(), String> {
     ui_settings_set(theseus::celestial_db::ui_settings::KEY_UI_PREFERENCES, contents)
         .await
-}
-
-#[tauri::command]
-async fn get_background_as_base64() -> Result<String, String> {
-    let mut path = settings_dir().await?;
-
-    path.push("custom_backgrounds");
-
-    if !path.exists() {
-        return Err("Background folder not found".into());
-    }
-
-    // 自动寻找当前存在的任意后缀背景
-    let mut found_path = None;
-    let mut mime_type = String::from("jpeg"); // 默认回退值
-
-    if let Ok(entries) = std::fs::read_dir(&path) {
-        for entry in entries.flatten() {
-            if let Ok(file_type) = entry.file_type() {
-                if file_type.is_file() {
-                    if let Some(file_name) = entry.file_name().to_str() {
-                        if file_name.starts_with("current_background.") {
-                            found_path = Some(entry.path());
-                            // 提取后缀并构建合法的 MIME-Type
-                            if let Some(ext) = entry.path().extension().and_then(|e| e.to_str()) {
-                                mime_type = if ext == "jpg" { "jpeg".to_string() } else { ext.to_string() };
-                            }
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    let bg_path = found_path.ok_or_else(|| "Background file not found".to_string())?;
-
-    // 读取文件并转为 Base64
-    let bytes = std::fs::read(bg_path).map_err(|e| e.to_string())?;
-    let base64_str = general_purpose::STANDARD.encode(bytes);
-
-    // 动态返回正确的 mime type（如 image/png，image/webp）
-    Ok(format!("data:image/{};base64,{}", mime_type, base64_str))
 }
 
 // msi静默安装
@@ -780,41 +673,6 @@ async fn install_cached_msi(app_handle: tauri::AppHandle) -> Result<(), String> 
     app_handle.exit(0);
     Ok(())
 }
-
-#[tauri::command]
-async fn delete_background() -> Result<(), String> {
-    let mut path = settings_dir().await?;
-    path.push("custom_backgrounds");
-
-    if path.exists() {
-        let mut deleted = false;
-        // 遍历并删除以 current_background. 开头的文件
-        if let Ok(entries) = fs::read_dir(&path) {
-            for entry in entries.flatten() {
-                if let Ok(file_type) = entry.file_type() {
-                    if file_type.is_file() {
-                        if let Some(file_name) = entry.file_name().to_str() {
-                            if file_name.starts_with("current_background.") {
-                                if fs::remove_file(entry.path()).is_ok() {
-                                    deleted = true;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if deleted {
-            Ok(())
-        } else {
-            Err("背景文件不存在".to_string())
-        }
-    } else {
-        Err("背景文件夹不存在".to_string())
-    }
-}
-
 
 // if Tauri app is called with arguments, then those arguments will be treated as commands
 // ie: deep links or filepaths for .mrpacks
@@ -1049,11 +907,13 @@ fn main() {
             toggle_decorations,
             show_window,
             restart_app,
-            save_background_image,
-            get_background_as_base64,
-            delete_background,
-            save_bg_blur_status,
-            load_bg_blur_status,
+            appearance::appearance_load,
+            appearance::appearance_assets,
+            appearance::appearance_import,
+            appearance::appearance_save,
+            appearance::appearance_discard,
+            appearance::appearance_set_current,
+            appearance::appearance_window_effect,
             save_instance_card_icon_bg,
             load_instance_card_icon_bg,
             save_hue_value,

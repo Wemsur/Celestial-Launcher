@@ -53,6 +53,14 @@ const isMaximized = ref(false)
 const os = ref('')
 const controlsEl = ref(null)
 
+watch(() => appSettings.nativeDecorations, async (enabled) => {
+	nativeDecorations.value = enabled
+	if (os.value && os.value !== 'MacOS') {
+		try { await getCurrentWindow().setDecorations(enabled) }
+		catch (error) { console.error('无法应用窗口边框设置', error) }
+	}
+})
+
 const alwaysShowAppControls = computed(() => appSettings.getFeatureFlag('always_show_app_controls'))
 
 const showControls = computed(

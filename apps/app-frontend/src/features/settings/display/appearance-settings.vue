@@ -1,24 +1,15 @@
 <script setup lang="ts">
-import {
-    AppearanceSettingsLayout,
-    injectAuth,
-    injectUserPreferences,
-    provideAppearanceSettings,
-    Toggle,
-    useSavable,
-} from '@modrinth/ui'
+import { AppearanceSettingsLayout, Button, Checkbox, injectAuth, injectUserPreferences, provideAppearanceSettings, Toggle, useSavable } from '@modrinth/ui'
 import { platform } from '@tauri-apps/plugin-os'
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
-
-import { useAppSettings } from '@/composables/use-app-settings.ts'
-import { type ColorTheme, isDarkTheme, useTheme } from '@/composables/use-theme.ts'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useAppSettings } from '@/composables/use-app-settings'
+import { type ColorTheme, isDarkTheme, useTheme } from '@/composables/use-theme'
 import { injectAppSettingsModal } from '@/features/settings/app-settings-modal/context'
-import { type AppSettings, get, set } from '@/helpers/settings.ts'
-import {invoke} from "@tauri-apps/api/core";
-
-import {TrashIcon} from "@modrinth/assets";
-
-import BackgroundImageSettings from '@/components/BackgroundImageSettings.vue'
+import { type AppSettings, get, set } from '@/helpers/settings'
+import BackgroundGrid from '../appearance/BackgroundGrid.vue'
+import EffectsModal from '../appearance/EffectsModal.vue'
+import { cloneAppearance, type Appearance, type BackgroundMedia } from '../appearance/model'
+import { discardBackgrounds, ensureAppearanceLoaded, importBackground, pauseAppearanceRotation, previewAppearance, saveAppearance, useAppearance } from '../appearance/store'
 
 const theme = useTheme()
 const appSettings = useAppSettings()
@@ -26,272 +17,222 @@ const auth = injectAuth()
 const { updatePreferences } = injectUserPreferences()
 const settingsModal = injectAppSettingsModal()
 const os = platform()
+const { config, loaded, loadError, windowError } = useAppearance()
+const effects = ref<InstanceType<typeof EffectsModal>>()
+const importing = ref(false)
+const error = ref('')
+const removed = ref<{ item: BackgroundMedia; index: number; currentId: string | null }[]>([])
+const temporary = new Set<string>()
+let disposed = false
+// Freeze the runtime selection while this page owns a draft. Automatic rotation
+// must not turn a clean settings form into an apparent unsaved edit.
+const releaseRotation = pauseAppearanceRotation()
 
 type AppearanceSettingsState = {
-    theme: ColorTheme
-    syncAcrossDevices: boolean
-    advancedRendering: boolean
-    nativeDecorations: boolean
+	theme: ColorTheme
+	syncAcrossDevices: boolean
+	advancedRendering: boolean
+	nativeDecorations: boolean
+	instanceCardIconBg: boolean
+	appearance: Appearance
 }
-
-function getAppearanceSettingsState(): AppearanceSettingsState {
-    return {
-        theme: theme.preferred,
-        syncAcrossDevices: theme.syncAcrossDevices,
-        advancedRendering: theme.advancedRendering,
-        nativeDecorations: appSettings.nativeDecorations,
-    }
+// Live previews must not become useSavable's saved baseline.
+const committed = ref({ theme: theme.preferred, syncAcrossDevices: theme.syncAcrossDevices,
+	advancedRendering: theme.advancedRendering, nativeDecorations: appSettings.nativeDecorations,
+	instanceCardIconBg: theme.instanceCardIconBg })
+const modalPreview = ref<Appearance | null>(null)
+function getState(): AppearanceSettingsState {
+	return { ...committed.value, appearance: cloneAppearance(config.value) }
 }
-
-const { saved, current, changes, saving, hasChanges, reset, save } = useSavable(
-    getAppearanceSettingsState,
-    async (appearanceChanges) => {
-        const value = current.value
-        if (
-            value.syncAcrossDevices &&
-            auth.user.value &&
-            (appearanceChanges.theme !== undefined || appearanceChanges.syncAcrossDevices !== undefined)
-        ) {
-            await updatePreferences({
-                appearance: value.theme === 'system' ? { auto: true } : { auto: false, theme: value.theme },
-            })
-        }
-
-        const nextSettings: AppSettings = {
-            ...(await get()),
-            theme: value.theme,
-            sync_theme_across_devices: value.syncAcrossDevices,
-            advanced_rendering: value.advancedRendering,
-            native_decorations: value.nativeDecorations,
-        }
-
-        await set(nextSettings)
-        if (isDarkTheme(value.theme)) {
-            theme.preferredDark = value.theme
-        }
-        theme.preferred = value.theme
-        theme.syncAcrossDevices = value.syncAcrossDevices
-        theme.advancedRendering = value.advancedRendering
-        appSettings.nativeDecorations = value.nativeDecorations
-    },
-)
-
-const themeOptions = computed(() =>
-    theme.options.filter(
-        (option) => option !== 'retro' || appSettings.devMode || current.value.theme === 'retro',
-    ),
-)
-
-const preferredDarkTheme = computed(() =>
-	isDarkTheme(current.value.theme) ? current.value.theme : theme.preferredDark,
-)
-
-function setTheme(value: ColorTheme): void {
-    current.value.theme = value
+const { saved, current, changes, saving, hasChanges, reset, save } = useSavable(getState, async (appearanceChanges) => {
+	if (importing.value || !loaded.value) throw new Error('请等待背景图片加载完成')
+	const value = current.value
+	if (value.syncAcrossDevices && auth.user.value && (appearanceChanges.theme !== undefined || appearanceChanges.syncAcrossDevices !== undefined)) {
+		await updatePreferences({ appearance: value.theme === 'system' ? { auto: true } : { auto: false, theme: value.theme } })
+	}
+	const originalSettings = await get()
+	const originalCardBackground = committed.value.instanceCardIconBg
+	let cardSaved = false
+	const nextSettings: AppSettings = {
+		...originalSettings, theme: value.theme, sync_theme_across_devices: value.syncAcrossDevices,
+		advanced_rendering: value.advancedRendering, native_decorations: value.nativeDecorations,
+	}
+	try {
+		await set(nextSettings)
+		if (appearanceChanges.instanceCardIconBg !== undefined) {
+			await theme.toggleInstanceCardIconBg(value.instanceCardIconBg)
+			cardSaved = true
+		}
+		if (appearanceChanges.appearance !== undefined) await saveAppearance(value.appearance)
+	} catch (cause) {
+		try {
+			await set(originalSettings)
+			if (cardSaved) await theme.toggleInstanceCardIconBg(originalCardBackground)
+		} catch (rollbackError) { console.error('恢复外观设置失败', rollbackError) }
+		theme.instanceCardIconBg = value.instanceCardIconBg
+		throw cause
+	}
+	if (isDarkTheme(value.theme)) theme.preferredDark = value.theme
+	theme.preferred = value.theme
+	theme.syncAcrossDevices = value.syncAcrossDevices
+	theme.advancedRendering = value.advancedRendering
+	appSettings.nativeDecorations = value.nativeDecorations
+	try { localStorage.setItem('celestial_hue_value', String(value.appearance.hue)) }
+	catch { /* The committed appearance document remains the source of truth. */ }
+	theme.hueValue = value.appearance.hue
+	committed.value = { theme: value.theme, syncAcrossDevices: value.syncAcrossDevices,
+		advancedRendering: value.advancedRendering, nativeDecorations: value.nativeDecorations,
+		instanceCardIconBg: value.instanceCardIconBg }
+	removed.value = []
+	await cleanupTemporary()
+})
+const themeOptions = computed(() => theme.options.filter((option) => option !== 'retro' || appSettings.devMode || current.value.theme === 'retro'))
+const preferredDarkTheme = computed(() => isDarkTheme(current.value.theme) ? current.value.theme : theme.preferredDark)
+// Apply transient state immediately, without writing the backend or local caches.
+watch(() => current.value, (value) => {
+	if (disposed) return
+	theme.preview = value.theme
+	theme.advancedRendering = value.advancedRendering
+	theme.instanceCardIconBg = value.instanceCardIconBg
+	appSettings.nativeDecorations = value.nativeDecorations
+}, { deep: true, immediate: true })
+watch([() => current.value.appearance, modalPreview, loaded], () => {
+	if (!disposed && loaded.value) previewAppearance(modalPreview.value ?? current.value.appearance)
+}, { deep: true, immediate: true })
+const resolvedTheme = computed(() => current.value.theme === 'system' ? (theme.native === 'light' ? 'customlight' : preferredDarkTheme.value) : current.value.theme)
+const freeColor = computed(() => resolvedTheme.value === 'customdark' || resolvedTheme.value === 'customlight')
+const selectedMedia = computed(() => current.value.appearance.media.find((m) => m.id === current.value.appearance.currentId))
+const { assets } = useAppearance()
+const usableMediaCount = computed(() => current.value.appearance.media.filter((m) => assets.value[m.id]).length)
+watch(loaded, (ready) => {
+	if (ready) current.value.appearance = cloneAppearance(config.value)
+})
+const intervalValid = computed(() => Number.isInteger(current.value.appearance.intervalMinutes) && current.value.appearance.intervalMinutes >= 1 && current.value.appearance.intervalMinutes <= 1440)
+async function cleanupTemporary() {
+	const ids = [...temporary].filter((id) => !config.value.media.some((m) => m.id === id))
+	try { await discardBackgrounds(ids); for (const id of ids) temporary.delete(id) }
+	catch (cause) { console.warn('未使用背景副本清理失败', cause) }
+	for (const item of config.value.media) temporary.delete(item.id)
 }
-
-function setSyncAcrossDevices(enabled: boolean): void {
-    current.value.syncAcrossDevices = enabled
+async function resetSettings() {
+	modalPreview.value = null
+	reset(); removed.value = []; error.value = ''
+	await cleanupTemporary()
 }
-
-function setAdvancedRendering(enabled: boolean): void {
-    current.value.advancedRendering = enabled
+async function saveSettings() {
+	if (!intervalValid.value) { error.value = '定时轮换间隔须为 1～1440 的整数分钟'; return }
+	error.value = ''
+	try { await save() } catch (cause) { error.value = String(cause) }
 }
-
-function setNativeDecorations(enabled: boolean): void {
-    current.value.nativeDecorations = enabled
+async function addFiles(files: File[]) {
+	if (importing.value || saving.value) return
+	importing.value = true
+	const errors: string[] = []
+	try {
+		for (const file of files) {
+			try {
+				const item = await importBackground(file)
+				if (!config.value.media.some((m) => m.id === item.id)) temporary.add(item.id)
+				if (disposed) { await cleanupTemporary(); return }
+				if (!current.value.appearance.media.some((m) => m.id === item.id)) {
+					const prior = removed.value.find((entry) => entry.item.id === item.id)?.item ?? config.value.media.find((entry) => entry.id === item.id)
+					item.hue = current.value.appearance.hue
+					current.value.appearance.media.push(prior ? { ...prior } : item)
+					removed.value = removed.value.filter((entry) => entry.item.id !== item.id)
+					current.value.appearance.currentId ??= item.id
+				}
+			} catch (cause) { errors.push(`${file.name}：${String(cause)}`) }
+		}
+	} finally { importing.value = false; if (!disposed) error.value = errors.join('\n') }
 }
-
-watch(
-    [() => current.value.theme, () => saved.value.theme],
-    ([selectedTheme, savedTheme]) => {
-        theme.preview = selectedTheme === savedTheme ? null : selectedTheme
-    },
-    { immediate: true },
-)
-
-async function saveAppearanceSettings(): Promise<void> {
-    try {
-        await save()
-    } catch {
-        return
-    }
+function remove(id: string) {
+	const value = current.value.appearance
+	const index = value.media.findIndex((m) => m.id === id)
+	if (index < 0) return
+	removed.value.push({ item: value.media[index], index, currentId: value.currentId })
+	value.media.splice(index, 1)
+	if (value.currentId === id) value.currentId = value.media[Math.min(index, value.media.length - 1)]?.id ?? null
 }
-
-onMounted(() => {
+function undoRemove() {
+	const previous = removed.value.pop()
+	if (!previous) return
+	const value = current.value.appearance
+	if (!value.media.some((m) => m.id === previous.item.id)) value.media.splice(previous.index, 0, previous.item)
+	if (previous.currentId && value.media.some((m) => m.id === previous.currentId)) value.currentId = previous.currentId
+}
+onMounted(async () => {
 	settingsModal.registerUnsavedChangesController({
-		hasChanges: () => hasChanges.value,
-		getOriginal: () => saved.value,
-		getModified: () => changes.value,
-		isSaving: () => saving.value,
-		reset,
-		save: saveAppearanceSettings,
+		hasChanges: () => hasChanges.value || importing.value,
+		getOriginal: () => saved.value, getModified: () => changes.value,
+		isSaving: () => saving.value || importing.value,
+		reset: () => { if (!importing.value) void resetSettings() }, save: saveSettings,
 	})
+	try { await ensureAppearanceLoaded() } catch (cause) { error.value = String(cause) }
 })
-
 onBeforeUnmount(() => {
+	disposed = true
+	previewAppearance(null)
 	theme.preview = null
-	settingsModal.registerUnsavedChangesController(null)
+	theme.advancedRendering = committed.value.advancedRendering
+	theme.instanceCardIconBg = committed.value.instanceCardIconBg
+	appSettings.nativeDecorations = committed.value.nativeDecorations
+	releaseRotation(); settingsModal.registerUnsavedChangesController(null)
+	void cleanupTemporary()
 })
-
 provideAppearanceSettings({
-    deferPersistence: true,
-    theme: {
-        current: computed(() => current.value.theme),
-        options: themeOptions,
-        system: computed(() => (theme.native === 'light' ? 'customlight' : preferredDarkTheme.value)),
-        preferredDark: preferredDarkTheme,
-        set: setTheme,
-        syncAcrossDevices: {
-            value: computed(() => current.value.syncAcrossDevices),
-            set: setSyncAcrossDevices,
-        },
-        syncDisabled: computed(() => !auth.user.value),
-    },
-    advancedRendering: {
-        value: computed(() => current.value.advancedRendering),
-        set: setAdvancedRendering,
-    },
-    nativeDecorations:
-        os !== 'macos'
-            ? {
-                value: computed(() => current.value.nativeDecorations),
-                set: setNativeDecorations,
-            }
-            : undefined,
-    updatePreferences,
+	deferPersistence: true,
+	theme: {
+		current: computed(() => current.value.theme), options: themeOptions,
+		system: computed(() => theme.native === 'light' ? 'customlight' : preferredDarkTheme.value),
+		preferredDark: preferredDarkTheme, set: (v: ColorTheme) => { current.value.theme = v },
+		syncAcrossDevices: { value: computed(() => current.value.syncAcrossDevices), set: (v: boolean) => { current.value.syncAcrossDevices = v } },
+		syncDisabled: computed(() => !auth.user.value),
+	},
+	advancedRendering: { value: computed(() => current.value.advancedRendering), set: (v: boolean) => { current.value.advancedRendering = v } },
+	nativeDecorations: os !== 'macos' ? { value: computed(() => current.value.nativeDecorations), set: (v: boolean) => { current.value.nativeDecorations = v } } : undefined,
+	updatePreferences,
 })
-
-const delete_background = async() => {
-    try {
-        await invoke('delete_background');
-
-        document.body.classList.remove('custom-background-enabled');
-        document.body.classList.remove('custom-bg-active');
-
-        const img = document.getElementById('custom-bg-layer');
-        if (img) {
-            img.remove();
-        }
-        console.log("背景已删除");
-    } catch (e) {
-        console.error("删除失败:", e);
-    }
-};
-
 </script>
 
 <template>
-    <AppearanceSettingsLayout>
-        <!-- 色相条 -->
-        <template #before-advanced>
-            <section class="mt-8 border-0 border-t border-solid border-divider pt-6">
-                <div>
-                    <h2 class="m-0 text-lg font-semibold text-contrast">自定义颜色</h2>
-                    <p class="m-0 mt-1">在支持自定义颜色的主题下自定义主题色</p>
-                </div>
-                <div class="relative mt-2 h-4 w-full select-none" style="height:10px">
-                    <input
-                        type="range"
-                        min="0"
-                        max="360"
-                        :value="theme.hueValue"
-                        class="h-5 w-full appearance-none rounded-full bg-transparent cursor-pointer focus:shadow-[0_0_0_4px_hsl(var(--brand-hue,217),91%,60%)] [&::-webkit-slider-runnable-track]:rounded-full [&::-moz-range-track]:rounded-full"
-                        @input="theme.saveHueValue(Number(($event.target as HTMLInputElement).value))"
-                    />
-                </div>
-            </section>
-
-            <!-- 背景图片设置 -->
-            <section class="mt-8 border-0 border-t border-solid border-divider pt-6">
-                <BackgroundImageSettings />
-                <button id="purge-cache" class="btn min-w-max m-2 mt-4" @click="delete_background">
-                    <TrashIcon/>
-                    清除已选择的背景
-                </button>
-            </section>
-
-            <!-- 背景模糊开关 -->
-            <section class="mt-8 border-0 border-t border-solid border-divider pt-6">
-                <div class="flex items-center justify-between gap-4">
-                    <div>
-                        <h2 class="m-0 text-lg font-semibold text-contrast">背景模糊</h2>
-                        <p class="m-0 mt-1">启用背景模糊效果（仅在设置了自定义背景时生效）</p>
-                    </div>
-                    <Toggle
-                        id="custom-bg-blur"
-                        :model-value="theme.customBgBlur"
-                        @update:model-value="(v) => theme.toggleBgBlur(v)"
-                    />
-                </div>
-            </section>
-
-            <!-- 实例卡片图标底纹 -->
-            <section class="mt-8 border-0 border-t border-solid border-divider pt-6">
-                <div class="flex items-center justify-between gap-4">
-                    <div>
-                        <h2 class="m-0 text-lg font-semibold text-contrast">实例卡片图标背景</h2>
-                        <p class="m-0 mt-1">
-                            用实例图标的高度模糊版本作为主页的实例卡片背景。
-                        </p>
-                    </div>
-                    <Toggle
-                        id="instance-card-icon-bg"
-                        :model-value="theme.instanceCardIconBg"
-                        @update:model-value="(v) => theme.toggleInstanceCardIconBg(v)"
-                    />
-                </div>
-            </section>
-        </template>
-    </AppearanceSettingsLayout>
+	<AppearanceSettingsLayout>
+		<template #before-advanced>
+			<section class="appearance-section">
+				<h2>全局主题色</h2>
+				<p>在支持自由配色的主题下设置全局主题色。可在“效果设置”中设置每张图片的主题色。</p>
+				<p v-if="selectedMedia && !selectedMedia.inheritHue" class="text-sm text-secondary">当前所选背景设有独立主题色，图片背景启用后生效。</p>
+				<label class="flex items-center gap-4"><input v-model.number="current.appearance.hue" aria-label="全局主题色色相" type="range" min="0" max="360" step="1" class="appearance-range appearance-hue-range" :disabled="!freeColor || !loaded || saving" /><output>{{ current.appearance.hue }}°</output></label>
+			</section>
+			<section class="appearance-section">
+				<div class="appearance-heading"><div><h2>背景图片</h2><p>管理启动器背景图片，选择立即预览；保存后保留，重置可还原。</p></div><Toggle v-model="current.appearance.enabled" aria-label="启用背景图片" :disabled="!loaded || saving" /></div>
+				<p v-if="!current.appearance.enabled" class="text-sm text-secondary">背景图片尚未开启。选择图片后，开启背景图片后生效。</p>
+				<BackgroundGrid :media="current.appearance.media" :selected="current.appearance.currentId" :busy="!loaded || importing || saving" @add="addFiles" @select="current.appearance.currentId = $event" @remove="remove" />
+				<Button v-if="removed.length" type="quiet" class="mt-3" @click="undoRemove">撤销删除（{{ removed.length }}）</Button>
+				<div class="mt-5 flex flex-col gap-3">
+					<Checkbox v-model="current.appearance.rotate" label="定时随机轮换" :disabled="usableMediaCount < 2 || !loaded || saving" />
+					<p v-if="usableMediaCount < 2" class="m-0 text-sm text-secondary">至少添加两张可用图片后才能轮换。</p>
+					<label class="flex items-center justify-between gap-4"><span>定时轮换间隔</span><span class="flex items-center gap-2"><input v-model.number="current.appearance.intervalMinutes" class="w-28" type="number" min="1" max="1440" step="1" :aria-invalid="!intervalValid" :disabled="!current.appearance.rotate || !loaded || saving" />分钟</span></label>
+				</div>
+			</section>
+			<section class="appearance-section appearance-section-continuation">
+				<div class="appearance-heading"><div><h2>窗口透明效果</h2><p>使用 Windows 亚克力材质，可与背景图片同时开启。</p></div><Toggle v-model="current.appearance.window.enabled" aria-label="启用窗口透明效果" :disabled="os !== 'windows' || !loaded || saving" /></div>
+				<p v-if="os !== 'windows'" class="text-sm text-secondary">第一阶段仅支持 Windows，当前平台使用普通窗口背景。</p>
+				<p v-if="windowError" class="text-sm text-secondary">{{ windowError }}</p>
+			</section>
+			<div class="mt-5"><Button :disabled="!loaded || importing || saving" @click="effects?.show(current.appearance)">效果设置</Button><p class="text-sm text-secondary">调整会立即应用到真实窗口；弹窗取消撤销本次调整，外观页重置还原到已保存状态。</p></div>
+			<p v-if="error || loadError" role="alert" class="appearance-error">{{ error || loadError }}</p>
+			<section class="appearance-section"><div class="appearance-heading"><div><h2>实例卡片图标背景</h2><p>用实例图标的高度模糊版本作为主页的实例卡片背景。</p></div><Toggle v-model="current.instanceCardIconBg" aria-label="实例卡片图标背景" :disabled="saving" /></div></section>
+			<EffectsModal ref="effects" :theme="resolvedTheme" @preview="modalPreview = $event" @confirm="current.appearance = $event" />
+		</template>
+	</AppearanceSettingsLayout>
 </template>
 
-<style lang="scss" scoped>
-/* 轨道高度 */
-input[type="range"] {
-    &::-webkit-slider-runnable-track {
-        height: 16px;
-        border-radius: 9999px;
-    }
-    &::-moz-range-track {
-        height: 6px;
-        border-radius: 9999px;
-    }
-
-    /* 轨道背景色 = 渐变条 */
-    &::-webkit-slider-runnable-track {
-        background: linear-gradient(to right,
-        hsl(0,100%,50%), hsl(60,100%,50%), hsl(120,100%,50%),
-        hsl(180,100%,50%), hsl(240,100%,50%), hsl(300,100%,50%),
-        hsl(360,100%,50%));
-    }
-
-    &::-moz-range-track {
-        background: linear-gradient(to right,
-        hsl(0,100%,50%), hsl(60,100%,50%), hsl(120,100%,50%),
-        hsl(180,100%,50%), hsl(240,100%,50%), hsl(300,100%,50%),
-        hsl(360,100%,50%));
-    }
-
-    /* Thumb */
-    &::-webkit-slider-thumb {
-        appearance: none;
-        width: 18px;
-        height: 18px;
-        border-radius: 9999px;
-        border: 2px solid #ffffff;
-        box-shadow: 0 0 0 2px rgba(0,0,0,0.45);
-        cursor: pointer;
-    }
-
-    &::-moz-range-thumb {
-        appearance: none;
-        width: 18px;
-        height: 18px;
-        border-radius: 9999px;
-        border: 2px solid #ffffff;
-        box-shadow: 0 0 0 2px rgba(0,0,0,0.45);
-        cursor: pointer;
-    }
-}
+<style scoped>
+.appearance-section { margin-top: 2rem; border-top: 1px solid var(--color-divider); padding-top: 1.5rem; }
+.appearance-section-continuation { border-top: 0; }
+.appearance-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+h2 { margin: 0; font-size: 1.125rem; font-weight: 600; color: var(--color-contrast); }
+p { margin-top: 0.25rem; }
+.appearance-error { color: var(--color-red); white-space: pre-line; }
+output { min-width: 3rem; font-variant-numeric: tabular-nums; }
 </style>

@@ -1,0 +1,115 @@
+// Desktop appearance only. Never alter the shared website palettes.
+// Opaque snapshots are supplied by the runtime/preview, outside this scope.
+@mixin appearance-surfaces {
+	--appearance-tint-color: hsl(var(--brand-hue, 38) 24% 30%);
+	&.appearance-light { --appearance-tint-color: hsl(var(--brand-hue, 38) 34% 82%); }
+	--appearance-control-color: color-mix(in srgb, var(--appearance-raw-3) calc(100% - var(--appearance-control-tint)), var(--appearance-tint-color));
+	--appearance-chrome-color: color-mix(in srgb, var(--appearance-raw-3) calc(100% - var(--appearance-chrome-tint)), var(--appearance-tint-color));
+	--appearance-page-color: color-mix(in srgb, var(--appearance-raw-1) calc(100% - var(--appearance-page-tint)), var(--appearance-tint-color));
+	--appearance-card-color: color-mix(in srgb, var(--appearance-raw-3) calc(100% - var(--appearance-card-tint)), var(--appearance-tint-color));
+	--appearance-popup-color: color-mix(in srgb, var(--appearance-raw-3) calc(100% - var(--appearance-popup-tint)), var(--appearance-tint-color));
+	--appearance-chrome: color-mix(in srgb, var(--appearance-chrome-color) var(--appearance-chrome-alpha), transparent);
+	--appearance-page: color-mix(in srgb, var(--appearance-page-color) var(--appearance-page-alpha), transparent);
+	--appearance-card: color-mix(in srgb, var(--appearance-card-color) var(--appearance-card-alpha), transparent);
+	--appearance-popup: color-mix(in srgb, var(--appearance-popup-color) var(--appearance-popup-alpha), transparent);
+	--appearance-tooltip: color-mix(in srgb, var(--appearance-popup-color) var(--appearance-tooltip-alpha), transparent);
+	--surface-1: var(--appearance-page);
+	--surface-1-5: color-mix(in srgb, color-mix(in srgb, var(--appearance-raw-1-5) calc(100% - var(--appearance-control-tint)), var(--appearance-tint-color)) var(--appearance-15-alpha), transparent);
+	--surface-2: color-mix(in srgb, color-mix(in srgb, var(--appearance-raw-2) calc(100% - var(--appearance-control-tint)), var(--appearance-tint-color)) var(--appearance-2-alpha), transparent);
+	--surface-2-5: color-mix(in srgb, var(--appearance-control-color) var(--appearance-3-alpha), transparent);
+	--surface-3: color-mix(in srgb, var(--appearance-control-color) var(--appearance-3-alpha), transparent);
+	--surface-4: color-mix(in srgb, color-mix(in srgb, var(--appearance-raw-4) calc(100% - var(--appearance-control-tint)), var(--appearance-tint-color)) var(--appearance-4-alpha), transparent);
+	--surface-5: color-mix(in srgb, color-mix(in srgb, var(--appearance-raw-5) calc(100% - var(--appearance-control-tint)), var(--appearance-tint-color)) var(--appearance-5-alpha), transparent);
+	// Redeclare aliases here: inherited aliases otherwise retain the root's opaque values.
+	--color-bg: var(--surface-1);
+	--color-raised-bg: var(--surface-3);
+	--color-super-raised-bg: var(--surface-4);
+	--color-button-bg: var(--surface-4);
+	--color-divider: var(--surface-5);
+	--color-divider-dark: var(--surface-5);
+}
+body.appearance-effects, .appearance-preview-effects { @include appearance-surfaces; }
+html.appearance-window-active, html.appearance-window-active body { background: transparent !important; }
+body { isolation: isolate; }
+body.appearance-effects {
+	background: transparent;
+	.app-grid-layout { background: transparent !important; }
+	.app-grid-navbar, .app-title-bar, .app-grid-statusbar { background: var(--appearance-chrome) !important; }
+	.app-sidebar {
+		background: var(--appearance-chrome) !important;
+		--surface-4: inherit;
+		--surface-5: inherit;
+		--color-button-bg: var(--surface-4);
+		--color-divider: var(--surface-5);
+	}
+	.app-contents { background: transparent !important; box-shadow: none !important; }
+	.app-viewport { background: var(--appearance-page); border-top-left-radius: inherit; }
+	.app-contents::before { background: transparent !important; }
+	// The shell paints the top and left bars separately. Complete their shared
+	// background outside the viewport's rounded corner, without a second layer
+	// under the page (which would compound its alpha).
+	.app-contents::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: var(--radius-xl);
+		height: var(--radius-xl);
+		background: radial-gradient(circle at bottom right, transparent var(--radius-xl), var(--appearance-chrome) var(--radius-xl));
+		pointer-events: none;
+	}
+	.card { background-color: var(--appearance-card); }
+	.modal-body, .context-menu, .combobox-options-scrollbar, .plugin-apps-panel, .notification-toast {
+		background-color: var(--appearance-popup) !important;
+	}
+	.v-popper--theme-tooltip .v-popper__inner { background-color: var(--appearance-tooltip); }
+}
+// This single grid rule is shared with the theme selector. auto-fill retains
+// column widths even when the background collection contains only one image.
+.appearance-media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); gap: var(--gap-lg); }
+.appearance-range { width: 100%; min-height: 24px; padding: 0; box-shadow: none; accent-color: var(--color-brand); appearance: auto !important; }
+.appearance-hue-range {
+	// Override the generic native range explicitly: the rainbow belongs to the
+	// actual track, not a background hidden behind the platform's track.
+	appearance: none !important;
+	-webkit-appearance: none !important;
+	background: transparent;
+	height: 18px;
+	min-height: 18px;
+	border: 0;
+	border-radius: 9999px;
+	cursor: pointer;
+	&:focus-visible { box-shadow: 0 0 0 4px hsl(var(--brand-hue, 217), 91%, 60%); }
+	&::-webkit-slider-runnable-track {
+		height: 16px;
+		border-radius: 9999px;
+		background: linear-gradient(to right, hsl(0, 100%, 50%), hsl(60, 100%, 50%), hsl(120, 100%, 50%), hsl(180, 100%, 50%), hsl(240, 100%, 50%), hsl(300, 100%, 50%), hsl(360, 100%, 50%));
+	}
+	&::-moz-range-track {
+		height: 6px;
+		border-radius: 9999px;
+		background: linear-gradient(to right, hsl(0, 100%, 50%), hsl(60, 100%, 50%), hsl(120, 100%, 50%), hsl(180, 100%, 50%), hsl(240, 100%, 50%), hsl(300, 100%, 50%), hsl(360, 100%, 50%));
+	}
+	&::-webkit-slider-thumb {
+		appearance: none;
+		-webkit-appearance: none;
+		width: 18px;
+		height: 18px;
+		margin-top: -1px;
+		border-radius: 9999px;
+		border: 2px solid #fff;
+		background: hsl(var(--brand-hue, 217), 100%, 50%);
+		box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);
+		cursor: pointer;
+	}
+	&::-moz-range-thumb {
+		width: 18px;
+		height: 18px;
+		border-radius: 9999px;
+		border: 2px solid #fff;
+		background: hsl(var(--brand-hue, 217), 100%, 50%);
+		box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);
+		cursor: pointer;
+	}
+	&:disabled { cursor: not-allowed; }
+}
