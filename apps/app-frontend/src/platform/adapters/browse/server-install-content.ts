@@ -111,6 +111,8 @@ export function useServerInstallContent(opts: {
 	 * from a server panel install to that server.
 	 */
 	inheritBreadcrumbServer?: boolean
+	/** Prevent a superseded browse setup from redirecting a newer page. */
+	isRouteActive?: () => boolean
 }) {
 	const { serverSetupModalRef } = opts
 	const breadcrumbServerId = opts.inheritBreadcrumbServer ? useBreadcrumbServerId() : null
@@ -318,6 +320,7 @@ export function useServerInstallContent(opts: {
 	}
 
 	function enforceServerSetupRoute(currentProjectType: string | undefined) {
+		if (!route.path.startsWith('/browse/') || opts.isRouteActive?.() === false) return
 		if (
 			!isSetupServerContext.value ||
 			['modpack', 'mod', 'plugin', 'datapack'].includes(currentProjectType ?? '')

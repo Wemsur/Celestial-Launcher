@@ -87,6 +87,7 @@ export function useRouteLoading({ stateInitialized, stateFailed }: RouteLoadingO
 	}
 
 	function onSuspenseResolve() {
+		suspensePending = false
 		onboardingPageReady.value = true
 		debugStartup('Route Suspense resolved', { route: route.path })
 		viewportScroll.onRouteResolved()

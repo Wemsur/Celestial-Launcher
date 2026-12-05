@@ -179,7 +179,13 @@ const breadcrumbLabel = computed(() => {
     })
 })
 const appSettings = useAppSettings()
-const browseRouteActive = computed(() => route.path.startsWith('/browse/'))
+const browseDisposed = ref(false)
+onScopeDispose(() => {
+	browseDisposed.value = true
+})
+const browseRouteActive = computed(
+	() => !browseDisposed.value && router.currentRoute.value.path.startsWith('/browse/'),
+)
 const { splitViewActive } = useSplitView()
 /** Detail pane path segment, so tabs and links keep the open project. */
 const splitDetailSuffix = computed(() => {
@@ -272,7 +278,10 @@ onBeforeUnmount(() => {
     scrollTarget?.removeEventListener('scroll', onListScroll)
     scrollTarget = null
 })
-const serverInstallContent = useServerInstallContent({ serverSetupModalRef })
+const serverInstallContent = useServerInstallContent({
+	serverSetupModalRef,
+	isRouteActive: () => browseRouteActive.value,
+})
 provideServerInstallContent(serverInstallContent)
 const {
 	serverIdQuery,
@@ -313,6 +322,7 @@ const {
 	handleServerModpackFlowCreate,
 	markServerProjectInstalled,
 } = serverInstallContent
+watchServerContextChanges()
 
 const initialInstanceId = computed(() => String(route.query.i ?? ''))
 const instanceQuery = useQuery(
@@ -405,6 +415,7 @@ const breadcrumbDefinition = {
 } satisfies BreadcrumbDefinition
 
 function syncBreadcrumbs() {
+	if (!browseRouteActive.value) return
     if (displayedBrowseRoute.value.query.i) {
         const instanceBreadcrumb = breadcrumbManager.reset(instanceBreadcrumbDefinition)
         breadcrumbManager.push(breadcrumbDefinition, { parent: instanceBreadcrumb })
@@ -438,6 +449,25 @@ watch(
     { immediate: true, flush: 'sync' },
 )
 
+// Register listeners and their cleanup before setup can be abandoned at an await.
+const offline = ref(!navigator.onLine)
+const handleOffline = () => {
+	debugLog('went offline')
+	offline.value = true
+}
+const handleOnline = () => {
+	debugLog('went online')
+	offline.value = false
+}
+onMounted(() => {
+	window.addEventListener('offline', handleOffline)
+	window.addEventListener('online', handleOnline)
+})
+onScopeDispose(() => {
+	window.removeEventListener('offline', handleOffline)
+	window.removeEventListener('online', handleOnline)
+})
+
 debugLog('fetching tags (categories, loaders, gameVersions)')
 const [categories, loaders, availableGameVersions] = await Promise.all([
     get_categories()
@@ -468,14 +498,16 @@ function formatSourceFilterHeader(header: string): string {
 	return message ? formatMessage(message) : header.charAt(0).toUpperCase() + header.slice(1)
 }
 
-if (isFromWorlds.value && route.params.projectType !== 'server') {
-    router.replace({
-        path: browsePathFor('server', route),
-        query: route.query,
-    })
+if (browseRouteActive.value) {
+	if (isFromWorlds.value && route.params.projectType !== 'server') {
+		void router.replace({
+			path: browsePathFor('server', route),
+			query: route.query,
+		})
+	} else {
+		enforceServerSetupRoute(route.params.projectType as string | undefined)
+	}
 }
-
-enforceServerSetupRoute(route.params.projectType as string | undefined)
 
 const allInstalledIds = computed(
     () => new Set([...newlyInstalled.value, ...(installedProjectIds.value ?? [])]),
@@ -500,9 +532,9 @@ watch(
     { immediate: true },
 )
 
-watchServerContextChanges()
-
-await initInstanceContext()
+if (browseRouteActive.value) {
+	await initInstanceContext()
+}
 
 async function refreshInstalledProjectIds() {
 	if (!route.query.i) {
@@ -766,23 +798,6 @@ const {
     showAddServerToInstanceModal,
     handleError,
     router,
-})
-
-const offline = ref(!navigator.onLine)
-const handleOffline = () => {
-    debugLog('went offline')
-    offline.value = true
-}
-const handleOnline = () => {
-    debugLog('went online')
-    offline.value = false
-}
-window.addEventListener('offline', handleOffline)
-window.addEventListener('online', handleOnline)
-
-onBeforeUnmount(() => {
-    window.removeEventListener('offline', handleOffline)
-    window.removeEventListener('online', handleOnline)
 })
 
 const messages = defineMessages({

@@ -2503,21 +2503,17 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 			<HostingUpdateRequired v-if="hostingUpdateRequired" />
 			<RouterView v-else v-slot="{ Component }">
 				<template v-if="Component">
-					<Suspense @pending="onSuspensePending" @resolve="onSuspenseResolve">
-						<KeepAlive include="LibraryPage">
-							<component :is="Component"></component>
-						</KeepAlive>
-						<!--
-							Without a fallback, a page that awaits anything in <script setup>
-							renders literally nothing while it does. The loading bar driven by
-							onSuspensePending is the only signal the user gets, so give the
-							viewport an empty placeholder of the right size rather than a
-							collapsed layout.
-						-->
-						<template #fallback>
-							<div class="h-full w-full" aria-busy="true"></div>
-						</template>
-					</Suspense>
+					<!-- Keep the page itself at the Suspense boundary so leaving an async
+					     page replaces its pending branch instead of waiting for its setup.
+					     KeepAlive still caches only LibraryPage, including its scroll state. -->
+					<KeepAlive include="LibraryPage">
+						<Suspense :timeout="0" @pending="onSuspensePending" @resolve="onSuspenseResolve">
+							<component :is="Component" />
+							<template #fallback>
+								<div class="h-full w-full" aria-busy="true"></div>
+							</template>
+						</Suspense>
+					</KeepAlive>
 				</template>
 			</RouterView>
 		</div>
