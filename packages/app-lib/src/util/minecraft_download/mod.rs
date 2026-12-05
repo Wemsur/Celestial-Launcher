@@ -78,18 +78,9 @@ impl Engine {
 
 	async fn admit(&self, route: &Route, family: Family, scope: &str, has_alternative: bool) -> Result<Option<Observation<'_>>, Failure> {
 		let authority = route.authority();
-		let admitted = network_step(Duration::from_secs(120), async {
-			loop {
-				if self.health().begin(family, &authority, scope, has_alternative) { return true; }
-				if has_alternative { return false; }
-				tokio::time::sleep(Duration::from_millis(100)).await;
-			}
-		}).await.map_err(Failure::cancelled)?;
-		match admitted {
-			Some((true, _)) => Ok(Some(Observation { health: self.health(), family, authority, scope: scope.to_owned(), finished: false, started: health::now_ms() })),
-			Some((false, _)) => Ok(None),
-			None => Err(Failure::new(FailureKind::Local, "Timed out waiting for Minecraft source recovery")),
-		}
+		download_step(async {}).await.map_err(Failure::cancelled)?;
+		if !self.health().begin(family, &authority, scope, has_alternative) { return Ok(None); }
+		Ok(Some(Observation { health: self.health(), family, authority, scope: scope.to_owned(), finished: false, started: health::now_ms() }))
 	}
 
 	pub async fn file(&self, original: &str, family: Family, integrity: &Integrity, preference: Preference,
@@ -101,11 +92,19 @@ impl Engine {
 		let mut terminal = HashSet::new();
 		let started = Instant::now();
 		let mut network_bytes = 0_u64;
+		let mut attempt_history = Vec::new();
 		for round in 0..3 {
+			let mode = if round == 2 { transfer::AttemptMode::Recovery } else { transfer::AttemptMode::Resumable };
 			self.health().rank(&mut routes, preference, family, &scope);
 			let remaining: Vec<_> = routes.iter().filter(|route| !terminal.contains(route.url.as_str())).collect();
+			if mode == transfer::AttemptMode::Recovery && !remaining.is_empty() {
+				tracing::info!(?family, expected_sha1 = integrity.sha1.as_deref(), expected_bytes = integrity.size,
+					previous_failures = attempt_history.len(), "Minecraft file recovery: fresh connection pools and full GETs (final round)");
+			}
 			for (index, route) in remaining.iter().enumerate() {
-				let mut observation = match self.admit(route, family, &scope, index + 1 < remaining.len()).await {
+				// The final round must try every non-terminal route, not repeatedly select one cooling source.
+				let has_alternative = mode != transfer::AttemptMode::Recovery && index + 1 < remaining.len();
+				let mut observation = match self.admit(route, family, &scope, has_alternative).await {
 					Ok(Some(observation)) => observation,
 					Ok(None) => continue,
 					Err(failure) => return Err(failure.error),
@@ -114,8 +113,9 @@ impl Engine {
 					.filter_map(|other| self.health().expected_rate(family, &other.authority(), &scope))
 					.fold(0.0_f64, f64::max) as u64);
 				let result = {
+					let alternative_rate = (mode != transfer::AttemptMode::Recovery).then_some(&alternative);
 					let download = transfer::download(&self.transport, route, integrity, global, staging,
-						progress.as_deref_mut(), Some(&alternative));
+						progress.as_deref_mut(), alternative_rate, mode);
 					let probe = async {
 						if round == 0 && preference == Preference::Auto && integrity.resumable()
 							&& integrity.size.unwrap_or(0) >= 4 * 1024 * 1024 {
@@ -143,6 +143,7 @@ impl Engine {
 							network_bytes, resumed_bytes: receipt.resumed_bytes, elapsed: started.elapsed() });
 					}
 					Err(failure) => {
+						attempt_history.push(format!("{} via {}: {:?}, {:?}", route.authority(), failure.authority.as_deref().unwrap_or("unknown"), mode, failure.kind));
 						network_bytes = network_bytes.saturating_add(failure.network_bytes);
 						self.failed(family, route, &scope, &failure);
 						observation.finished = true;
@@ -158,7 +159,8 @@ impl Engine {
 			if terminal.len() == routes.len() { break; }
 			download_step(tokio::time::sleep(Duration::from_millis(250 * (round + 1)))).await?;
 		}
-		Err(last.unwrap_or_else(|| crate::ErrorKind::FSError("No available Minecraft source passed validation".into()).into()))
+		let last = last.map(|error| error.to_string()).unwrap_or_else(|| "No available Minecraft source passed validation".into());
+		Err(crate::ErrorKind::FSError(format!("Minecraft file download exhausted {} attempts [{}]; last failure: {last}", attempt_history.len(), attempt_history.join("; "))).into())
 	}
 
 	fn failed(&self, family: Family, route: &Route, scope: &str, failure: &Failure) {
@@ -296,6 +298,44 @@ impl Engine {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[tokio::test]
+	async fn last_fallback_is_admitted_while_older_transfers_are_active() {
+		let engine = Engine::default();
+		let route = Route { url: reqwest::Url::parse("https://resources.download.minecraft.net/ab/hash").unwrap(), mirror: false, delegate: false };
+		let scope = "recovery-test";
+		assert!(engine.health().begin(Family::Asset, &route.authority(), scope, true));
+		assert!(engine.health().begin(Family::Asset, &route.authority(), scope, true));
+		engine.health().failure(Family::Asset, &route.authority(), scope, FailureKind::Network, None);
+		assert!(engine.admit(&route, Family::Asset, scope, true).await.unwrap().is_none());
+		let fallback = tokio::time::timeout(Duration::from_secs(1), engine.admit(&route, Family::Asset, scope, false))
+			.await.expect("last fallback must not wait for older transfers").unwrap().unwrap();
+		drop(fallback);
+		engine.health().abandon(Family::Asset, &route.authority(), scope);
+	}
+
+	#[tokio::test]
+	async fn recovery_can_try_both_cooled_sources_while_other_files_are_active() {
+		let engine = Engine::default();
+		let mut routes = vec![
+			Route { url: reqwest::Url::parse("https://libraries.minecraft.net/library.jar").unwrap(), mirror: false, delegate: false },
+			Route { url: reqwest::Url::parse("https://bmclapi2.bangbang93.com/maven/library.jar").unwrap(), mirror: true, delegate: true },
+		];
+		let scope = "recovery-routes";
+		for route in &routes {
+			assert!(engine.health().begin(Family::Library, &route.authority(), scope, true));
+			assert!(engine.health().begin(Family::Library, &route.authority(), scope, true));
+			engine.health().failure(Family::Library, &route.authority(), scope, FailureKind::Network, None);
+		}
+		engine.health().rank(&mut routes, Preference::MirrorFirst, Family::Library, scope);
+		for route in &routes {
+			assert!(engine.admit(route, Family::Library, scope, true).await.unwrap().is_none());
+			let recovery = engine.admit(route, Family::Library, scope, false).await.unwrap();
+			assert!(recovery.is_some());
+			drop(recovery);
+			engine.health().abandon(Family::Library, &route.authority(), scope);
+		}
+	}
 
 	#[test]
 	fn local_policy_failure_does_not_cool_down_the_mirror() {

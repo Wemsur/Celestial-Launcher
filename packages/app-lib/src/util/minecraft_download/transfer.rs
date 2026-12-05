@@ -13,6 +13,20 @@ const COMMIT_BYTES: u64 = 1024 * 1024;
 const IDLE: Duration = Duration::from_secs(30);
 static VALIDATORS: Semaphore = Semaphore::const_new(2);
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum AttemptMode {
+	Resumable,
+	Recovery,
+}
+
+impl AttemptMode {
+	fn uses_ranges(self, integrity: &Integrity) -> bool {
+		self == Self::Resumable && integrity.resumable() && integrity.size.is_some_and(|size| size >= RANGE_MIN)
+	}
+
+	fn fresh_pool(self) -> bool { self == Self::Recovery }
+}
+
 pub struct Receipt {
 	pub file: DownloadedFile,
 	pub authority: String,
@@ -191,7 +205,7 @@ async fn emit(sender: &mpsc::Sender<Event>, event: Event) -> Result<(), Failure>
 
 pub async fn download(
 	transport: &Transport, route: &Route, integrity: &Integrity, global: &FetchSemaphore,
-	staging: &Path, progress: Option<&mut FetchProgressFn<'_>>, alternative_rate: Option<&AtomicU64>,
+	staging: &Path, progress: Option<&mut FetchProgressFn<'_>>, alternative_rate: Option<&AtomicU64>, mode: AttemptMode,
 ) -> Result<Receipt, Failure> {
 	checkpoint().await?;
 	fs::create_dir_all(staging).await.map_err(journal::local)?;
@@ -204,7 +218,7 @@ pub async fn download(
 		meter: Meter::default(), size: integrity.size, alternative: alternative_rate,
 	};
 	let result = async {
-	let use_ranges = integrity.resumable() && integrity.size.is_some_and(|size| size >= RANGE_MIN);
+	let use_ranges = mode.uses_ranges(integrity);
 	let mut resumed = 0;
 	if use_ranges {
 		if let Some(mut journal) = Journal::open(staging, integrity).await? {
@@ -242,7 +256,7 @@ pub async fn download(
 			}
 		}
 	}
-	let (temporary, authority) = single(transport, route, integrity, global, staging, &mut coordinator).await?;
+	let (temporary, authority) = single(transport, route, integrity, global, staging, &mut coordinator, mode).await?;
 	let hashes = verify(&temporary, integrity).await
 		.map_err(|mut failure| { failure.authority = Some(authority.clone()); failure })?;
 	Ok(Receipt {
@@ -255,9 +269,9 @@ pub async fn download(
 
 async fn single(
 	transport: &Transport, route: &Route, integrity: &Integrity, global: &FetchSemaphore,
-	staging: &Path, coordinator: &mut Coordinator<'_, '_, '_>,
+	staging: &Path, coordinator: &mut Coordinator<'_, '_, '_>, mode: AttemptMode,
 ) -> Result<(tempfile::TempPath, String), Failure> {
-	let lease = transport.send(route, identity_headers(), global).await?;
+	let lease = transport.send_with_pool(route, identity_headers(), global, mode.fresh_pool()).await?;
 	let ResponseLease { response, elapsed, _budget } = lease;
 	let authority = response.url().host_str().unwrap_or_default().to_ascii_lowercase();
 	coordinator.authority.clone_from(&authority);
@@ -535,6 +549,15 @@ fn validate_zip(path: &Path, size: u64) -> Result<(), Failure> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[test]
+	fn recovery_uses_a_fresh_full_get_even_for_resumable_files() {
+		let integrity = Integrity { sha1: Some("a".repeat(40)), size: Some(RANGE_MIN * 2), kind: ContentKind::Jar };
+		assert!(AttemptMode::Resumable.uses_ranges(&integrity));
+		assert!(!AttemptMode::Resumable.fresh_pool());
+		assert!(!AttemptMode::Recovery.uses_ranges(&integrity));
+		assert!(AttemptMode::Recovery.fresh_pool());
+	}
+
 	#[test]
 	fn strict_half_open_content_ranges() {
 		assert_eq!(content_range("bytes 0-3/8"), Some((0, 4, 8)));

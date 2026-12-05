@@ -104,7 +104,8 @@ impl Health {
 		prune(&mut entries, now);
 		let record = entries.entry(key).or_default();
 		record.updated = now;
-		let allowed = if record.failures == 0 {
+		// Health may prefer another route, but must not block the last fallback behind older transfers.
+		let allowed = if record.failures == 0 || !has_alternative {
 			true
 		} else if record.probe.is_some() || record.active > 0 || (has_alternative && record.blocked_until > now) {
 			false
@@ -288,13 +289,17 @@ mod tests {
 	}
 
 	#[test]
-	fn sole_source_and_abandoned_probes_are_not_lost() {
+	fn sole_source_remains_available_to_concurrent_transfers() {
 		let health = Health::default();
 		health.failure(Family::Asset, "official.test", "one", FailureKind::Network, None);
 		assert!(health.begin(Family::Asset, "official.test", "one", false));
-		assert!(!health.begin(Family::Asset, "official.test", "one", false));
-		health.abandon(Family::Asset, "official.test", "one");
 		assert!(health.begin(Family::Asset, "official.test", "one", false));
+		health.abandon(Family::Asset, "official.test", "one");
+		health.abandon(Family::Asset, "official.test", "one");
+		let entries = health.entries.lock();
+		let record = entries.get(&key(Family::Asset, "official.test", "one").unwrap()).unwrap();
+		assert_eq!(record.active, 0);
+		assert!(record.probe.is_none());
 	}
 
 	#[test]
@@ -328,15 +333,23 @@ mod tests {
 	}
 
 	#[test]
-	fn older_active_attempts_cannot_release_a_new_probe() {
+	fn older_active_attempts_do_not_block_the_last_fallback_or_release_a_new_probe() {
 		let health = Health::default();
+		let now = now_ms();
+		let instant = Instant::now();
 		assert!(health.begin(Family::Asset, "cdn.test", "scope", true));
 		assert!(health.begin(Family::Asset, "cdn.test", "scope", true));
-		health.failure(Family::Asset, "cdn.test", "scope", FailureKind::Network, None);
-		assert!(!health.begin(Family::Asset, "cdn.test", "scope", false));
+		health.failure_at(Family::Asset, "cdn.test", "scope", FailureKind::Network, None, now);
+		assert!(!health.begin_at(Family::Asset, "cdn.test", "scope", true, now + 120_001, instant));
+		assert!(health.begin_at(Family::Asset, "cdn.test", "scope", false, now + 120_001, instant));
 		health.abandon(Family::Asset, "cdn.test", "scope");
-		assert!(health.begin(Family::Asset, "cdn.test", "scope", false));
-		assert!(!health.begin(Family::Asset, "cdn.test", "scope", false));
+		health.abandon(Family::Asset, "cdn.test", "scope");
+		assert!(health.begin_at(Family::Asset, "cdn.test", "scope", true, now + 120_001, instant));
+		assert!(health.begin_at(Family::Asset, "cdn.test", "scope", false, now + 120_001, instant));
+		health.abandon(Family::Asset, "cdn.test", "scope");
+		assert!(!health.begin_at(Family::Asset, "cdn.test", "scope", true, now + 120_002, instant));
+		health.abandon(Family::Asset, "cdn.test", "scope");
+		assert!(health.begin_at(Family::Asset, "cdn.test", "scope", true, now + 120_002, instant));
 	}
 
 	#[test]

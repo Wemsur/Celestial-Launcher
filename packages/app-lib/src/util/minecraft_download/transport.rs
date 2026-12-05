@@ -55,10 +55,31 @@ pub struct ResponseLease<'a> {
 
 #[derive(Debug, Default)]
 struct Authority {
-	client: AsyncMutex<Option<CachedClient>>,
+	client: Mutex<Option<CachedClient>>,
 	h1_until: Mutex<Option<Instant>>,
 	announced: AtomicBool,
 	response_announced: AtomicBool,
+}
+
+impl Authority {
+	async fn client_with<F>(&self, scope: &str, h1: bool, build: F) -> Result<Client, Failure>
+	where F: std::future::Future<Output = Result<CachedClient, Failure>> {
+		let cached = {
+			let slot = self.client.lock();
+			slot.as_ref().filter(|cached| cached.expires > Instant::now() && cached.scope == scope && cached.h1 == h1)
+				.map(|cached| cached.client.clone())
+		};
+		if let Some(client) = cached { return Ok(client); }
+		// DNS and pause/cancel checkpoints must never hold a process-wide authority lock.
+		let created = build.await?;
+		let mut slot = self.client.lock();
+		if let Some(cached) = slot.as_ref().filter(|cached| cached.expires > Instant::now() && cached.scope == scope && cached.h1 == h1) {
+			return Ok(cached.client.clone());
+		}
+		let client = created.client.clone();
+		*slot = Some(created);
+		Ok(client)
+	}
 }
 
 #[derive(Debug)]
@@ -89,6 +110,10 @@ impl Transport {
 	}
 
 	pub async fn send<'a>(&self, route: &Route, headers: HeaderMap, global: &'a FetchSemaphore) -> Result<ResponseLease<'a>, Failure> {
+		self.send_with_pool(route, headers, global, false).await
+	}
+
+	pub(super) async fn send_with_pool<'a>(&self, route: &Route, headers: HeaderMap, global: &'a FetchSemaphore, fresh_pool: bool) -> Result<ResponseLease<'a>, Failure> {
 		validate_url(&route.url)?;
 		let initial = self.snapshot();
 		let mut url = route.url.clone();
@@ -106,36 +131,13 @@ impl Transport {
 				return Err(failure(FailureKind::Policy, "Download redirect requires a trusted BMCL candidate or equivalent origin", &authority));
 			}
 			let entry = self.entry(&authority)?;
-			let mut slot = download_step(entry.client.lock()).await.map_err(Failure::cancelled)?;
 			let h1 = entry.h1_until.lock().is_some_and(|until| until > Instant::now());
-			let now = Instant::now();
-			if !slot.as_ref().is_some_and(|cached| cached.expires > now && cached.scope == policy.scope && cached.h1 == h1) {
-				// Serialize client construction, never response-header waits.
-				let addresses = resolve_public(&authority).await?;
-				let expires = Instant::now() + DNS_TTL;
-				let resolver = Arc::new(PinnedResolver {
-					host: authority.clone(), addresses, expires,
-					proxy_boundary: policy.proxy != ProxyBoundary::Direct,
-				});
-				let mut builder = reqwest_download_client_builder()
-					.https_only(true)
-					.redirect(reqwest::redirect::Policy::none())
-					.retry(reqwest::retry::never())
-					.referer(false)
-					.no_gzip().no_brotli().no_deflate().no_zstd()
-					.pool_idle_timeout(POOL_IDLE)
-					.pool_max_idle_per_host(2)
-					.dns_resolver(resolver);
-				// Preserve normal TLS, user-agent and configured proxy routing.
-				if h1 { builder = builder.http1_only(); }
-				let client = builder.build().map_err(|_| failure(FailureKind::Policy, "Cannot configure download TLS/HTTP client", &authority))?;
-				if self.snapshot().scope != policy.scope {
-					return Err(failure(FailureKind::Policy, "Download proxy policy changed during client creation", &authority));
-				}
-				*slot = Some(CachedClient { client, expires, scope: policy.scope.clone(), h1 });
-			}
-			let client = slot.as_ref().expect("client was populated above").client.clone();
-			drop(slot);
+			let client = if fresh_pool {
+				// Isolate recovery from a stalled pool without disrupting other active transfers.
+				self.build_client(&authority, &policy, h1).await?.client
+			} else {
+				entry.client_with(&policy.scope, h1, self.build_client(&authority, &policy, h1)).await?
+			};
 			let budget = download_step(scheduler().acquire(global, &authority)).await.map_err(Failure::cancelled)??;
 			if !entry.announced.swap(true, Ordering::Relaxed) {
 				tracing::info!(source_host = route.authority(), request_host = authority, mirror = route.mirror,
@@ -193,6 +195,31 @@ impl Transport {
 		unreachable!("redirect loop returns at its explicit limit")
 	}
 
+	async fn build_client(&self, authority: &str, policy: &PolicySnapshot, h1: bool) -> Result<CachedClient, Failure> {
+		let addresses = resolve_public(authority).await?;
+		let expires = Instant::now() + DNS_TTL;
+		let resolver = Arc::new(PinnedResolver {
+			host: authority.to_owned(),
+			pin: Arc::new(AsyncMutex::new(DnsPin { addresses, expires })),
+			proxy_boundary: policy.proxy != ProxyBoundary::Direct,
+		});
+		let mut builder = reqwest_download_client_builder()
+			.https_only(true)
+			.redirect(reqwest::redirect::Policy::none())
+			.retry(reqwest::retry::never())
+			.referer(false)
+			.no_gzip().no_brotli().no_deflate().no_zstd()
+			.pool_idle_timeout(POOL_IDLE)
+			.pool_max_idle_per_host(2)
+			.dns_resolver(resolver);
+		if h1 { builder = builder.http1_only(); }
+		let client = builder.build().map_err(|_| failure(FailureKind::Policy, "Cannot configure download TLS/HTTP client", authority))?;
+		if self.snapshot().scope != policy.scope {
+			return Err(failure(FailureKind::Policy, "Download proxy policy changed during client creation", authority));
+		}
+		Ok(CachedClient { client, expires, scope: policy.scope.clone(), h1 })
+	}
+
 	fn entry(&self, authority: &str) -> Result<Arc<Authority>, Failure> {
 		let mut entries = self.entries.lock();
 		if let Some(entry) = entries.get(authority) { return Ok(entry.clone()); }
@@ -233,20 +260,43 @@ impl Transport {
 // Resolving a *proxy infrastructure hostname* itself must, however, permit LAN
 // addresses; it is not a downloaded resource and must retain normal proxy use.
 #[derive(Debug)]
-struct PinnedResolver {
-	host: String,
+struct DnsPin {
 	addresses: Vec<SocketAddr>,
 	expires: Instant,
+}
+
+impl DnsPin {
+	async fn addresses_with<F, Fut>(&mut self, host: &str, resolve: F) -> Result<Vec<SocketAddr>, Failure>
+	where
+		F: FnOnce() -> Fut,
+		Fut: std::future::Future<Output = Result<Vec<SocketAddr>, Failure>>,
+	{
+		if Instant::now() >= self.expires {
+			// Admission and pauses can outlive the pin; never reuse expired answers.
+			let addresses = validate_addresses(resolve().await?, host)?;
+			self.addresses = addresses;
+			self.expires = Instant::now() + DNS_TTL;
+		}
+		Ok(self.addresses.clone())
+	}
+}
+
+#[derive(Debug)]
+struct PinnedResolver {
+	host: String,
+	pin: Arc<AsyncMutex<DnsPin>>,
 	proxy_boundary: bool,
 }
 
 impl Resolve for PinnedResolver {
 	fn resolve(&self, name: Name) -> Resolving {
 		if name.as_str().eq_ignore_ascii_case(&self.host) {
-			let addresses = self.addresses.clone();
-			let valid = Instant::now() < self.expires;
+			let host = self.host.clone();
+			let pin = self.pin.clone();
 			return Box::pin(async move {
-				if !valid { return Err(resolver_error("Download DNS pin expired")); }
+				let mut pin = pin.lock().await;
+				let addresses = pin.addresses_with(&host, || resolve_public(&host)).await
+					.map_err(|failure| Box::new(DownloadDnsError(failure.kind)) as Box<dyn StdError + Send + Sync>)?;
 				Ok(Box::new(addresses.into_iter()) as Addrs)
 			});
 		}
@@ -258,13 +308,24 @@ impl Resolve for PinnedResolver {
 			// Called only by the connector for the configured proxy; manual
 			// redirects always acquire their own separately pinned target client.
 			let addresses = tokio::net::lookup_host((host.as_str(), 0)).await
-				.map_err(|_| resolver_error("Cannot resolve configured proxy"))?
+				.map_err(|_| Box::new(DownloadDnsError(FailureKind::Network)) as Box<dyn StdError + Send + Sync>)?
 				.collect::<Vec<_>>();
-			if addresses.is_empty() { return Err(resolver_error("Configured proxy has no addresses")); }
+			if addresses.is_empty() { return Err(Box::new(DownloadDnsError(FailureKind::Network)) as Box<dyn StdError + Send + Sync>); }
 			Ok(Box::new(addresses.into_iter()) as Addrs)
 		})
 	}
 }
+
+#[derive(Debug)]
+struct DownloadDnsError(FailureKind);
+
+impl std::fmt::Display for DownloadDnsError {
+	fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		formatter.write_str("Download DNS refresh failed")
+	}
+}
+
+impl StdError for DownloadDnsError {}
 
 fn resolver_error(message: &'static str) -> Box<dyn StdError + Send + Sync> {
 	Box::new(io::Error::new(io::ErrorKind::PermissionDenied, message))
@@ -466,8 +527,14 @@ fn classify_error(error: &reqwest::Error) -> (FailureKind, &'static str, bool) {
 		if current.downcast_ref::<rustls::Error>().is_some() {
 			return (FailureKind::Rejected, "Download TLS or certificate validation failed", false);
 		}
+		if let Some(error) = current.downcast_ref::<DownloadDnsError>() {
+			let message = if error.0 == FailureKind::Rejected {
+				"Download DNS refresh rejected non-public or invalid addresses"
+			} else { "Download DNS refresh failed" };
+			return (error.0, message, false);
+		}
 		if current.downcast_ref::<io::Error>().is_some_and(|error| error.kind() == io::ErrorKind::PermissionDenied) {
-			return (FailureKind::Rejected, "Download DNS pin or connection policy rejected the request", false);
+			return (FailureKind::Rejected, "Download connection was denied by DNS policy, proxy or operating system", false);
 		}
 		// h2/hyper are transitive-only dependencies. Inspect ONLY explicit H2
 		// protocol markers for downgrade; never expose these source strings.
@@ -533,6 +600,45 @@ mod tests {
 
 	fn url(value: &str) -> Url { Url::parse(value).unwrap() }
 
+	fn cached_client(scope: &str, expires: Instant) -> CachedClient {
+		CachedClient { client: Client::new(), scope: scope.to_owned(), expires, h1: false }
+	}
+
+	#[tokio::test]
+	async fn pending_client_build_does_not_block_another_install() {
+		let entry = Authority::default();
+		{
+			let pending = entry.client_with("scope", false, std::future::pending());
+			tokio::pin!(pending);
+			tokio::select! {
+				biased;
+				_ = &mut pending => panic!("first DNS lookup must remain pending"),
+				_ = tokio::task::yield_now() => {}
+			}
+			let second = entry.client_with("scope", false, async { Ok(cached_client("scope", Instant::now() + DNS_TTL)) });
+			tokio::time::timeout(Duration::from_secs(1), second).await.unwrap().unwrap();
+		}
+		entry.client_with("scope", false, async { panic!("the other install's cached client must remain usable") }).await.unwrap();
+	}
+
+	#[tokio::test]
+	async fn late_client_build_does_not_replace_a_fresh_pool() {
+		let entry = Authority::default();
+		let (send, receive) = tokio::sync::oneshot::channel();
+		let first = entry.client_with("scope", false, async { Ok(receive.await.unwrap()) });
+		tokio::pin!(first);
+		tokio::select! {
+			biased;
+			_ = &mut first => panic!("first build must wait"),
+			_ = tokio::task::yield_now() => {}
+		}
+		let expires = Instant::now() + DNS_TTL * 2;
+		entry.client_with("scope", false, async { Ok(cached_client("scope", expires)) }).await.unwrap();
+		assert!(send.send(cached_client("scope", Instant::now() + DNS_TTL)).is_ok());
+		first.await.unwrap();
+		assert_eq!(entry.client.lock().as_ref().unwrap().expires, expires);
+	}
+
 	#[test]
 	fn rejects_special_ipv4_and_ipv6_including_mapped_public_ipv4() {
 		for value in ["0.1.2.3", "10.0.0.1", "100.64.0.1", "100.127.255.254", "127.0.0.1", "169.254.169.254", "172.16.0.1", "172.31.255.255", "192.0.0.9", "192.0.2.2", "192.31.196.1", "192.52.193.1", "192.88.99.1", "192.168.1.1", "192.175.48.1", "198.18.0.1", "198.19.0.1", "198.51.100.1", "203.0.113.1", "224.0.0.1", "255.255.255.255", "::", "::1", "::ffff:8.8.8.8", "::ffff:127.0.0.1", "64:ff9b::808:808", "100::1", "2001::1", "2001:20::1", "2001:db8::1", "2002:808:808::1", "2620:4f:8000::1", "3fff::1", "fc00::1", "fe80::1", "ff02::1"] {
@@ -541,6 +647,32 @@ mod tests {
 		for value in ["1.1.1.1", "8.8.8.8", "100.63.255.254", "100.128.0.1", "172.15.255.254", "172.32.0.1", "192.0.3.1", "2001:4860:4860::8888", "2606:4700:4700::1111", "2a00:1450::1"] {
 			assert!(public_ip(value.parse().unwrap()), "unexpected blocked address: {value}");
 		}
+	}
+
+	#[tokio::test]
+	async fn expired_dns_pin_refreshes_and_reuses_only_validated_addresses() {
+		let previous = SocketAddr::new("1.1.1.1".parse().unwrap(), 443);
+		let refreshed = SocketAddr::new("8.8.8.8".parse().unwrap(), 443);
+		let mut pin = DnsPin { addresses: vec![previous], expires: Instant::now() };
+		let addresses = pin.addresses_with("cdn.test", || async { Ok(vec![refreshed]) }).await.unwrap();
+		assert_eq!(addresses, vec![refreshed]);
+		let cached = pin.addresses_with("cdn.test", || async { panic!("fresh pin must not resolve again") }).await.unwrap();
+		assert_eq!(cached, vec![refreshed]);
+	}
+
+	#[tokio::test]
+	async fn expired_dns_pin_never_falls_back_to_old_or_private_answers() {
+		let previous = SocketAddr::new("1.1.1.1".parse().unwrap(), 443);
+		let private = SocketAddr::new("127.0.0.1".parse().unwrap(), 443);
+		let mut pin = DnsPin { addresses: vec![previous], expires: Instant::now() };
+		let error = pin.addresses_with("cdn.test", || async { Ok(vec![previous, private]) }).await.unwrap_err();
+		assert_eq!(error.kind, FailureKind::Rejected);
+		assert!(pin.expires <= Instant::now());
+		let error = pin.addresses_with("cdn.test", || async {
+			Err(failure(FailureKind::Network, "DNS unavailable", "cdn.test"))
+		}).await.unwrap_err();
+		assert_eq!(error.kind, FailureKind::Network);
+		assert!(pin.expires <= Instant::now());
 	}
 
 	#[test]

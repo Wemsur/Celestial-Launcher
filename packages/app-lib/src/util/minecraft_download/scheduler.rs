@@ -1,5 +1,5 @@
 use super::types::{Failure, FailureKind};
-use crate::install::control::download_step;
+use crate::install::control::network_step;
 use crate::util::fetch::FetchSemaphore;
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -13,6 +13,7 @@ const MAXIMUM: usize = 128;
 const PER_HOST: usize = 16;
 const MAX_HOSTS: usize = 256;
 const WINDOW: Duration = Duration::from_secs(3);
+const ADMISSION_TIMEOUT: Duration = Duration::from_secs(120);
 
 static SCHEDULER: LazyLock<Scheduler> = LazyLock::new(Scheduler::default);
 
@@ -99,11 +100,29 @@ impl Scheduler {
 			return Err(Failure::new(FailureKind::Rejected, "Invalid download budget authority"));
 		}
 		let authority = authority.to_ascii_lowercase();
-		// A saturated host must not reserve global permits needed by redirected requests.
-		let admission = download_step(self.admit(&authority)).await.map_err(Failure::cancelled)?;
-		let permit = download_step(global.0.acquire()).await.map_err(Failure::cancelled)?
-			.map_err(|_| Failure::new(FailureKind::Local, "Global download budget is closed"))?;
-		Ok(BudgetGuard { _global: permit, _admission: admission })
+		self.acquire_with_timeout(global, &authority, ADMISSION_TIMEOUT).await
+	}
+
+	async fn acquire_with_timeout<'a>(&self, global: &'a FetchSemaphore, authority: &str, timeout: Duration) -> Result<BudgetGuard<'a>, Failure> {
+		let waiting = async {
+			let admission = self.admit(authority).await;
+			let permit = global.0.acquire().await
+				.map_err(|_| Failure::new(FailureKind::Local, "Global download budget is closed"))?;
+			Ok(BudgetGuard { _global: permit, _admission: admission })
+		};
+		match network_step(timeout, waiting).await.map_err(Failure::cancelled)? {
+			Some((result, _)) => result,
+			None => {
+				let state = self.inner.state.lock();
+				let host_active = state.hosts.get(authority).map_or(0, |host| host.active);
+				tracing::warn!(host = authority, active = state.active, limit = state.limit, host_active,
+					global_available = global.0.available_permits(), "Minecraft request budget wait timed out before sending HTTP");
+				Err(Failure::new(FailureKind::Local, format!(
+					"Minecraft request budget wait timed out for {authority} (active={}, limit={}, host_active={host_active}, global_available={})",
+					state.active, state.limit, global.0.available_permits(),
+				)))
+			}
+		}
 	}
 
 	async fn admit(&self, authority: &str) -> Admission {
@@ -257,6 +276,56 @@ mod tests {
 			assert_eq!(scheduler.inner.state.lock().active, 1);
 		}
 		assert_eq!(scheduler.inner.state.lock().active, 0);
+	}
+
+	#[tokio::test]
+	async fn stalled_budget_wait_is_bounded_and_does_not_poison_the_next_download() {
+		let scheduler = Scheduler::default();
+		let global = FetchSemaphore(Semaphore::new(0));
+		let error = scheduler.acquire_with_timeout(&global, "cdn.test", Duration::from_millis(10)).await.unwrap_err();
+		assert_eq!(error.kind, FailureKind::Local);
+		assert_eq!(scheduler.inner.state.lock().active, 0);
+		assert_eq!(scheduler.inner.state.lock().hosts["cdn.test"].active, 0);
+		global.0.add_permits(1);
+		let guard = scheduler.acquire(&global, "cdn.test").await.unwrap();
+		drop(guard);
+		assert_eq!(global.0.available_permits(), 1);
+		assert_eq!(scheduler.inner.state.lock().active, 0);
+	}
+
+	#[tokio::test]
+	async fn stalled_scheduler_wait_does_not_reserve_global_capacity() {
+		let scheduler = Scheduler::default();
+		scheduler.inner.state.lock().limit = 0;
+		let global = FetchSemaphore(Semaphore::new(1));
+		let error = scheduler.acquire_with_timeout(&global, "cdn.test", Duration::from_millis(10)).await.unwrap_err();
+		assert_eq!(error.kind, FailureKind::Local);
+		assert_eq!(global.0.available_permits(), 1);
+		assert_eq!(scheduler.inner.state.lock().active, 0);
+	}
+
+	#[tokio::test]
+	async fn consecutive_batches_release_every_budget_after_backoff() {
+		let scheduler = Scheduler::default();
+		scheduler.inner.state.lock().limit = MINIMUM;
+		let global = FetchSemaphore(Semaphore::new(MINIMUM));
+		for _ in 0..3 {
+			let first = scheduler.acquire(&global, "entry.test").await.unwrap();
+			let second = scheduler.acquire(&global, "cdn.test").await.unwrap();
+			let next = scheduler.acquire(&global, "cdn.test");
+			tokio::pin!(next);
+			tokio::select! {
+				biased;
+				_ = &mut next => panic!("both slots are occupied"),
+				_ = tokio::task::yield_now() => {}
+			}
+			drop(first);
+			let next = tokio::time::timeout(Duration::from_secs(1), next).await.unwrap().unwrap();
+			drop(second);
+			drop(next);
+			assert_eq!(scheduler.inner.state.lock().active, 0);
+			assert_eq!(global.0.available_permits(), MINIMUM);
+		}
 	}
 
 	#[test]
