@@ -42,9 +42,18 @@ impl Default for ImageEffects {
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct WindowEffects { enabled: bool, opacity: f64, noise: f64 }
+pub struct WindowEffects {
+	enabled: bool,
+	opacity: f64,
+	noise: f64,
+	#[serde(default = "default_window_noise_scale")]
+	noise_scale: f64,
+	#[serde(default)]
+	tint: f64,
+}
+fn default_window_noise_scale() -> f64 { 1. }
 impl Default for WindowEffects {
-	fn default() -> Self { Self { enabled: false, opacity: 45., noise: 0. } }
+	fn default() -> Self { Self { enabled: false, opacity: 45., noise: 0., noise_scale: default_window_noise_scale(), tint: 0. } }
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -112,6 +121,8 @@ fn validate(config: &Appearance) -> Result<()> {
 	range(config.image.noise_scale, 0.25, 4.)?;
 	range(config.window.opacity, 0., 100.)?;
 	range(config.window.noise, 0., 20.)?;
+	range(config.window.noise_scale, 0.25, 4.)?;
+	range(config.window.tint, 0., 100.)?;
 	for v in [config.surfaces.chrome, config.surfaces.page, config.surfaces.controls, config.surfaces.tint] { range(v, 0., 100.)?; }
 	Ok(())
 }
@@ -327,6 +338,39 @@ mod tests {
 		config.image.blur = 5.;
 		config.interval_minutes = 0;
 		assert!(validate(&config).is_err());
+	}
+	#[test]
+	fn loads_older_window_effects_with_defaults() {
+		let mut document = serde_json::to_value(Appearance::default()).unwrap();
+		document["window"] = serde_json::json!({ "enabled": true, "opacity": 45., "noise": 12. });
+		let config: Appearance = serde_json::from_value(document).unwrap();
+		assert!(config.window.enabled);
+		assert_eq!(config.window.opacity, 45.);
+		assert_eq!(config.window.noise, 12.);
+		assert_eq!(config.window.noise_scale, 1.);
+		assert_eq!(config.window.tint, 0.);
+		assert!(validate(&config).is_ok());
+	}
+	#[test]
+	fn validates_window_noise_scale_and_tint() {
+		let mut config = Appearance::default();
+		for value in [0.25, 1., 4.] {
+			config.window.noise_scale = value;
+			assert!(validate(&config).is_ok());
+		}
+		for value in [0., 4.05, f64::NAN, f64::INFINITY] {
+			config.window.noise_scale = value;
+			assert!(validate(&config).is_err());
+		}
+		config.window.noise_scale = 1.;
+		for value in [0., 50., 100.] {
+			config.window.tint = value;
+			assert!(validate(&config).is_ok());
+		}
+		for value in [-1., 101., f64::NAN, f64::INFINITY] {
+			config.window.tint = value;
+			assert!(validate(&config).is_err());
+		}
 	}
 	#[test]
 	fn imports_are_deduplicated_and_preserve_bytes() {

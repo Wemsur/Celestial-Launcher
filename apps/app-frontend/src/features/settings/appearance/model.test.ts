@@ -21,6 +21,22 @@ describe('appearance effect model', () => {
 		expect(vars['--appearance-tooltip-alpha']).toBe('96%')
 		expect(vars.opacity).toBeUndefined()
 	})
+	it('keeps window grain scaling and tint independent from image and surface effects', () => {
+		const config = defaultAppearance()
+		expect(config.window.noiseScale).toBe(1)
+		expect(config.window.tint).toBe(0)
+		config.window.noiseScale = 2
+		config.window.tint = 70
+		config.image.noiseScale = 0.5
+		const vars = effectVariables(config, true, true) as Record<string, string>
+		expect(vars['--appearance-window-noise-size']).toBe('256px')
+		expect(vars['--appearance-noise-size']).toBe('64px')
+		expect(vars['--appearance-window-tint']).toBe('70%')
+		expect(config.surfaces.tint).toBe(30)
+		const inactive = effectVariables(config, true, false) as Record<string, string>
+		expect(inactive['--appearance-window-tint']).toBe('0%')
+		expect(inactive['--appearance-window-noise']).toBe('0')
+	})
 	it('does not replace the global hue when a background is disabled', () => {
 		const config = defaultAppearance()
 		config.hue = 38

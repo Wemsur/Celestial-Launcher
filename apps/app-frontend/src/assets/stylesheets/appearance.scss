@@ -2,7 +2,12 @@
 // Opaque snapshots are supplied by the runtime/preview, outside this scope.
 @mixin appearance-surfaces {
 	--appearance-tint-color: hsl(var(--brand-hue, 38) 24% 30%);
-	&.appearance-light { --appearance-tint-color: hsl(var(--brand-hue, 38) 34% 82%); }
+	--appearance-window-tint-color: hsl(var(--brand-hue, 38) 50% 30%);
+	&.appearance-light {
+		--appearance-tint-color: hsl(var(--brand-hue, 38) 34% 82%);
+		--appearance-window-tint-color: hsl(var(--brand-hue, 38) 60% 82%);
+	}
+	--appearance-window-color: color-mix(in srgb, var(--appearance-raw-1) calc(100% - var(--appearance-window-tint)), var(--appearance-window-tint-color));
 	--appearance-control-color: color-mix(in srgb, var(--appearance-raw-3) calc(100% - var(--appearance-control-tint)), var(--appearance-tint-color));
 	--appearance-chrome-color: color-mix(in srgb, var(--appearance-raw-3) calc(100% - var(--appearance-chrome-tint)), var(--appearance-tint-color));
 	--appearance-page-color: color-mix(in srgb, var(--appearance-raw-1) calc(100% - var(--appearance-page-tint)), var(--appearance-tint-color));

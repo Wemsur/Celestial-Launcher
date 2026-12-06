@@ -77,7 +77,11 @@ function syncAppearance() {
 	// Only custom palettes use hue-based surface colouring. Semantic colours stay untouched.
 	document.documentElement.style.setProperty('--brand-hue', String(hue))
 	const palette = paletteVariables(document.documentElement)
-	const effective = { ...config.value, surfaces: { ...config.value.surfaces, tint: freeColor ? config.value.surfaces.tint : 0 } }
+	const effective = {
+		...config.value,
+		window: { ...config.value.window, tint: freeColor ? config.value.window.tint : 0 },
+		surfaces: { ...config.value.surfaces, tint: freeColor ? config.value.surfaces.tint : 0 },
+	}
 	const variables = { ...palette, ...effectVariables(effective, active.value, windowActive.value) }
 	for (const [name, value] of Object.entries(variables)) body.style.setProperty(name, String(value))
 	body.classList.toggle('appearance-effects', active.value)

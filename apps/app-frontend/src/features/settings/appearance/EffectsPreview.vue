@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { EyeIcon, EyeOffIcon } from '@modrinth/assets'
+import { IconButton } from '@modrinth/ui'
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch, type CSSProperties } from 'vue'
 import BackgroundScene from './BackgroundScene.vue'
 import { effectVariables, effectiveHue, paletteVariables, type Appearance } from './model'
@@ -9,9 +11,14 @@ const palette = ref<HTMLElement>()
 const viewport = ref<HTMLElement>()
 const vars = ref<CSSProperties>({})
 const scale = ref(0.4)
-const source = computed(() => props.mediaId ? assets.value[props.mediaId]?.original : undefined)
+const showBackground = ref(true)
+const source = computed(() => showBackground.value && props.mediaId ? assets.value[props.mediaId]?.original : undefined)
 const hue = computed(() => ['customlight', 'customdark'].includes(props.theme) ? effectiveHue(props.config, props.mediaId, !!source.value) : props.config.hue)
-const previewConfig = computed(() => ({ ...props.config, surfaces: { ...props.config.surfaces, tint: ['customlight', 'customdark'].includes(props.theme) ? props.config.surfaces.tint : 0 } }))
+const previewConfig = computed(() => ({
+	...props.config,
+	window: { ...props.config.window, tint: ['customlight', 'customdark'].includes(props.theme) ? props.config.window.tint : 0 },
+	surfaces: { ...props.config.surfaces, tint: ['customlight', 'customdark'].includes(props.theme) ? props.config.surfaces.tint : 0 },
+}))
 const previewStyle = computed(() => ({
 	...vars.value, ...effectVariables(previewConfig.value, true, true),
 	'--brand-hue': String(hue.value),
@@ -32,7 +39,20 @@ onBeforeUnmount(() => observer?.disconnect())
 
 <template>
 	<div class="preview-column">
-		<p class="m-0 mb-2 font-semibold">效果预览</p>
+		<div class="mb-2 flex items-center justify-between gap-3">
+			<p class="m-0 font-semibold">效果预览</p>
+			<IconButton
+				v-tooltip="'预览背景图片'"
+				label="预览背景图片"
+				type="quiet"
+				size="sm"
+				:aria-pressed="showBackground"
+				@click="showBackground = !showBackground"
+			>
+				<EyeIcon v-if="showBackground" aria-hidden="true" />
+				<EyeOffIcon v-else aria-hidden="true" />
+			</IconButton>
+		</div>
 		<div ref="palette" class="preview-palette" :class="`${theme}-mode`" :style="{ '--brand-hue': String(hue) }" aria-hidden="true" />
 		<div ref="viewport" class="preview-viewport" aria-hidden="true" inert>
 			<div class="preview-window" :class="[`${theme}-mode`, { 'appearance-light': theme === 'customlight' }]" :style="{ transform: `scale(${scale})`, '--brand-hue': String(hue) }">

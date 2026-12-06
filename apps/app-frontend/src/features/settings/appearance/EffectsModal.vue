@@ -44,7 +44,17 @@ const imageFields = [
 const windowFields = [
 	{ key: 'opacity', label: '不透明度', min: 0, max: 100, step: 1, unit: '%' },
 	{ key: 'noise', label: '额外颗粒', min: 0, max: 20, step: 1, unit: '%' },
+	{ key: 'noiseScale', label: '叠加噪点缩放', min: 0.25, max: 4, step: 0.05, unit: '倍' },
+	{ key: 'tint', label: '叠加主题色浓度', min: 0, max: 50, step: 0.5, unit: '%' },
 ] as const
+function displayedWindowValue(key: typeof windowFields[number]['key']): number {
+	const value = draft.value.window[key]
+	return key === 'tint' ? value / 2 : value
+}
+function setWindowValue(key: typeof windowFields[number]['key'], value: number) {
+	if (props.disabled || !Number.isFinite(value)) return
+	draft.value.window[key] = key === 'tint' ? value * 2 : value
+}
 const surfaceFields = [
 	{ key: 'chrome', label: '顶栏与侧栏不透明度', min: 0, max: 100, step: 1, unit: '%' },
 	{ key: 'page', label: '主视图底板不透明度', min: 0, max: 100, step: 1, unit: '%' },
@@ -99,9 +109,10 @@ function setSurfaceValue(key: keyof Appearance['surfaces'], value: number) {
 						<p v-if="!draft.window.enabled" class="effects-hint">尚未开启窗口透明效果，开启后生效。</p>
 						<p v-if="windowError" class="effects-hint">{{ windowError }}</p>
 						<p class="effects-hint">Windows 亚克力模糊由系统控制；额外颗粒为 0 不会消除系统自带纹理。</p>
+						<p v-if="!freeColor" class="effects-hint">叠加主题色仅在自由配色主题下生效，浓度可提前调整。</p>
 						<div v-for="field in windowFields" :key="field.key" class="effects-field">
 							<span>{{ field.label }}</span>
-							<Slider v-model="draft.window[field.key]" size="small" :min="field.min" :max="field.max" :step="field.step" :unit="field.unit" :aria-label="`窗口${field.label}`" :disabled="disabled" />
+							<Slider :model-value="displayedWindowValue(field.key)" size="small" :min="field.min" :max="field.max" :step="field.step" :unit="field.unit" :aria-label="`窗口${field.label}`" :disabled="disabled" @update:model-value="setWindowValue(field.key, $event)" />
 						</div>
 					</section>
 					<section>

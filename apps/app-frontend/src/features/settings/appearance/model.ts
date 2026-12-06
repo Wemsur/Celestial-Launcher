@@ -19,7 +19,7 @@ export interface Appearance {
 	rotate: boolean
 	intervalMinutes: number
 	image: { blur: number; opacity: number; contrast: number; brightness: number; noise: number; noiseScale: number }
-	window: { enabled: boolean; opacity: number; noise: number }
+	window: { enabled: boolean; opacity: number; noise: number; noiseScale: number; tint: number }
 	surfaces: { chrome: number; page: number; controls: number; tint: number }
 }
 export interface BackgroundAsset { id: string; original: string; thumbnail: string }
@@ -29,7 +29,7 @@ export function defaultAppearance(): Appearance {
 		version: 1, revision: 0, enabled: false, currentId: null, media: [], hue: 38,
 		rotate: false, intervalMinutes: 15,
 		image: { blur: 5, opacity: 85, contrast: 100, brightness: 100, noise: 0, noiseScale: 1 },
-		window: { enabled: false, opacity: 45, noise: 0 },
+		window: { enabled: false, opacity: 45, noise: 0, noiseScale: 1, tint: 0 },
 		surfaces: { chrome: 45, page: 60, controls: 60, tint: 30 },
 	}
 }
@@ -57,6 +57,8 @@ export function effectVariables(config: Appearance, active: boolean, windowActiv
 		'--appearance-popup-tint': `${active ? config.surfaces.tint * 0.125 : 0}%`,
 		'--appearance-window-alpha': `${windowActive ? config.window.opacity / 100 : 1}`,
 		'--appearance-window-noise': `${windowActive ? config.window.noise / 100 : 0}`,
+		'--appearance-window-noise-size': `${128 * config.window.noiseScale}px`,
+		'--appearance-window-tint': `${windowActive ? config.window.tint : 0}%`,
 		'--appearance-image-alpha': `${config.image.opacity / 100}`,
 		'--appearance-image-blur': `${config.image.blur}px`,
 		'--appearance-image-contrast': `${config.image.contrast}%`,
