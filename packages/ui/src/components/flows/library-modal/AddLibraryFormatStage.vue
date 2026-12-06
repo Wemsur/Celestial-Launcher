@@ -1,6 +1,7 @@
 <template>
 	<div class="flex flex-col gap-3">
 		<BigOptionButton
+			:disabled="ctx.submitting"
 			:icon="BoxesIcon"
 			:title="formatMessage(messages.modrinthFormatTitle)"
 			:description="formatMessage(messages.modrinthFormatDescription)"
@@ -8,6 +9,7 @@
 			@click="choose('modrinth')"
 		/>
 		<BigOptionButton
+			:disabled="ctx.submitting"
 			:icon="BoxIcon"
 			:title="formatMessage(messages.minecraftFormatTitle)"
 			:description="formatMessage(messages.minecraftFormatDescription)"
@@ -31,6 +33,7 @@ const { formatMessage } = useVIntl()
 const messages = addLibraryMessages
 
 function choose(format: LibraryFormat) {
+	if (ctx.submitting) return
 	ctx.format = format
 	// Choosing a format answers the only question this stage asks, so it moves
 	// on immediately rather than making the user press a button to confirm it.

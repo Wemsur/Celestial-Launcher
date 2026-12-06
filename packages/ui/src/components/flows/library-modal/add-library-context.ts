@@ -1,5 +1,4 @@
-import { reactive, type ShallowRef } from 'vue'
-import type { ComponentExposed } from 'vue-component-type-helpers'
+import { reactive } from 'vue'
 
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
 
@@ -8,7 +7,6 @@ import {
 	injectLibraryManagement,
 	type LibraryFormat,
 } from '../../../providers/library-management'
-import type { MultiStageModal } from '../../base'
 
 export const addLibraryMessages = defineMessages({
 	chooseFormatTitle: {
@@ -95,17 +93,9 @@ export const [injectAddLibraryContext, provideAddLibraryContext] =
  * each stage with no props at all, so both stages reach the same four fields
  * through injection — the same way the creation flow's stages do.
  */
-export function createAddLibraryContext(
-	modal: ShallowRef<ComponentExposed<typeof MultiStageModal> | null>,
-): AddLibraryContextValue {
+export function createAddLibraryContext(advance: () => void): AddLibraryContextValue {
 	const { formatMessage } = useVIntl()
 	const libraryManagement = injectLibraryManagement()
-
-	// `modal` is read through a function rather than handed over as a ref:
-	// `reactive()` unwraps refs, so a `modal` property would arrive as the
-	// component instance and `modal.value?.nextStage()` would silently do
-	// nothing — the format stage would never move on.
-	const advance = () => modal.value?.nextStage()
 
 	return reactive({
 		formatMessage,
@@ -116,8 +106,9 @@ export function createAddLibraryContext(
 		submitting: false,
 		advance,
 		async browse() {
+			if (this.submitting) return
 			const chosen = await libraryManagement.pickFolder()
-			if (chosen) this.path = chosen
+			if (chosen && !this.submitting) this.path = chosen
 		},
 		async addLibrary(): Promise<string> {
 			if (!this.format) {

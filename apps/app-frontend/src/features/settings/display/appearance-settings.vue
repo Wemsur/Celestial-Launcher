@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { AppearanceSettingsLayout, Button, Checkbox, injectAuth, injectUserPreferences, provideAppearanceSettings, Toggle, useSavable } from '@modrinth/ui'
+import { AppearanceSettingsLayout, Button, Checkbox, Input, injectAuth, injectUserPreferences, provideAppearanceSettings, Toggle, useSavable } from '@modrinth/ui'
 import { platform } from '@tauri-apps/plugin-os'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppSettings } from '@/composables/use-app-settings'
 import { type ColorTheme, isDarkTheme, useTheme } from '@/composables/use-theme'
 import { injectAppSettingsModal } from '@/features/settings/app-settings-modal/context'
@@ -18,7 +18,6 @@ const { updatePreferences } = injectUserPreferences()
 const settingsModal = injectAppSettingsModal()
 const os = platform()
 const { config, loaded, loadError, windowError } = useAppearance()
-const effects = ref<InstanceType<typeof EffectsModal>>()
 const importing = ref(false)
 const error = ref('')
 const removed = ref<{ item: BackgroundMedia; index: number; currentId: string | null }[]>([])
@@ -40,7 +39,6 @@ type AppearanceSettingsState = {
 const committed = ref({ theme: theme.preferred, syncAcrossDevices: theme.syncAcrossDevices,
 	advancedRendering: theme.advancedRendering, nativeDecorations: appSettings.nativeDecorations,
 	instanceCardIconBg: theme.instanceCardIconBg })
-const modalPreview = ref<Appearance | null>(null)
 function getState(): AppearanceSettingsState {
 	return { ...committed.value, appearance: cloneAppearance(config.value) }
 }
@@ -96,8 +94,8 @@ watch(() => current.value, (value) => {
 	theme.instanceCardIconBg = value.instanceCardIconBg
 	appSettings.nativeDecorations = value.nativeDecorations
 }, { deep: true, immediate: true })
-watch([() => current.value.appearance, modalPreview, loaded], () => {
-	if (!disposed && loaded.value) previewAppearance(modalPreview.value ?? current.value.appearance)
+watch([() => current.value.appearance, loaded], () => {
+	if (!disposed && loaded.value) previewAppearance(current.value.appearance)
 }, { deep: true, immediate: true })
 const resolvedTheme = computed(() => current.value.theme === 'system' ? (theme.native === 'light' ? 'customlight' : preferredDarkTheme.value) : current.value.theme)
 const freeColor = computed(() => resolvedTheme.value === 'customdark' || resolvedTheme.value === 'customlight')
@@ -107,6 +105,10 @@ const usableMediaCount = computed(() => current.value.appearance.media.filter((m
 watch(loaded, (ready) => {
 	if (ready) current.value.appearance = cloneAppearance(config.value)
 })
+const intervalInput = computed<string | number | undefined>({
+	get: () => Number.isFinite(current.value.appearance.intervalMinutes) ? current.value.appearance.intervalMinutes : undefined,
+	set: (value) => { current.value.appearance.intervalMinutes = typeof value === 'number' ? value : Number.NaN },
+})
 const intervalValid = computed(() => Number.isInteger(current.value.appearance.intervalMinutes) && current.value.appearance.intervalMinutes >= 1 && current.value.appearance.intervalMinutes <= 1440)
 async function cleanupTemporary() {
 	const ids = [...temporary].filter((id) => !config.value.media.some((m) => m.id === id))
@@ -115,7 +117,6 @@ async function cleanupTemporary() {
 	for (const item of config.value.media) temporary.delete(item.id)
 }
 async function resetSettings() {
-	modalPreview.value = null
 	reset(); removed.value = []; error.value = ''
 	await cleanupTemporary()
 }
@@ -144,6 +145,26 @@ async function addFiles(files: File[]) {
 			} catch (cause) { errors.push(`${file.name}：${String(cause)}`) }
 		}
 	} finally { importing.value = false; if (!disposed) error.value = errors.join('\n') }
+}
+// The subpage renders against this page's draft; returning never unmounts its owner.
+const EffectsPage = () => h('div', { class: 'flex min-h-0 flex-1 flex-col' }, [
+	h(EffectsModal, {
+		modelValue: current.value.appearance,
+		'onUpdate:modelValue': (value: Appearance) => { current.value.appearance = value },
+		theme: resolvedTheme.value,
+		disabled: saving.value || importing.value || !loaded.value,
+	}),
+	error.value || loadError.value
+		? h('p', { class: 'm-0 shrink-0 px-6 pb-3 text-red', role: 'alert' }, error.value || loadError.value)
+		: null,
+])
+function openEffects() {
+	settingsModal.openSubpage({
+		header: '效果设置',
+		width: '68rem',
+		backLabel: '返回外观设置',
+		content: EffectsPage,
+	})
 }
 function remove(id: string) {
 	const value = current.value.appearance
@@ -211,7 +232,7 @@ provideAppearanceSettings({
 				<div class="mt-5 flex flex-col gap-3">
 					<Checkbox v-model="current.appearance.rotate" label="定时随机轮换" :disabled="usableMediaCount < 2 || !loaded || saving" />
 					<p v-if="usableMediaCount < 2" class="m-0 text-sm text-secondary">至少添加两张可用图片后才能轮换。</p>
-					<label class="flex items-center justify-between gap-4"><span>定时轮换间隔</span><span class="flex items-center gap-2"><input v-model.number="current.appearance.intervalMinutes" class="w-28" type="number" min="1" max="1440" step="1" :aria-invalid="!intervalValid" :disabled="!current.appearance.rotate || !loaded || saving" />分钟</span></label>
+					<label class="flex items-center justify-between gap-4"><span>定时轮换间隔</span><span class="flex items-center gap-2"><Input v-model="intervalInput" wrapper-class="w-28" type="number" :min="1" :max="1440" :step="1" aria-label="定时轮换间隔（分钟）" :error="!intervalValid" :disabled="!current.appearance.rotate || !loaded || saving" />分钟</span></label>
 				</div>
 			</section>
 			<section class="appearance-section appearance-section-continuation">
@@ -219,10 +240,9 @@ provideAppearanceSettings({
 				<p v-if="os !== 'windows'" class="text-sm text-secondary">第一阶段仅支持 Windows，当前平台使用普通窗口背景。</p>
 				<p v-if="windowError" class="text-sm text-secondary">{{ windowError }}</p>
 			</section>
-			<div class="mt-5"><Button :disabled="!loaded || importing || saving" @click="effects?.show(current.appearance)">效果设置</Button><p class="text-sm text-secondary">调整会立即应用到真实窗口；弹窗取消撤销本次调整，外观页重置还原到已保存状态。</p></div>
+			<div class="mt-5"><Button class="w-full" :disabled="!loaded || importing || saving" @click="openEffects">效果设置</Button></div>
 			<p v-if="error || loadError" role="alert" class="appearance-error">{{ error || loadError }}</p>
 			<section class="appearance-section"><div class="appearance-heading"><div><h2>实例卡片图标背景</h2><p>用实例图标的高度模糊版本作为主页的实例卡片背景。</p></div><Toggle v-model="current.instanceCardIconBg" aria-label="实例卡片图标背景" :disabled="saving" /></div></section>
-			<EffectsModal ref="effects" :theme="resolvedTheme" @preview="modalPreview = $event" @confirm="current.appearance = $event" />
 		</template>
 	</AppearanceSettingsLayout>
 </template>

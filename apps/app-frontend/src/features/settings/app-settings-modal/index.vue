@@ -262,6 +262,7 @@ function close(): boolean {
 
 provideAppSettingsModal({
 	close,
+	openSubpage: (page) => { void modal.value?.showSubpage(page) },
 	registerUnsavedChangesController,
 })
 

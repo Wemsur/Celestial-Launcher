@@ -6,6 +6,7 @@
 			</h2>
 			<Input
 				v-model="ctx.name"
+				:disabled="ctx.submitting"
 				:placeholder="formatMessage(messages.namePlaceholder)"
 				type="text"
 				wrapper-class="w-full"
@@ -17,6 +18,7 @@
 		</h2>
 		<Input
 			v-model="ctx.path"
+			:disabled="ctx.submitting"
 			:placeholder="formatMessage(messages.pathPlaceholder)"
 			:icon="BoxIcon"
 			type="text"
@@ -27,6 +29,7 @@
 					v-tooltip="formatMessage(messages.browse)"
 					type="quiet"
 					:aria-label="formatMessage(messages.browse)"
+					:disabled="ctx.submitting"
 					class="ml-1.5"
 					@click="ctx.browse()"
 				>

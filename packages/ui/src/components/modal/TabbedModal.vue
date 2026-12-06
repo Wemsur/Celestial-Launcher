@@ -18,6 +18,7 @@ import {
 	nextTick,
 	onUnmounted,
 	ref,
+	shallowRef,
 	useId,
 	watch,
 } from 'vue'
@@ -37,6 +38,13 @@ export interface Tab {
 	href?: string
 	badge?: MessageDescriptor
 	shown?: boolean
+}
+
+export interface Subpage {
+	header: string
+	width?: string
+	backLabel?: string
+	content: Component
 }
 
 type Layout = 'desktop' | 'rail' | 'mobile'
@@ -113,6 +121,47 @@ const props = withDefaults(
 const modal = ref<InstanceType<typeof NewModal> | null>(null)
 const visibleTabs = computed(() => props.tabs.filter((tab) => tab.shown !== false))
 const selectedTab = ref(0)
+// Keep the tab tree mounted while an editor occupies the same modal shell.
+const subpage = shallowRef<Subpage | null>(null)
+const subpageTransitioning = ref(false)
+const subpageBackButton = ref<HTMLButtonElement | null>(null)
+let subpageReturnFocus: HTMLElement | null = null
+
+async function showSubpage(page: Subpage): Promise<void> {
+	if (subpage.value || subpageTransitioning.value || !modal.value) return
+	const activeElement = ownerWindow.value?.document.activeElement
+	subpageReturnFocus = activeElement instanceof HTMLElement ? activeElement : null
+	subpageTransitioning.value = true
+	try {
+		await modal.value.transitionContent(() => { subpage.value = page })
+	} finally {
+		subpageTransitioning.value = false
+	}
+	await nextTick()
+	subpageBackButton.value?.focus({ preventScroll: true })
+}
+
+async function backFromSubpage(): Promise<void> {
+	if (!subpage.value || subpageTransitioning.value || !modal.value) return
+	subpageTransitioning.value = true
+	try {
+		await modal.value.transitionContent(() => { subpage.value = null })
+		forceCheck()
+		if (subpageReturnFocus?.isConnected) subpageReturnFocus.focus({ preventScroll: true })
+		subpageReturnFocus = null
+	} finally {
+		subpageTransitioning.value = false
+	}
+}
+
+function beforeModalHide(): boolean {
+	if (subpageTransitioning.value) return false
+	if (subpage.value) {
+		void backFromSubpage()
+		return false
+	}
+	return props.beforeHide?.() !== false
+}
 
 const tabLabelRefs = ref<Record<number, HTMLElement | null>>({})
 const mobileTabRefs: Record<number, HTMLElement | null> = {}
@@ -199,6 +248,7 @@ const sidebarFadeStyle = computed(() => ({
 }))
 
 function setTab(index: number): boolean {
+	if (subpage.value || subpageTransitioning.value) return false
 	if (index === selectedTab.value && !props.hideTabSelection) return true
 	if (props.beforeTabChange?.(selectedTab.value, index) === false) return false
 	selectedTab.value = index
@@ -264,7 +314,10 @@ function onHistoryPop() {
 	const win = historyWindow
 	if (!win || ownsCurrentHistoryEntry(win)) return
 	historyWindow = null
-	if (showMobileDetail.value) {
+	if (subpage.value) {
+		void backFromSubpage()
+		pushHistoryEntry(win)
+	} else if (showMobileDetail.value) {
 		showTabList()
 		pushHistoryEntry(win)
 	} else if (!hide()) {
@@ -280,6 +333,8 @@ useEventListener(ownerWindow, 'popstate', onHistoryPop)
 onUnmounted(releaseHistoryEntry)
 
 function handleHide() {
+	subpage.value = null
+	subpageReturnFocus = null
 	releaseHistoryEntry()
 	props.onHide?.()
 }
@@ -374,6 +429,7 @@ const sidebarClass = computed(() => {
 })
 
 const floatingActionBarClass = computed(() => {
+	if (subpage.value) return 'bottom-3 inset-x-6'
 	switch (layout.value) {
 		case 'mobile':
 			return 'bottom-4 left-3 right-3'
@@ -388,39 +444,56 @@ const floatingActionBarClass = computed(() => {
 	}
 })
 
-defineExpose({ show, hide, selectedTab, setTab })
+defineExpose({ show, hide, selectedTab, setTab, showSubpage, backFromSubpage })
 </script>
 <template>
 	<NewModal
 		ref="modal"
-		:header="header"
-		:max-width="maxWidth"
-		:width="width"
+		:header="subpage?.header ?? header"
+		:max-width="subpage ? 'calc(100vw - 3rem)' : maxWidth"
+		:width="subpage?.width ?? width"
 		:closable="closable"
 		:on-hide="handleHide"
 		:on-after-hide="onAfterHide"
 		:on-show="onShow"
-		:before-hide="beforeHide"
+		:before-hide="beforeModalHide"
 		:disable-close="disableClose"
-		:hide-header="isMobile"
-		v-bind="isMobile ? { 'aria-labelledby': mobileHeadingId } : {}"
+		:hide-header="isMobile && !subpage"
+		v-bind="isMobile && !subpage ? { 'aria-labelledby': mobileHeadingId } : {}"
 		:class="['!bg-surface-3', { '!rounded-[20px]': !isMobile }]"
 		mobile-sheet
 		no-padding
 	>
-		<template v-if="$slots.title || $slots.breadcrumb" #title>
-			<slot name="title">
-				<span class="flex min-w-0 items-center gap-2 text-lg font-semibold text-primary">
-					<span class="flex min-w-0 items-center gap-2">
-						<slot name="breadcrumb" />
+		<template #title>
+			<!-- Keep the slot and its root stable while the modal changes pages. -->
+			<span class="flex min-w-0 items-center gap-3">
+				<template v-if="subpage">
+					<button
+						ref="subpageBackButton"
+						type="button"
+						:aria-label="subpage.backLabel ?? formatMessage(commonMessages.backButton)"
+						:disabled="subpageTransitioning"
+						class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-contrast hover:bg-surface-4 disabled:cursor-wait"
+						@click="backFromSubpage"
+					>
+						<ChevronLeftIcon class="size-5" aria-hidden="true" />
+					</button>
+					<span class="truncate text-2xl font-semibold text-contrast">{{ subpage.header }}</span>
+				</template>
+				<slot v-else name="title">
+					<span v-if="$slots.breadcrumb" class="flex min-w-0 items-center gap-2 text-lg font-semibold text-primary">
+						<span class="flex min-w-0 items-center gap-2">
+							<slot name="breadcrumb" />
+						</span>
+						<ChevronRightIcon class="shrink-0" aria-hidden="true" />
+						<span class="font-extrabold text-contrast">{{ header }}</span>
 					</span>
-					<ChevronRightIcon class="shrink-0" aria-hidden="true" />
-					<span class="font-extrabold text-contrast">{{ header }}</span>
-				</span>
-			</slot>
+					<span v-else class="text-2xl font-semibold text-contrast">{{ header }}</span>
+				</slot>
+			</span>
 		</template>
 		<div
-			v-if="isMobile"
+			v-if="isMobile && !subpage"
 			data-sheet-drag-handle
 			class="flex touch-none items-center gap-3 border-0 border-b border-solid border-surface-5 pb-4 pr-4 pt-2.5"
 			:class="showMobileDetail ? 'pl-3' : 'pl-5'"
@@ -462,9 +535,13 @@ defineExpose({ show, hide, selectedTab, setTab })
 				<XIcon class="size-5" aria-hidden="true" />
 			</button>
 		</div>
-		<div ref="layoutRoot" class="relative min-h-0 overflow-hidden" :class="gridClass">
+		<div
+			ref="layoutRoot"
+			class="relative min-h-0 overflow-hidden"
+			:class="subpage ? 'flex h-[min(70vh,640px)] flex-1 flex-col' : gridClass"
+		>
 			<div
-				v-show="!showMobileDetail"
+				v-show="!subpage && !showMobileDetail"
 				class="relative flex min-h-0 min-w-0 flex-col bg-surface-3"
 				:class="sidebarClass"
 			>
@@ -681,7 +758,7 @@ defineExpose({ show, hide, selectedTab, setTab })
 				<slot v-if="!isMobile" name="footer" />
 			</div>
 			<div
-				v-show="showContent"
+				v-show="!subpage && showContent"
 				class="relative min-h-0 min-w-0 bg-surface-2"
 				:class="{ 'flex-1': isMobile }"
 			>
@@ -711,7 +788,13 @@ defineExpose({ show, hide, selectedTab, setTab })
 					</div>
 				</div>
 			</div>
-
+			<div
+				v-if="subpage"
+				class="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-2"
+				:style="{ paddingBottom: floatingActionBarShown ? contentBottomPadding : undefined }"
+			>
+				<component :is="subpage.content" />
+			</div>
 			<div
 				ref="floatingActionBarContainer"
 				class="pointer-events-none absolute z-20"

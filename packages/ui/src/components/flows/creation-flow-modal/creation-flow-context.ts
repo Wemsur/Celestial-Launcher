@@ -185,6 +185,7 @@ export interface CreationFlowContextValue {
 	// State
 	setupType: Ref<SetupType | null>
 	isImportMode: Ref<boolean>
+	isLibraryMode: Ref<boolean>
 	worldName: Ref<string>
 	gamemode: Ref<Gamemode>
 	difficulty: Ref<Difficulty>
@@ -273,6 +274,7 @@ export interface CreationFlowContextValue {
 	reset: (instanceCount?: number) => Promise<void>
 	setSetupType: (type: SetupType) => void
 	setImportMode: () => void
+	setLibraryMode: () => void
 	browseModpacks: () => Promise<void>
 	selectProject: (projectId: string, projectType: string, versionId?: string) => Promise<void>
 	installServerContent: (serverId: string, worldId: string) => Promise<void>
@@ -381,6 +383,7 @@ export function createCreationFlowContext(
 
 	const setupType = ref<SetupType | null>(null)
 	const isImportMode = ref(false)
+	const isLibraryMode = ref(false)
 	const worldName = ref('')
 	const gamemode = ref<Gamemode>('survival')
 	const difficulty = ref<Difficulty>('normal')
@@ -566,6 +569,7 @@ export function createCreationFlowContext(
 		}
 		setupType.value = null
 		isImportMode.value = false
+		isLibraryMode.value = false
 		worldCounter++
 		worldName.value = flowType === 'world' ? `World ${worldCounter}` : ''
 		gamemode.value = 'survival'
@@ -616,6 +620,7 @@ export function createCreationFlowContext(
 
 	function setSetupType(type: SetupType) {
 		debug('setSetupType:', type)
+		isLibraryMode.value = false
 		isImportMode.value = false
 		projectInstall.value = null
 		setupType.value = type
@@ -648,7 +653,14 @@ export function createCreationFlowContext(
 		}
 	}
 
+	function setLibraryMode() {
+		if (flowType !== 'instance' || navigating.value || finishDisabled.value) return
+		isLibraryMode.value = true
+		modal.value?.setStage('library-format')
+	}
+
 	function setImportMode() {
+		isLibraryMode.value = false
 		isImportMode.value = true
 		setupType.value = null
 		modal.value?.setStage('import-instance')
@@ -832,6 +844,7 @@ export function createCreationFlowContext(
 		defaultLibraryPath,
 		setupType,
 		isImportMode,
+		isLibraryMode,
 		worldName,
 		gamemode,
 		difficulty,
@@ -892,6 +905,7 @@ export function createCreationFlowContext(
 		reset,
 		setSetupType,
 		setImportMode,
+		setLibraryMode,
 		browseModpacks,
 		selectProject,
 		installServerContent: (serverId, worldId) =>

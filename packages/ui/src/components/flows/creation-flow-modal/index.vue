@@ -17,7 +17,10 @@
 import { computed, useTemplateRef, watch } from 'vue'
 import type { ComponentExposed } from 'vue-component-type-helpers'
 
+import { injectLibraryManagement, injectNotificationManager } from '../../../providers'
 import MultiStageModal from '../../base/MultiStageModal.vue'
+import { createAddLibraryContext, provideAddLibraryContext } from '../library-modal/add-library-context'
+import { createAddLibraryStages, libraryDetailsStageId } from '../library-modal/stages'
 import {
 	createCreationFlowContext,
 	type CreationFlowContextValue,
@@ -117,6 +120,35 @@ const ctx = createCreationFlowContext(
 )
 provideCreationFlowContext(ctx)
 
+const libraryManagement = injectLibraryManagement()
+const { handleError } = injectNotificationManager()
+const libraryCtx = createAddLibraryContext(() => modal.value?.setStage(libraryDetailsStageId))
+provideAddLibraryContext(libraryCtx)
+
+function leaveLibrary() {
+	modal.value?.setStage('setup-type')
+	ctx.isLibraryMode.value = false
+	libraryCtx.reset()
+}
+
+ctx.stageConfigs = [
+	...ctx.stageConfigs,
+	...createAddLibraryStages<CreationFlowContextValue>(libraryCtx, {
+		setStage: (id) => modal.value?.setStage(id),
+		back: leaveLibrary,
+		skip: () => props.type !== 'instance' || !ctx.isLibraryMode.value,
+		onAdded: async () => {
+			try {
+				const libraries = await libraryManagement.libraries()
+				ctx.availableLibraries.value = libraries.map(({ path, name }) => ({ path, name }))
+			} catch (error) {
+				handleError(new Error(`版本库已添加，但刷新库列表失败：${error instanceof Error ? error.message : String(error)}`))
+			}
+			leaveLibrary()
+		},
+	}).map((stage) => props.disableClose ? { ...stage, disableClose: true } : stage),
+]
+
 // When preselectedLibraryPath changes, update selectedLibraryPath immediately
 // so it's correct both while the modal is open and on next show()
 watch(() => props.preselectedLibraryPath, (value) => {
@@ -149,6 +181,8 @@ function storedLibraryPath(): string | null {
 /** `preselectedLibrary` wins over the prop: the caller resolves it as the user
  *  clicks, and a prop written in that same tick has not reached us yet. */
 async function show(selectionOrPrepare?: string | null | ((context: CreationFlowContextValue) => void | Promise<void>)) {
+	if (libraryCtx.submitting) return
+	libraryCtx.reset()
 	const preselectedLibrary = typeof selectionOrPrepare === 'function' ? undefined : selectionOrPrepare
 	const prepare = typeof selectionOrPrepare === 'function' ? selectionOrPrepare : undefined
 	// Sync the freshest props into ctx BEFORE reset so both the library list
@@ -176,6 +210,8 @@ function hide() {
 }
 
 function handleHide() {
+	libraryCtx.reset()
+	ctx.isLibraryMode.value = false
 	ctx.cancelBackup.value?.()
 	emit('hide')
 }

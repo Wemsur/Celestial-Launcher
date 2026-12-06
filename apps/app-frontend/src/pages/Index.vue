@@ -257,8 +257,6 @@ watch(
 
 // ── Add library modal ───────────────────────────────────────────────────────
 
-// The dialog itself is shared with the library page and the creation flow, so
-// the home toolbar only has to open it and reload the list it produces.
 const addLibraryModalRef = ref<InstanceType<typeof AddLibraryModal> | null>(null)
 
 async function onLibraryAdded() {
@@ -420,19 +418,23 @@ function openPageContextMenu(event: MouseEvent) {
                 @tab-click="handleTabClick"
                 @reorder="handleTabReorder"
             />
-            <NavButton
-                class="bg-brand"
-                style="--button-color: var(--color-brand) !important"
-                :to="() => addLibraryModalRef?.show()"
-            >
-                <PlusIcon />
-            </NavButton>
-            <NavButton
-                v-if="activeTab !== 'all'"
-                :to="() => openLibrarySettings(activeTab)"
-            >
-                <CogIcon />
-            </NavButton>
+			<NavButton
+				v-tooltip="'添加库'"
+				aria-label="添加库"
+				class="bg-brand"
+				style="--button-color: var(--color-brand) !important"
+				:to="() => addLibraryModalRef?.show()"
+			>
+				<PlusIcon />
+			</NavButton>
+			<NavButton
+				v-if="activeTab !== 'all'"
+				v-tooltip="'库设置'"
+				aria-label="库设置"
+				:to="() => openLibrarySettings(activeTab)"
+			>
+				<CogIcon />
+			</NavButton>
         </div>
 
 		<!-- Library Section -->
