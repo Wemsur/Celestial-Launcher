@@ -435,6 +435,7 @@ export function useSearch(
 	 * {@link newFilters} skips types it does not know, silently.
 	 */
 	extraFilters: Ref<FilterType[]> = ref([]),
+	persistentQueryParams: readonly string[] = [],
 ) {
 	const query = ref('')
 	const maxResults = ref(20)
@@ -1018,7 +1019,7 @@ export function useSearch(
 	readQueryParams()
 
 	function readQueryParams() {
-		const readParams = new Set<string>()
+		const readParams = new Set<string>(persistentQueryParams)
 
 		// Load legacy params
 		loadQueryParam(['l'], (openSource) => {

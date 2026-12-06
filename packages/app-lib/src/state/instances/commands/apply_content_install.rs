@@ -731,6 +731,10 @@ pub(crate) async fn is_project_locked(
     project_path: &str,
     state: &State,
 ) -> crate::Result<bool> {
+	if libraries::is_json_backed_id(instance_id) {
+		super::list_content::create_json_content_scope(instance_id, state).await?;
+		return Ok(false);
+	}
     let scope = resolve_content_scope(instance_id, None, &state.pool).await?;
     content_rows::is_instance_file_locked(
         &scope.instance.id,
@@ -765,8 +769,13 @@ pub(crate) async fn rename_project_companion_file(
 ) -> crate::Result<()> {
     let project_type = ProjectType::get_from_parent_folder(new_project_path);
     if project_type == Some(ProjectType::ShaderPack) {
-        let scope =
-            resolve_content_scope(instance_id, None, &state.pool).await?;
+		path_util::SafeRelativeUtf8UnixPathBuf::try_from(old_project_path.to_string())?;
+		path_util::SafeRelativeUtf8UnixPathBuf::try_from(new_project_path.to_string())?;
+		let scope = if libraries::is_json_backed_id(instance_id) {
+			super::list_content::create_json_content_scope(instance_id, state).await?
+		} else {
+			resolve_content_scope(instance_id, None, &state.pool).await?
+		};
         let base = instance_full_path(&state.directories, &scope.instance);
 
         let old_txt_path = base.join(format!(

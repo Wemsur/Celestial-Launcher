@@ -1971,7 +1971,7 @@ async function handleModalUpdate(
 
 		try {
 			if (mod.has_update && mod.update_version_id === selectedVersion.id) {
-				await updateProject(mod)
+				await updateProject(mod).catch(() => {})
 			} else {
 				await switchProjectVersion(mod, selectedVersion)
 			}

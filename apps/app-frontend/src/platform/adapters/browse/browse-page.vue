@@ -27,6 +27,7 @@ import {
 	LoadingIndicator,
 	defineMessages,
 	formatProjectTypeSentence,
+	getCategoryHeaderMessage,
 	getHostingModEnvironmentOverride,
 	getLatestMatchingInstallVersion,
 	getProjectVersionFilterQuery,
