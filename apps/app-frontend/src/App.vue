@@ -2051,7 +2051,7 @@ async function checkCelestialUpdates() {
     await performCheck()
     setTimeout(() => {
         checkCelestialUpdates()
-    }, 5 * 60 * 1000)
+    }, 30 * 60 * 1000)
 }
 
 async function checkLinuxUpdates() {
