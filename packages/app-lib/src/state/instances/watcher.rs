@@ -472,7 +472,7 @@ pub(crate) async fn watch_instances_init(
         if instance.install_stage == InstanceInstallStage::Broken {
             continue;
         }
-        watch_instance_folder(&instance.id, &instance.path, watcher, dirs)
+        watch_existing_instance_folder(&instance.id, &instance.path, watcher, dirs)
             .await;
     }
 }
@@ -482,6 +482,25 @@ pub(crate) async fn watch_instance_folder(
     instance_path: &str,
     watcher: &FileWatcher,
     dirs: &DirectoryInfo,
+) {
+    watch_instance_folder_inner(instance_id, instance_path, watcher, dirs, true).await;
+}
+
+pub(crate) async fn watch_existing_instance_folder(
+    instance_id: &str,
+    instance_path: &str,
+    watcher: &FileWatcher,
+    dirs: &DirectoryInfo,
+) {
+    watch_instance_folder_inner(instance_id, instance_path, watcher, dirs, false).await;
+}
+
+async fn watch_instance_folder_inner(
+    instance_id: &str,
+    instance_path: &str,
+    watcher: &FileWatcher,
+    dirs: &DirectoryInfo,
+    create_missing: bool,
 ) {
     let full_instance_path = libraries::resolve_instance_dir_with_dirs(
         &dirs,
@@ -500,21 +519,33 @@ pub(crate) async fn watch_instance_folder(
     for sub_path in watched_subpaths() {
         let full_path = full_instance_path.join(sub_path);
 
-        let meta = tokio::fs::symlink_metadata(&full_path).await;
-        let exists = meta.is_ok();
-        let is_symlink = meta.ok().is_some_and(|m| m.file_type().is_symlink());
-
-        if !exists
-            && !is_symlink
-            && !sub_path.contains(".")
-            && let Err(e) = crate::util::io::create_dir_all(&full_path).await
-        {
-            tracing::error!(
-                "Failed to create directory for watcher {full_path:?}: {e}"
-            );
-            return;
+        let metadata = match tokio::fs::symlink_metadata(&full_path).await {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                if !create_missing || sub_path.contains('.') {
+                    continue;
+                }
+                if let Err(error) = crate::util::io::create_dir_all(&full_path).await {
+                    tracing::error!("Failed to create directory for watcher {full_path:?}: {error}");
+                    continue;
+                }
+                match tokio::fs::symlink_metadata(&full_path).await {
+                    Ok(metadata) => metadata,
+                    Err(_) => continue,
+                }
+            },
+            Err(_) => continue,
+        };
+        if metadata.file_type().is_symlink() {
+            continue;
         }
-
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if metadata.file_attributes() & 0x400 != 0 {
+                continue;
+            }
+        }
         to_watch.push(full_path);
     }
 

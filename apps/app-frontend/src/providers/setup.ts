@@ -28,13 +28,14 @@ export function setupProviders(
 	setupFilePickerProvider()
 	setupImageViewerEditorProvider()
 	setupInstanceImportProvider(notificationManager)
-	setupLibraryManagementProvider()
+	const creationModal = setupCreationModal(notificationManager, getGeneratedIconConfig, appEvents)
+	setupLibraryManagementProvider(creationModal.openModrinthImport)
 	const onboardingChecklist = setupOnboardingChecklistProvider(appEvents)
 	setupInstanceActionsProvider()
 	setupSharedInstanceActionsProvider()
 
 	return {
-		...setupCreationModal(notificationManager, getGeneratedIconConfig, appEvents),
+		...creationModal,
 		onboardingChecklist,
 		tags,
 	}

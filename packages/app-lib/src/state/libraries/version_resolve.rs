@@ -31,6 +31,133 @@
 
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
+use super::inspection::{
+	checked_path, invalid_data, open_checked_file,
+	read_metadata_json, valid_component,
+};
+use std::collections::HashSet;
+use std::io::{self, Read};
+
+const MAX_INHERITANCE_DEPTH: usize = 16;
+
+/// A recognizable base game identifier, not an arbitrary pack/directory name.
+/// This is syntax validation only; probing never queries Mojang's manifest.
+pub(super) fn is_game_version(version: &str) -> bool {
+	static VERSION: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+		regex::Regex::new(concat!(
+			r"^(?:[1-9][0-9]w[0-9]{2}[a-z]|(?:[1-9]|[1-9][0-9])\.[0-9]+(?:\.[0-9]+)?",
+			r"(?:-(?:pre|rc|snapshot-?)[0-9]+| Pre-Release(?: [0-9]+)?)?|",
+			r"[ab][0-9]+\.[0-9]+(?:\.[0-9]+)?(?:_[0-9]+[a-z]?)?|",
+			r"(?:c|inf-|in-)?0\.[0-9]+(?:\.[0-9]+)?[a-z]?(?:_[0-9]+[a-z]?)?|",
+			r"rd-[0-9]+|inf-[0-9]+|[0-9]+w[0-9]+[a-z]_[a-z]+|",
+			r"3D Shareware v1\.34|20w14infinite|22w13oneblockatatime|23w13a_or_b|24w14potato)$"
+		)).expect("static Minecraft version pattern")
+	});
+	version.len() <= 128 && VERSION.is_match(version)
+}
+
+fn nonempty_string(json: &Value, key: &str) -> bool {
+	json.get(key).and_then(Value::as_str).is_some_and(|value| {
+		!value.trim().is_empty() && value.len() <= 1024 && !value.chars().any(char::is_control)
+	})
+}
+
+/// Reuse the launch resolver's manifest discovery, HMCL flattening, inheritance
+/// merging and base-version cascade, with stricter admission requirements. No
+/// jar is read during inspection, and incomplete/cyclic parents are rejected
+/// rather than resolved using only the portion that happened to be readable.
+pub(super) fn resolve_version_for_inspection(dir: &Path, versions: &Path) -> io::Result<bool> {
+	match inspect_version_manifest(dir, versions) {
+		Ok(valid) => Ok(valid),
+		Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::InvalidData) => Ok(false),
+		Err(error) => Err(error),
+	}
+}
+
+fn inspect_version_manifest(dir: &Path, versions: &Path) -> io::Result<bool> {
+	let dir = checked_path(versions, dir)?;
+	if dir.parent() != Some(versions) {
+		return Err(invalid_data("版本目录必须是 versions 的直接子目录"));
+	}
+	let mut current = dir.clone();
+	let mut seen = HashSet::new();
+	let mut merged: Option<Value> = None;
+	let mut base = None;
+	let mut has_game_patch = false;
+	for _ in 0..MAX_INHERITANCE_DEPTH {
+		if !seen.insert(current.clone()) {
+			return Err(invalid_data("版本继承存在循环"));
+		}
+		let name = current.file_name().and_then(|name| name.to_str())
+			.filter(|name| valid_component(name)).ok_or_else(|| invalid_data("版本目录名称无效"))?;
+		let path = find_version_json(&current, name)?
+			.ok_or_else(|| invalid_data("未找到版本清单"))?;
+		let raw = read_metadata_json(&current, &path)?;
+		if !raw.is_object() || !nonempty_string(&raw, "id") {
+			return Ok(false);
+		}
+		let parent = match raw.get("inheritsFrom") {
+			None => None,
+			Some(Value::String(name)) if valid_component(name) => Some(name.clone()),
+			_ => return Ok(false),
+		};
+		let game_patch = raw.get("patches").and_then(Value::as_array)
+			.and_then(|patches| patches.iter().find(|patch| patch.get("id").and_then(Value::as_str) == Some("game")))
+			.and_then(|patch| patch.get("version")).and_then(Value::as_str)
+			.filter(|version| is_game_version(version)).map(str::to_owned);
+		if raw.get("patches").and_then(Value::as_array).is_some_and(|patches| patches.len() > 256) {
+			return Err(invalid_data("HMCL patch 数量过多"));
+		}
+		has_game_patch |= game_patch.is_some();
+		let mut patch_source = raw;
+		// HMCL can carry top-level timestamps even when all launch fields live
+		// in patches. Flatten that shape too, without changing launch behavior.
+		if game_patch.is_some() && !nonempty_string(&patch_source, "mainClass") {
+			if let Some(object) = patch_source.as_object_mut() {
+				object.remove("time");
+			}
+		}
+		let replaces_id = patch_source.get("patches").and_then(Value::as_array)
+			.is_some_and(|patches| !patches.is_empty()) && patch_source.get("time").is_none();
+		let flattened = flatten_patches(patch_source, name);
+		// flatten_patches writes the folder name into `id`; it must not become
+		// a synthetic base-version signal in a renamed HMCL pack.
+		let mut evidence = flattened.clone();
+		if replaces_id {
+			evidence["id"] = Value::String("game".into());
+		}
+		if let Some(object) = evidence.as_object_mut() {
+			object.remove("inheritsFrom");
+			if !object.get("jar").and_then(Value::as_str).is_some_and(is_game_version) {
+				object.remove("jar");
+			}
+		}
+		let resolved_base = game_patch.or_else(|| {
+			vanilla_name(&evidence, &current, name, false).filter(|version| is_game_version(version))
+		}).or_else(|| evidence.get("id").and_then(Value::as_str)
+			.filter(|version| is_game_version(version)).map(str::to_owned));
+		if resolved_base.is_some() {
+			base = resolved_base;
+		}
+		merged = Some(match merged {
+			None => flattened,
+			Some(child) => inherit_merge(flattened, child),
+		});
+		let Some(parent) = parent else {
+			let merged = merged.expect("a manifest was read");
+			let valid_type = merged.get("type").and_then(Value::as_str).is_some_and(|kind| {
+				matches!(kind, "release" | "snapshot" | "old_alpha" | "old_beta" | "pending")
+			});
+			return Ok(base.is_some() && nonempty_string(&merged, "mainClass")
+				&& (valid_type || has_game_patch));
+		};
+		current = checked_path(versions, &versions.join(parent))?;
+		if current.parent() != Some(versions) || !current.is_dir() {
+			return Err(invalid_data("继承父目录不是同级版本目录"));
+		}
+	}
+	Err(invalid_data("版本继承链超过深度限制"))
+}
 
 /// PCL2's `VanillaName` pattern, used on a manifest's `id` and nowhere else.
 const MC_VERSION_PATTERN: &str = r"(([1-9][0-9]w[0-9]{2}[a-g])|((1|[2-9][0-9])\.[0-9]+(\.[0-9]+)?(-(pre|rc|snapshot-?)[1-9]*| Pre-Release( [1-9])?)?))(_unobfuscated)?";
@@ -56,9 +183,12 @@ pub fn resolve_version_dir(
     dir: &Path,
     folder_name: &str,
 ) -> Option<ResolvedVersion> {
-    let json_path = version_json_path(dir, folder_name)?;
-    let text = std::fs::read_to_string(&json_path).ok()?;
-    let json: Value = serde_json::from_str(&text).ok()?;
+	if !valid_component(folder_name) {
+		return None;
+	}
+	let json_path = version_json_path(dir, folder_name)?;
+	let text = std::fs::read_to_string(&json_path).ok()?;
+	let json: Value = serde_json::from_str(&text).ok()?;
 
     let mut merged = flatten_patches(json, folder_name);
 
@@ -77,11 +207,14 @@ pub fn resolve_version_dir(
         .filter(|name| *name != folder_name)
         .map(String::from);
     let mut guard = 0;
+	let mut visited = HashSet::from([folder_name.to_owned()]);
     while let Some(parent_name) = next.take() {
         guard += 1;
-        if guard > 16 || parent_name.is_empty() {
-            break;
-        }
+		if guard > MAX_INHERITANCE_DEPTH || !valid_component(&parent_name)
+			|| !visited.insert(parent_name.clone())
+		{
+			return None;
+		}
         let Some(parent) = read_sibling_version(dir, &parent_name) else {
             break;
         };
@@ -93,7 +226,7 @@ pub fn resolve_version_dir(
         merged = inherit_merge(parent, merged);
     }
 
-    let vanilla_name = vanilla_name(&merged, dir, folder_name);
+    let vanilla_name = vanilla_name(&merged, dir, folder_name, true);
     // PCL2 classifies the loader from `If(JsonObject, JsonText).ToString` — the
     // *merged* object, which already holds the whole inheritance chain. Reading
     // the child's own file instead would call `1.21.1-forge-optifine` vanilla,
@@ -132,35 +265,52 @@ pub fn resolve_version_info(dir: &Path) -> Option<Value> {
 /// and a stray `usercache.json` out of the running — taking the first parseable
 /// JSON instead can land on any of those.
 fn version_json_path(dir: &Path, folder_name: &str) -> Option<PathBuf> {
-    let expected = dir.join(format!("{folder_name}.json"));
-    if expected.exists() {
-        return Some(expected);
-    }
+	let expected = dir.join(format!("{folder_name}.json"));
+	if expected.exists() {
+		return Some(expected);
+	}
+	for entry in std::fs::read_dir(dir).ok()?.flatten() {
+		let path = entry.path();
+		if path.extension().and_then(|extension| extension.to_str()) != Some("json") {
+			continue;
+		}
+		let Ok(text) = std::fs::read_to_string(&path) else { continue; };
+		let Ok(value) = serde_json::from_str::<Value>(&text) else { continue; };
+		if value.get("mainClass").is_some() && value.get("type").is_some() && value.get("id").is_some() {
+			return Some(path);
+		}
+	}
+	None
+}
 
-    let entries = std::fs::read_dir(dir).ok()?;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("json") {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            continue;
-        };
-        let Ok(value) = serde_json::from_str::<Value>(&text) else {
-            continue;
-        };
-        let Some(object) = value.as_object() else {
-            continue;
-        };
-        if object.contains_key("mainClass")
-            && object.contains_key("type")
-            && object.contains_key("id")
-        {
-            return Some(path);
-        }
-    }
-
-    None
+fn find_version_json(dir: &Path, folder_name: &str) -> io::Result<Option<PathBuf>> {
+	if !valid_component(folder_name) {
+		return Err(invalid_data("版本名称不是合法路径 component"));
+	}
+	let expected = dir.join(format!("{folder_name}.json"));
+	match std::fs::symlink_metadata(&expected) {
+		Ok(_) => return checked_path(dir, &expected).map(Some),
+		Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+		Err(error) => return Err(error),
+	}
+	for (index, entry) in std::fs::read_dir(dir)?.enumerate() {
+		if index >= 10_000 {
+			return Err(invalid_data("版本目录条目过多"));
+		}
+		let path = entry?.path();
+		if path.extension().and_then(|e| e.to_str()) != Some("json") {
+			continue;
+		}
+		let value = match read_metadata_json(dir, &path) {
+			Ok(value) => value,
+			Err(error) if matches!(error.kind(), io::ErrorKind::InvalidData | io::ErrorKind::NotFound) => continue,
+			Err(error) => return Err(error),
+		};
+		if nonempty_string(&value, "mainClass") && nonempty_string(&value, "type") && nonempty_string(&value, "id") {
+			return Ok(Some(path));
+		}
+	}
+	Ok(None)
 }
 
 /// Load the version directory named `name`, sitting beside `dir`.
@@ -168,11 +318,14 @@ fn version_json_path(dir: &Path, folder_name: &str) -> Option<PathBuf> {
 /// Its patches are flattened too — a parent is itself a version file and may be
 /// in HMCL shape.
 fn read_sibling_version(dir: &Path, name: &str) -> Option<Value> {
-    let parent_dir = dir.parent()?.join(name);
-    let json_path = version_json_path(&parent_dir, name)?;
-    let text = std::fs::read_to_string(&json_path).ok()?;
-    let json: Value = serde_json::from_str(&text).ok()?;
-    Some(flatten_patches(json, name))
+	if !valid_component(name) {
+		return None;
+	}
+	let parent_dir = dir.parent()?.join(name);
+	let json_path = version_json_path(&parent_dir, name)?;
+	let text = std::fs::read_to_string(&json_path).ok()?;
+	let json: Value = serde_json::from_str(&text).ok()?;
+	Some(flatten_patches(json, name))
 }
 
 /// Flatten an HMCL `patches` manifest into one object.
@@ -289,7 +442,7 @@ fn merge_into(target: &mut Map<String, Value>, source: &Map<String, Value>) {
 /// Every branch is a signal from the manifest or one it inherits from; none of
 /// them guesses from a name. The last is a regex over the manifest's own `id`,
 /// which is still manifest data — the folder name is never consulted.
-fn vanilla_name(json: &Value, dir: &Path, folder_name: &str) -> Option<String> {
+fn vanilla_name(json: &Value, dir: &Path, folder_name: &str, allow_launch_fallbacks: bool) -> Option<String> {
     // 1. A release before 2013 has no usable version metadata; PCL2 labels these
     //    "Old" and shows them as legacy rather than resolving them.
     if let Some(release_time) = json.get("releaseTime").and_then(|v| v.as_str())
@@ -391,7 +544,7 @@ fn vanilla_name(json: &Value, dir: &Path, folder_name: &str) -> Option<String> {
 
     // 10. The `name` inside the client jar's own `version.json`. Guarded by
     //     length because PCL2 notes that field is sometimes a hash.
-    if let Some(name) = version_json_name_from_jar(json, dir, folder_name)
+	if allow_launch_fallbacks && let Some(name) = version_json_name_from_jar(json, dir, folder_name)
         && name.len() < 32
     {
         return Some(name);
@@ -409,7 +562,10 @@ fn vanilla_name(json: &Value, dir: &Path, folder_name: &str) -> Option<String> {
     //     `libraries` before searching — 162 library entries each carry a version
     //     of their own, and the first version-shaped string in them is the
     //     artifact's, not the game's. Nothing else is removed.
-    if let Some(object) = json.as_object() {
+	// Library admission must not mistake a Java/loader/tool version anywhere
+	// in the document for a base game identifier. Keep this loose heuristic
+	// only for the existing launch resolver, never for inspection.
+	if allow_launch_fallbacks && let Some(object) = json.as_object() {
         let mut without_libraries = object.clone();
         without_libraries.remove("libraries");
         if let Some(hit) =
@@ -440,24 +596,25 @@ fn version_json_name_from_jar(
     dir: &Path,
     folder_name: &str,
 ) -> Option<String> {
-    let jar_name = json
-        .get("jar")
-        .and_then(|v| v.as_str())
-        .filter(|name| !name.is_empty())
-        .map(|name| format!("{name}.jar"))
-        .unwrap_or_else(|| format!("{folder_name}.jar"));
-    let jar_path = dir.join(jar_name);
-    if !jar_path.exists() {
-        return None;
-    }
-
-    let bytes = std::fs::read(&jar_path).ok()?;
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).ok()?;
-    let mut entry = archive.by_name("version.json").ok()?;
-    let mut data = Vec::new();
-    std::io::Read::read_to_end(&mut entry, &mut data).ok()?;
-    let inner: Value = serde_json::from_slice(&data).ok()?;
-    inner.get("name").and_then(|v| v.as_str()).map(String::from)
+	let name = json.get("jar").and_then(Value::as_str)
+		.filter(|name| !name.is_empty()).unwrap_or(folder_name);
+	if !valid_component(name) {
+		return None;
+	}
+	let root = dunce::canonicalize(dir).ok()?;
+	let file = open_checked_file(&root, &root.join(format!("{name}.jar")), 512 * 1024 * 1024).ok()?;
+	let mut archive = zip::ZipArchive::new(file).ok()?;
+	let entry = archive.by_name("version.json").ok()?;
+	if entry.size() > 64 * 1024 {
+		return None;
+	}
+	let mut data = Vec::new();
+	entry.take(64 * 1024 + 1).read_to_end(&mut data).ok()?;
+	if data.len() > 64 * 1024 {
+		return None;
+	}
+	let inner: Value = serde_json::from_slice(&data).ok()?;
+	inner.get("name").and_then(Value::as_str).map(String::from)
 }
 
 /// The first capture of `pattern` in `text`, or `None`.

@@ -1,3 +1,4 @@
+import type { LibraryProbeResult } from '@modrinth/ui'
 import { invoke } from '@tauri-apps/api/core'
 
 export type InstanceFormat = 'modrinth' | 'minecraft'
@@ -22,8 +23,13 @@ export async function library_add(
 	path: string,
 	format: InstanceFormat,
 	name?: string,
+	allowUnknown?: boolean,
 ): Promise<void> {
-	return await invoke('plugin:instance|library_add', { path, format, name })
+	return await invoke('plugin:instance|library_add', { path, format, name, allowUnknown })
+}
+
+export function library_probe(path: string, format: InstanceFormat): Promise<LibraryProbeResult> {
+	return invoke('plugin:instance|library_probe', { path, format })
 }
 
 export async function library_remove(path: string): Promise<void> {

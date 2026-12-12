@@ -70,6 +70,11 @@ fn main() {
                         "get_importable_instances",
                         "is_valid_importable_instance",
                         "get_default_launcher_path",
+                        "modrinth_discover_source",
+                        "modrinth_inspect_source",
+                        "modrinth_start_import",
+                        "modrinth_import_status",
+                        "modrinth_cancel_import",
                     ])
                     .default_permission(
                         DefaultPermissionRule::AllowAllCommands,
@@ -344,6 +349,7 @@ fn main() {
                         "instance_export_mrpack",
                         "instance_get_pack_export_candidates",
                         "library_list",
+                        "library_probe",
                         "library_add",
                         "library_remove",
                         "library_set_active",
@@ -366,6 +372,9 @@ fn main() {
                         "store_set_cache_limit",
                         "cancel_directory_change",
                         "default_app_directory",
+                        "adopt_game_data_directory",
+                        "inspect_game_data_directory",
+                        "app_directory_status",
                         "reset_analytics_installation_id",
                     ])
                     .default_permission(

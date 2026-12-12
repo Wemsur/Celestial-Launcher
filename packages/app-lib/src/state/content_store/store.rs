@@ -56,13 +56,16 @@ impl ContentStore {
         dirs: &DirectoryInfo,
         pool: SqlitePool,
         process_lock: File,
+        adopted_content_lock: Option<File>,
     ) -> crate::Result<Self> {
         fs::create_dir_all(dirs.content_store_dir()).await?;
         fs::create_dir_all(dirs.store_staging_dir()).await?;
         fs::create_dir_all(dirs.instances_dir()).await?;
         let settings_root = fs::canonicalize(&dirs.settings_dir).await?;
         let content_root = fs::canonicalize(&dirs.config_dir).await?;
-        let content_process_lock = if settings_root != content_root {
+        let content_process_lock = if let Some(lock) = adopted_content_lock {
+            Some(lock)
+        } else if settings_root != content_root {
             Some(Self::lock_process(&content_root).await?)
         } else {
             None

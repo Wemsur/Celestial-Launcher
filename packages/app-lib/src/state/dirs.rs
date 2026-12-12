@@ -15,6 +15,15 @@ pub const ICONS_FOLDER_NAME: &str = "icons";
 pub const SYNCED_OPTIONS_FOLDER_NAME: &str = "synced-options";
 pub const STORE_FOLDER_NAME: &str = "store";
 
+pub(crate) fn is_pristine_install(settings_dir: &Path) -> bool {
+    match std::fs::read_dir(settings_dir) {
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+        Ok(entries) => entries.into_iter().all(|entry| entry.is_ok_and(|entry| {
+            matches!(entry.file_name().to_str(), Some("launcher_logs" | "store.lock"))
+        })),
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct DirectoryInfo {
     pub settings_dir: PathBuf, // Base settings directory- app database
@@ -29,6 +38,15 @@ impl DirectoryInfo {
 
     pub fn get_initial_settings_dir(&self) -> Option<PathBuf> {
         Self::initial_settings_dir_path(&self.app_identifier)
+    }
+
+    pub fn default_config_dir_path() -> Option<PathBuf> {
+        let directory_name = if cfg!(debug_assertions) {
+            "Celestial - dev"
+        } else {
+            "Celestial"
+        };
+        Some(dirs::home_dir()?.join("Minecraft").join(directory_name))
     }
 
 	/// Resolves the settings directory without initializing state.
@@ -324,5 +342,26 @@ impl DirectoryInfo {
         }
         drop(move_locks);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod pristine_install_tests {
+    use super::*;
+
+    #[test]
+    fn only_absent_or_startup_only_settings_roots_are_pristine() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("settings");
+        assert!(is_pristine_install(&path));
+        std::fs::create_dir_all(path.join("launcher_logs")).unwrap();
+        std::fs::write(path.join("store.lock"), b"").unwrap();
+        assert!(is_pristine_install(&path));
+        for name in ["app.db", "app.db-wal", "celestial.db", "libraries.json", "settings.json", "profiles", "unknown-legacy-data"] {
+            let marker = path.join(name);
+            std::fs::write(&marker, b"existing installation").unwrap();
+            assert!(!is_pristine_install(&path), "{name}");
+            std::fs::remove_file(marker).unwrap();
+        }
     }
 }

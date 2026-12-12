@@ -8,11 +8,7 @@ import ImportInstanceStage from '../components/ImportInstanceStage.vue'
 import { type CreationFlowContextValue, creationFlowMessages } from '../creation-flow-context'
 
 function getSelectedCount(ctx: CreationFlowContextValue): number {
-	let count = 0
-	for (const set of Object.values(ctx.importSelectedInstances.value)) {
-		count += set.size
-	}
-	return count
+	return ctx.importSelectedCount.value
 }
 
 export const stageConfig: StageConfigInput<CreationFlowContextValue> = {
@@ -20,15 +16,26 @@ export const stageConfig: StageConfigInput<CreationFlowContextValue> = {
 	title: (ctx) => ctx.formatMessage(creationFlowMessages.importInstanceTitle),
 	stageContent: markRaw(ImportInstanceStage),
 	skip: (ctx) => !ctx.isImportMode.value,
+	disableClose: (ctx) => ctx.loading.value || ctx.importSubmitting.value,
+	beforeHide: (ctx) => !ctx.loading.value && !ctx.importSubmitting.value,
 	leftButtonConfig: (ctx) => ({
 		label: ctx.formatMessage(commonMessages.backButton),
 		icon: LeftArrowIcon,
+		disabled: ctx.loading.value || ctx.importSubmitting.value,
 		onClick: () => {
+			if (ctx.loading.value || ctx.importSubmitting.value) return
 			ctx.isImportMode.value = false
 			ctx.modal.value?.setStage('setup-type')
 		},
 	}),
 	rightButtonConfig: (ctx) => {
+		if (ctx.importLauncherType.value === 'Modrinth') {
+			return {
+				label: '查看全部实例预览',
+				disabled: !ctx.importCanSubmit.value,
+				onClick: () => ctx.modal.value?.setStage('import-preview'),
+			}
+		}
 		const count = getSelectedCount(ctx)
 		return {
 			label:
@@ -38,7 +45,8 @@ export const stageConfig: StageConfigInput<CreationFlowContextValue> = {
 			icon: DownloadIcon,
 			iconPosition: 'before' as const,
 			color: 'brand' as const,
-			disabled: count === 0 || ctx.finishDisabled.value,
+			disabled: !ctx.importCanSubmit.value || ctx.loading.value || ctx.finishDisabled.value,
+			loading: ctx.loading.value,
 			tooltip: ctx.finishDisabled.value ? ctx.finishDisabledTooltip.value : undefined,
 			onClick: () => ctx.finish(),
 		}

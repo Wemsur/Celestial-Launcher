@@ -10,7 +10,7 @@ import {
 	set,
 } from '@/helpers/settings'
 import { restartApp } from '@/helpers/utils.js'
-import { getDefaultAppDirectory } from '@/platform/app-lib/settings/commands'
+import { getDefaultAppDirectory, getAppDirectoryStatus } from '@/platform/app-lib/settings/commands'
 
 export function useAppDirectory() {
 	const { handleError } = injectNotificationManager()
@@ -30,16 +30,16 @@ export function useAppDirectory() {
 
 	const defaultDir = computed(() => defaultDirQuery.data.value ?? null)
 
-	const currentDir = computed(() => {
-		const settings = settingsQuery.data.value
-		return settings?.prev_custom_dir ?? settings?.custom_dir ?? null
+	const directoryQuery = useQuery({
+		queryKey: ['app-directory', 'status'],
+		networkMode: 'always',
+		queryFn: getAppDirectoryStatus,
 	})
-
-	const pendingDir = computed(() => {
-		const settings = settingsQuery.data.value
-		if (!settings?.prev_custom_dir || !settings.custom_dir) return null
-		return settings.custom_dir === settings.prev_custom_dir ? null : settings.custom_dir
-	})
+	watch(() => settingsQuery.data.value, () => { void directoryQuery.refetch() })
+	const currentDir = computed(() => directoryQuery.data.value?.current ?? null)
+	const pendingDir = computed(() => directoryQuery.data.value?.pending ?? null)
+	const pendingAdoption = computed(() => directoryQuery.data.value?.adoption ?? false)
+	watch(directoryQuery.error, (error) => { if (error) handleError(error) })
 
 	const settingsMutationOptions = {
 		networkMode: 'always',
@@ -47,7 +47,10 @@ export function useAppDirectory() {
 		scope: { id: 'app-settings' },
 		onMutate: () => queryClient.cancelQueries({ queryKey: appSettingsKeys.all }),
 		onError: handleError,
-		onSettled: () => queryClient.invalidateQueries({ queryKey: appSettingsKeys.all }),
+		onSettled: async () => {
+			await queryClient.invalidateQueries({ queryKey: appSettingsKeys.all })
+			await queryClient.invalidateQueries({ queryKey: ['app-directory', 'status'] })
+		},
 	} as const
 
 	const changeMutation = useMutation({
@@ -77,5 +80,5 @@ export function useAppDirectory() {
 		restartApp().catch(handleError)
 	}
 
-	return { currentDir, defaultDir, pendingDir, busy, changeDirectory, cancelMove, restartNow }
+	return { currentDir, defaultDir, pendingDir, pendingAdoption, busy, changeDirectory, cancelMove, restartNow }
 }

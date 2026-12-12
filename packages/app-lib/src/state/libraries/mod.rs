@@ -1,6 +1,15 @@
 use crate::state::celestial_db;
+use crate::state::dirs::{INSTANCES_FOLDER_NAME, METADATA_FOLDER_NAME};
+
+static REGISTRY_LOCK: LazyLock<tokio::sync::Mutex<()>> =
+    LazyLock::new(|| tokio::sync::Mutex::new(()));
+
+/// Serializes registry read-modify-write operations across all API entry points.
+pub async fn lock_registry() -> tokio::sync::MutexGuard<'static, ()> {
+    REGISTRY_LOCK.lock().await
+}
 use crate::state::instances::{InstanceLaunchOverridesData, adapters::sqlite::instance_rows};
-use crate::state::{ContentSet, Instance, InstanceLink, ReleaseChannel, State};
+use crate::state::{ContentSet, DirectoryInfo, Instance, InstanceLink, ReleaseChannel, State};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -12,9 +21,11 @@ use std::time::{Duration, Instant};
 use tokio::fs as tokio_fs;
 use tracing::{info, warn};
 
+mod inspection;
 mod instance_settings;
 mod version_resolve;
 
+pub use inspection::{LibraryProbe, inspect_library, library_paths_equal};
 pub(crate) use instance_settings::{JsonInstanceSettings, read_json_instance_settings};
 pub(crate) use version_resolve::{resolve_version_dir, resolve_version_info};
 
@@ -413,26 +424,35 @@ pub(crate) fn instance_id_from_path(path: &str) -> String {
     format!("{JSON_BACKED_ID_PREFIX}{}", &hex[..32])
 }
 
-/// Returns the default Modrinth library path (`<home>/Minecraft/Modrinth/profiles`).
+/// Returns the default Modrinth library path (`<home>/Minecraft/Celestial/profiles`).
 ///
-/// This mirrors the default app data directory shown in settings
-/// (`<home>/Minecraft/Modrinth`) with the `profiles` subfolder appended, so the
-/// default library keeps holding instances at `<appdir>/profiles/<name>`.
-/// Modrinth library paths are the directory instances live in *directly* — no
-/// further subfolder is appended by the path resolvers.
+/// The settings directory remains separate; only game data lives under this root.
 pub fn default_library_path() -> PathBuf {
-    dirs::home_dir()
-        .unwrap_or_default()
-        .join("Minecraft")
-        .join("Modrinth")
-        .join("profiles")
+	DirectoryInfo::default_config_dir_path()
+		.unwrap_or_default()
+		.join(INSTANCES_FOLDER_NAME)
+}
+
+pub fn checked_game_directory(path: &Path) -> std::io::Result<PathBuf> {
+    inspection::canonical_directory(path)
+}
+
+pub fn validate_game_data_root(path: &Path) -> std::io::Result<PathBuf> {
+	let root = inspection::canonical_directory(path)?;
+	for child in [INSTANCES_FOLDER_NAME, METADATA_FOLDER_NAME] {
+		let child_path = inspection::checked_path(&root, &root.join(child))?;
+		if !fs::metadata(child_path)?.is_dir() {
+			return Err(std::io::Error::new(std::io::ErrorKind::NotADirectory, "游戏数据根目录缺少 profiles 或 meta 文件夹"));
+		}
+	}
+	Ok(root)
 }
 
 /// Build the initial `libraries.json` contents for a fresh install: a single
 /// "默认库" Modrinth library rooted at [`default_library_path`], marked as
 /// migrated and at the current schema version so no further backfills run.
-fn default_libraries_config() -> LibrariesConfig {
-    let path = default_library_path().to_string_lossy().to_string();
+fn default_libraries_config(state: &State) -> LibrariesConfig {
+    let path = state.directories.instances_dir().to_string_lossy().to_string();
     LibrariesConfig {
         libraries: vec![LibraryInfo {
             name: "默认库".to_string(),
@@ -459,12 +479,13 @@ pub async fn get_libraries_config(state: &State) -> crate::Result<LibrariesConfi
 pub async fn resolve_target_library(
     state: &State,
 ) -> crate::Result<Option<(String, InstanceFormat)>> {
+    let _registry = lock_registry().await;
     let config = get_libraries_config(state).await?;
     if config.libraries.is_empty() {
         // No libraries registered yet (pre-migration or a hand-emptied file).
         // Seed the default one rather than returning None, so the caller never
         // has to fall back to a path outside every library.
-        let seeded = default_libraries_config();
+        let seeded = default_libraries_config(state);
         save_libraries_config(state, &seeded).await?;
         return Ok(seeded
             .libraries
@@ -620,7 +641,8 @@ fn scan_libraries(libraries: &[LibraryInfo]) -> Vec<Instance> {
                 Err(_) => continue,
             };
             let dir = entry.path();
-            if !dir.is_dir() {
+            if !fs::symlink_metadata(&dir).is_ok_and(|metadata|
+                metadata.is_dir() && !inspection::is_link(&metadata)) {
                 continue;
             }
 
@@ -923,7 +945,7 @@ pub(crate) async fn ensure_migration_done(state: &State) -> crate::Result<()> {
     // Fresh install (or an emptied config): seed a single default Modrinth
     // library so the app always has a usable library to work with.
     if config.libraries.is_empty() {
-        config = default_libraries_config();
+        config = default_libraries_config(state);
         save_libraries_config(state, &config).await?;
     }
     // Restore saved active tab after migration

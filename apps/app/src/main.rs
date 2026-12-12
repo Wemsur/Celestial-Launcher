@@ -6,7 +6,7 @@
 
 use anyhow::Context;
 use native_dialog::{DialogBuilder, MessageLevel};
-use std::{env, io};
+use std::env;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, Listener, Manager};
 use tauri_plugin_fs::FsExt;
@@ -166,59 +166,11 @@ struct CheckImportResponse {
 async fn check_for_import(
     _app_handle: tauri::AppHandle,
 ) -> Result<CheckImportResponse, String> {
-    // 获取 Celestial Launcher 的路径
-    let new_data_dir = settings_dir().await?;
-
-    // 检查数据库是否存在实例（直接查实例文件夹）
-    let mut instances_dir = new_data_dir.clone();
-    instances_dir.push("instances");
-
-    if instances_dir.exists() {
-        if let Ok(entries) = fs::read_dir(&instances_dir) {
-            let has_instances = entries.flatten().any(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false));
-            if has_instances {
-                return Ok(CheckImportResponse { should_show: false });
-            }
-        }
-    }
-
-    // 没有实例，检查 ModrinthApp 的旧路径是否存在
-    let old_base = new_data_dir.clone();
-
-    // old_base 已经是 CelestialLauncher 所在目录
-    // 需要到上一级去找 "ModrinthApp"
-    let mut modrinth_app_dir = old_base.parent()
-        .ok_or_else(|| "无法获取父目录".to_string())?
-        .to_path_buf();
-    modrinth_app_dir.push("ModrinthApp");
-
-    // 检查 app.db 是否存在
-    let db_path = modrinth_app_dir.join("app.db");
-    if !db_path.exists() {
-        return Ok(CheckImportResponse { should_show: false });
-    }
-
-    Ok(CheckImportResponse { should_show: true })
-}
-
-#[tauri::command]
-async fn import_old_data(
-) -> Result<(), String> {
-    let data_dir = settings_dir().await?;
-
-    let mut modrinth_app_dir = data_dir.parent()
-        .ok_or_else(|| "无法获取父目录".to_string())?
-        .to_path_buf();
-    modrinth_app_dir.push("ModrinthApp");
-
-    // 复制 custom_backgrounds 目录（不被锁，直接复制）
-    let old_bg = modrinth_app_dir.join("custom_backgrounds");
-    if old_bg.exists() {
-        copy_dir_all(&old_bg, &data_dir.join("custom_backgrounds"))
-            .map_err(|e| format!("复制 custom_backgrounds 失败: {}", e))?;
-    }
-
-    Ok(())
+    let state = State::get().await.map_err(|error| error.to_string())?;
+    let instances = theseus::libraries::list_instances_from_json(&state)
+        .await.map_err(|error| error.to_string())?;
+    Ok(CheckImportResponse { should_show: instances.is_empty()
+        && theseus::pack::import::modrinth::known_database_candidates().iter().any(|path| path.is_file()) })
 }
 
 #[derive(Default)]
@@ -230,22 +182,6 @@ async fn set_restart_after_pending_update(
     restart: tauri::State<'_, RestartAfterPendingUpdate>,
 ) -> api::Result<()> {
     restart.0.store(should_restart, Ordering::Relaxed);
-    Ok(())
-}
-
-fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> io::Result<()> {
-    fs::create_dir_all(&dst)?;
-    for entry in fs::read_dir(src)? {
-        let entry = entry?;
-        let ty = entry.file_type()?;
-        let src_path = entry.path();
-        let dst_path = dst.join(entry.file_name());
-        if ty.is_dir() {
-            copy_dir_all(&src_path, &dst_path)?;
-        } else {
-            fs::copy(&src_path, &dst_path)?;
-        }
-    }
     Ok(())
 }
 
@@ -262,73 +198,6 @@ async fn get_import_banner_setting(
 ) -> Result<bool, String> {
     // new_import_banner 为 true 表示"不再显示"
     get_bool_setting("new_import_banner", false).await
-}
-
-#[tauri::command]
-async fn do_import_and_restart(
-) -> Result<(), String> {
-    let data_dir = settings_dir().await?;
-
-    let mut modrinth_app_dir = data_dir.parent()
-        .ok_or_else(|| "无法获取父目录".to_string())?
-        .to_path_buf();
-    modrinth_app_dir.push("ModrinthApp");
-
-    // --- 阶段1: 写入 PowerShell 脚本（硬编码完整复制+关闭+重启逻辑）---
-    let temp_dir = std::env::temp_dir();
-    let script_path = temp_dir.join("celestial_import.ps1");
-    let modrinth_str = modrinth_app_dir.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
-    let data_str = data_dir.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
-
-    let script = format!(
-        r#"Start-Sleep -Seconds 3
-
-# 复制 app.db
-$srcDb = "{modrinth}\app.db"
-$dstDb = "{data}\app.db"
-if (Test-Path $srcDb) {{
-    if (Test-Path $dstDb) {{ Remove-Item $dstDb -Force }}
-    Copy-Item $srcDb $dstDb -Force
-}}
-
-# 复制 app.db-shm
-$srcShm = "{modrinth}\app.db-shm"
-$dstShm = "{data}\app.db-shm"
-if (Test-Path $srcShm) {{
-    if (Test-Path $dstShm) {{ Remove-Item $dstShm -Force }}
-    Copy-Item $srcShm $dstShm -Force
-}}
-
-# 复制 app.db-wal
-$srcWal = "{modrinth}\app.db-wal"
-$dstWal = "{data}\app.db-wal"
-if (Test-Path $srcWal) {{
-    if (Test-Path $dstWal) {{ Remove-Item $dstWal -Force }}
-    Copy-Item $srcWal $dstWal -Force
-}}
-
-Write-Host "Import completed successfully"
-"#,
-        modrinth = modrinth_str,
-        data = data_str,
-    );
-
-    std::fs::write(&script_path, &script)
-        .map_err(|e| format!("写入脚本失败: {}", e))?;
-
-    // --- 阶段2: 后台启动脚本 ---
-    std::process::Command::new("powershell")
-        .arg("-ExecutionPolicy")
-        .arg("Bypass")
-        .arg("-WindowStyle")
-        .arg("Hidden")
-        .arg("-File")
-        .arg(&script_path)
-        .spawn()
-        .map_err(|e| format!("启动脚本失败: {}", e))?;
-
-    // --- 阶段3: 退出当前应用（不做 restart，因为 dev 模式下 restart 不会重启 Vite）---
-    std::process::exit(0);
 }
 
 // 实例卡片背景：把图标做成卡片底纹。和 blur_enabled 一样是独立 KV 键。
@@ -930,10 +799,8 @@ fn main() {
             load_ui_preferences,
             save_ui_preferences,
             check_for_import,
-            import_old_data,
             set_dont_show_import_modal,
             get_import_banner_setting,
-            do_import_and_restart,
             run_silent_msi,
             download_and_run_msi,
             fetch_release_metadata,

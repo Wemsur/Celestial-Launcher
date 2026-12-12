@@ -76,6 +76,7 @@ import { saveWindowState, StateFlags } from '@tauri-apps/plugin-window-state'
 import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
+import { showModrinthImportSuggestion } from '@/app/runtime/modrinth-import-suggestion'
 import { useRouteLoading } from '@/app/runtime/use-route-loading'
 import { useSharedInstanceLockSync } from '@/app/runtime/use-shared-instance-lock-sync'
 import AppSidebar from '@/app/shell/sidebar/index.vue'
@@ -611,47 +612,7 @@ onMounted(async () => {
 	document.querySelector('body').addEventListener('contextmenu', handleContextMenu)
 	document.addEventListener('fullscreenchange', handleFullscreenChange)
 
-// 检查是否应该显示导入弹窗
-    try {
-        // 方法一：优先使用后端 check_for_import（推荐，逻辑最完整）
-        const checkResponse = await invoke('check_for_import');
-
-        if (checkResponse?.should_show === true) {
-            console.log('[IMPORT] check_for_import says we should show');
-
-            const dontShow = await invoke('get_import_banner_setting');
-            console.log('[IMPORT] dontShow value:', dontShow);
-
-            // 关键：确保 importModal.value 不是 null 再调用 show()
-            if (!dontShow && importModal.value !== null) {
-                console.log('[IMPORT] Showing modal');
-                importModal.value.show();
-            } else {
-                console.log('[IMPORT] Not showing modal (user preference or modal not mounted)');
-            }
-        } else {
-            console.log('[IMPORT] check_for_import says we should NOT show');
-        }
-    } catch (err) {
-        console.error('Failed to check for import using check_for_import:', err);
-
-        // 回退方案：尝试使用 instance_list 作为后备
-        try {
-            const instances = await invoke('plugin:instance|instance_list');
-            console.log('Fallback: Instances result:', instances, 'length:', instances?.length);
-
-            if ((instances == null || instances.length === 0)) {
-                const dontShow = await invoke('get_import_banner_setting');
-                console.log('Fallback: dontShow:', dontShow);
-
-                if (!dontShow && importModal.value !== null) {
-                    importModal.value.show();
-                }
-            }
-        } catch (fallbackErr) {
-            console.error('Fallback also failed:', fallbackErr);
-        }
-    }
+	await showModrinthImportSuggestion(() => importModal.value?.show())
     /*checkUpdates()*/
     checkCelestialUpdates()
     watch(

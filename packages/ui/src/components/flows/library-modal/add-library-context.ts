@@ -1,4 +1,4 @@
-import { reactive } from 'vue'
+import { onScopeDispose, reactive, watch } from 'vue'
 
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
 
@@ -6,6 +6,7 @@ import { createContext } from '../../../providers'
 import {
 	injectLibraryManagement,
 	type LibraryFormat,
+	type LibraryProbeResult,
 } from '../../../providers/library-management'
 
 export const addLibraryMessages = defineMessages({
@@ -24,7 +25,7 @@ export const addLibraryMessages = defineMessages({
 	modrinthFormatDescription: {
 		id: 'library-modal.format.modrinth.description',
 		defaultMessage:
-			'Each instance is its own folder. Works with the Modrinth app, the Axolotl launcher, Celestial Launcher and others.',
+			'实例位于所选版本库的直接子目录中，并具有 Celestial Launcher 的 instance.json。官方 Modrinth App 数据目录请使用全部实例预览与原地接入。',
 	},
 	minecraftFormatTitle: {
 		id: 'library-modal.format.minecraft.title',
@@ -76,6 +77,11 @@ export interface AddLibraryContextValue {
 	name: string
 	path: string
 	submitting: boolean
+	inspecting: boolean
+	inspection: LibraryProbeResult | null
+	inspectionError: string | null
+	allowUnknown: boolean
+	readonly canSubmit: boolean
 	/** Moves to the next stage; the format choice is the only thing that needs it. */
 	advance: () => void
 	browse: () => Promise<void>
@@ -97,18 +103,36 @@ export function createAddLibraryContext(advance: () => void): AddLibraryContextV
 	const { formatMessage } = useVIntl()
 	const libraryManagement = injectLibraryManagement()
 
-	return reactive({
+	let requestId = 0
+	let debounce: ReturnType<typeof setTimeout> | undefined
+	function invalidate() {
+		requestId++
+		clearTimeout(debounce)
+		debounce = undefined
+	}
+
+	const ctx = reactive({
 		formatMessage,
 		messages: addLibraryMessages,
 		format: null as LibraryFormat | null,
 		name: '',
 		path: '',
 		submitting: false,
+		inspecting: false,
+		inspection: null as LibraryProbeResult | null,
+		inspectionError: null as string | null,
+		allowUnknown: false,
+		get canSubmit(): boolean {
+			if (!this.format || !this.path.trim() || this.submitting || this.inspecting || this.inspectionError) return false
+			return this.inspection?.kind === 'empty' || this.inspection?.kind === 'existing' ||
+				(this.inspection?.kind === 'nonempty_unknown' && this.allowUnknown)
+		},
 		advance,
 		async browse() {
 			if (this.submitting) return
+			const current = requestId
 			const chosen = await libraryManagement.pickFolder()
-			if (chosen && !this.submitting) this.path = chosen
+			if (chosen && current === requestId && !this.submitting) this.path = chosen
 		},
 		async addLibrary(): Promise<string> {
 			if (!this.format) {
@@ -119,14 +143,42 @@ export function createAddLibraryContext(advance: () => void): AddLibraryContextV
 				path: trimmedPath,
 				format: this.format,
 				name: this.name.trim(),
+				allowUnknown: this.inspection?.kind === 'nonempty_unknown' && this.allowUnknown,
 			})
-			return trimmedPath
+			return this.inspection?.canonicalPath ?? trimmedPath
 		},
 		reset() {
+			invalidate()
 			this.format = null
 			this.name = ''
 			this.path = ''
 			this.submitting = false
+			this.inspecting = false
+			this.inspection = null
+			this.inspectionError = null
+			this.allowUnknown = false
 		},
 	}) as AddLibraryContextValue
+
+	watch(() => [ctx.path, ctx.format] as const, ([path, format]) => {
+		invalidate()
+		ctx.inspection = null
+		ctx.inspectionError = null
+		ctx.allowUnknown = false
+		ctx.inspecting = !!path.trim() && !!format
+		if (!path.trim() || !format) return
+		const current = requestId
+		debounce = setTimeout(async () => {
+			try {
+				const result = await libraryManagement.inspectLibrary(path.trim(), format)
+				if (current === requestId) ctx.inspection = result
+			} catch (error) {
+				if (current === requestId) ctx.inspectionError = error instanceof Error ? error.message : String(error)
+			} finally {
+				if (current === requestId) ctx.inspecting = false
+			}
+		}, 350)
+	}, { flush: 'sync' })
+	onScopeDispose(invalidate)
+	return ctx
 }

@@ -12,6 +12,9 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             store_set_cache_limit,
             cancel_directory_change,
             default_app_directory,
+            adopt_game_data_directory,
+            inspect_game_data_directory,
+            app_directory_status,
             reset_analytics_installation_id
         ])
         .build()
@@ -20,6 +23,22 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
 #[tauri::command]
 pub async fn default_app_directory() -> Result<std::path::PathBuf> {
     Ok(settings::default_app_directory().await?)
+}
+
+#[tauri::command]
+pub async fn app_directory_status() -> Result<settings::AppDirectoryStatus> {
+    Ok(settings::app_directory_status().await?)
+}
+
+#[tauri::command]
+pub async fn inspect_game_data_directory(path: String) -> Result<settings::GameDataAdoptionCheck> {
+    Ok(settings::inspect_game_data_directory(path).await?)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn adopt_game_data_directory(path: String, source_closed: bool) -> Result<()> {
+    settings::adopt_game_data_directory(path, source_closed).await?;
+    Ok(())
 }
 
 #[tauri::command]

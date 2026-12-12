@@ -140,6 +140,7 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             instance_export_mrpack,
             instance_get_pack_export_candidates,
             library_list,
+            library_probe,
             library_add,
             library_remove,
             library_set_active,
@@ -1711,29 +1712,118 @@ pub async fn library_list() -> Result<theseus::LibrariesConfig> {
     Ok(theseus::libraries::get_libraries_config(&state).await?)
 }
 
+fn parse_library_format(format: &str) -> Result<theseus::libraries::InstanceFormat> {
+	match format {
+		"minecraft" => Ok(theseus::libraries::InstanceFormat::Minecraft),
+		"modrinth" => Ok(theseus::libraries::InstanceFormat::Modrinth),
+		_ => Err(ErrorKind::InputError("不支持的游戏库格式".to_owned()).into()),
+	}
+}
+
+/// Does not call State::get: probing must not initialize/migrate a database,
+/// register a library or write anything to the selected folder.
+#[tauri::command]
+pub async fn library_probe(
+	path: String,
+	format: String,
+) -> Result<theseus::libraries::LibraryProbe> {
+	let format = parse_library_format(&format)?;
+	Ok(tokio::task::spawn_blocking(move || {
+		theseus::libraries::inspect_library(Path::new(&path), format)
+	}).await?)
+}
+
+fn admitted_library_path(
+	probe: &theseus::libraries::LibraryProbe,
+	allow_unknown: Option<bool>,
+) -> Result<String> {
+	let allowed = match probe.kind.as_str() {
+		"empty" | "existing" => true,
+		"nonempty_unknown" => allow_unknown == Some(true),
+		_ => false,
+	};
+	if !allowed {
+		return Err(ErrorKind::InputError(probe.message.clone().unwrap_or_else(|| {
+			"此文件夹不能直接注册为游戏库".to_owned()
+		})).into());
+	}
+	probe.canonical_path.clone().ok_or_else(|| {
+		ErrorKind::InputError("无法确定游戏库的规范路径".to_owned()).into()
+	})
+}
+
+
 #[tauri::command]
 pub async fn library_add(
-    path: String,
-    format: String,
-    name: Option<String>,
+	path: String,
+	format: String,
+	name: Option<String>,
+	allow_unknown: Option<bool>,
 ) -> Result<()> {
-    let state = theseus::State::get().await?;
-    let mut config = theseus::libraries::get_libraries_config(&state).await?;
-    if !config.libraries.iter().any(|l| l.path == path) {
-        config.libraries.push(theseus::LibraryInfo {
-            name: name.unwrap_or_default(),
-            path,
-            format: format.as_str().into(),
-        });
-    }
-    theseus::libraries::save_libraries_config(&state, &config).await?;
-    theseus::emit_library_changed().await?;
-    Ok(())
+	let format = parse_library_format(&format)?;
+	let _registry = theseus::libraries::lock_registry().await;
+	// Reinspect the filesystem on EVERY add; the earlier UI probe is advisory
+	// and must never be trusted as authorization for a now-changed directory.
+	let inspect_format = format.clone();
+	let probe = tokio::task::spawn_blocking(move || {
+		theseus::libraries::inspect_library(Path::new(&path), inspect_format)
+	}).await?;
+	let path = admitted_library_path(&probe, allow_unknown)?;
+	let state = theseus::State::get().await?;
+	let mut config = theseus::libraries::get_libraries_config(&state).await?;
+	if config.libraries.iter().any(|library| {
+		theseus::libraries::library_paths_equal(Path::new(&library.path), Path::new(&path))
+	}) {
+		return Ok(());
+	}
+	config.libraries.push(theseus::LibraryInfo {
+		name: name.unwrap_or_default(),
+		path,
+		format,
+	});
+	theseus::libraries::save_libraries_config(&state, &config).await?;
+	theseus::emit_library_changed().await?;
+	Ok(())
+}
+
+#[cfg(test)]
+mod library_admission_tests {
+	use super::*;
+
+	fn probe(kind: &str) -> theseus::libraries::LibraryProbe {
+		theseus::libraries::LibraryProbe {
+			canonical_path: Some("synthetic-library".to_owned()),
+			kind: kind.to_owned(),
+			valid_count: 0,
+			invalid_count: 0,
+			suggested_path: None,
+			message: None,
+		}
+	}
+
+	#[test]
+	fn only_explicit_confirmation_admits_unknown_nonempty_directory() {
+		for kind in ["empty", "existing"] {
+			assert!(admitted_library_path(&probe(kind), None).is_ok());
+		}
+		for consent in [None, Some(false)] {
+			assert!(admitted_library_path(&probe("nonempty_unknown"), consent).is_err());
+		}
+		assert!(admitted_library_path(&probe("nonempty_unknown"), Some(true)).is_ok());
+		for kind in ["wrong_level", "modrinth_data", "inaccessible", "future-kind"] {
+			assert!(admitted_library_path(&probe(kind), Some(true)).is_err());
+		}
+		let mut missing_path = probe("existing");
+		missing_path.canonical_path = None;
+		assert!(admitted_library_path(&missing_path, Some(true)).is_err());
+		assert!(parse_library_format("unknown").is_err());
+	}
 }
 
 #[tauri::command]
 pub async fn library_remove(path: String) -> Result<()> {
     let state = theseus::State::get().await?;
+    let _registry = theseus::libraries::lock_registry().await;
     let mut config = theseus::libraries::get_libraries_config(&state).await?;
     config.libraries.retain(|l| l.path != path);
     if config.active_library_path.as_deref() == Some(path.as_str()) {
@@ -1747,6 +1837,7 @@ pub async fn library_remove(path: String) -> Result<()> {
 #[tauri::command]
 pub async fn library_set_active(path: String) -> Result<()> {
     let state = theseus::State::get().await?;
+    let _registry = theseus::libraries::lock_registry().await;
     let mut config = theseus::libraries::get_libraries_config(&state).await?;
     // Only save if the path is one of the registered libraries
     if config.libraries.iter().any(|l| l.path == path) {
@@ -1767,6 +1858,7 @@ pub async fn library_set_active(path: String) -> Result<()> {
 #[tauri::command]
 pub async fn library_reorder(paths: Vec<String>) -> Result<()> {
     let state = theseus::State::get().await?;
+    let _registry = theseus::libraries::lock_registry().await;
     let mut config = theseus::libraries::get_libraries_config(&state).await?;
 
     let mut remaining = config.libraries;
@@ -1787,6 +1879,7 @@ pub async fn library_reorder(paths: Vec<String>) -> Result<()> {
 #[tauri::command]
 pub async fn library_update_name(path: String, name: String) -> Result<()> {
     let state = theseus::State::get().await?;
+    let _registry = theseus::libraries::lock_registry().await;
     let mut config = theseus::libraries::get_libraries_config(&state).await?;
     if let Some(lib) = config.libraries.iter_mut().find(|l| l.path == path) {
         lib.name = name;
@@ -1797,8 +1890,12 @@ pub async fn library_update_name(path: String, name: String) -> Result<()> {
 }
 
 #[tauri::command]
-pub fn library_default_path() -> String {
-    theseus::libraries::default_library_path()
-        .to_string_lossy()
-        .to_string()
+pub async fn library_default_path() -> Result<String> {
+    let state = theseus::State::get().await?;
+    let config = theseus::libraries::get_libraries_config(&state).await?;
+    Ok(config.libraries.iter()
+        .find(|library| Some(&library.path) == config.active_library_path.as_ref())
+        .or_else(|| config.libraries.first())
+        .map(|library| library.path.clone())
+        .unwrap_or_else(|| state.directories.instances_dir().to_string_lossy().into_owned()))
 }

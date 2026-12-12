@@ -15,7 +15,6 @@ import { useAppSettings } from '@/composables/use-app-settings.ts'
 import type { AppEvents } from '../app-events'
 import { trackEvent } from '@/helpers/analytics'
 import { get_project, get_search_results } from '@/helpers/cache.js'
-import { import_instance } from '@/helpers/import.js'
 import {
 	type CreatePackLocation,
 	install_create_instance,
@@ -122,10 +121,18 @@ export function setupCreationModal(
 		return instances?.map((i) => i.name) ?? []
 	}
 
-	provide('showImportModal', async () => {
-		await installationModal.value?.show()
-		installationModal.value?.ctx.setImportMode()
-	})
+	async function showImportModal(path?: string) {
+		await librariesReady
+		await installationModal.value?.show((context) => {
+			if (path) context.prefillModrinthSource(path)
+			context.setImportMode()
+		})
+	}
+	provide('showImportModal', showImportModal)
+
+	async function openModrinthImport(path: string) {
+		await showImportModal(path)
+	}
 
 	async function navigateToCreatedInstance(
 		job: Awaited<ReturnType<typeof install_create_instance>>,
@@ -162,6 +169,14 @@ export function setupCreationModal(
 
 	async function handleCreate(config: CreationFlowContextValue) {
 		try {
+			if (config.isImportMode.value) {
+				try {
+					await config.executeImports()
+				} finally {
+					config.loading.value = false
+				}
+				return
+			}
 			if (config.modpackSelection.value) {
 				const { projectId, versionId, name } = config.modpackSelection.value
 
@@ -177,28 +192,6 @@ export function setupCreationModal(
 			}
 
 			installationModal.value?.hide()
-
-			if (config.isImportMode.value) {
-				let importCount = 0
-				let importedInstanceId: string | null = null
-				for (const [launcherName, instanceSet] of Object.entries(
-					config.importSelectedInstances.value,
-				)) {
-					const launcher = config.importLaunchers.value.find((l) => l.name === launcherName)
-					if (!launcher || instanceSet.size === 0) continue
-					for (const name of instanceSet) {
-						importCount += 1
-						const job = await import_instance(launcher.name, launcher.path, name).catch(handleError)
-						if (job) {
-							importedInstanceId = installJobInstanceId(job)
-						}
-					}
-				}
-				if (importCount === 1 && importedInstanceId) {
-					await router.push(`/instance/${encodeURIComponent(importedInstanceId)}`)
-				}
-				return
-			}
 
 			if (config.modpackSelection.value) {
 				const { projectId, versionId, name } = config.modpackSelection.value
@@ -302,6 +295,7 @@ export function setupCreationModal(
 
 	return {
 		installationModal,
+		openModrinthImport,
 		unknownPackWarningModal,
 		fetchExistingInstanceNames,
 		handleCreate,

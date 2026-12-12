@@ -1,7 +1,7 @@
 //! Theseus state management system
 use crate::ErrorKind;
 use crate::util::fetch::{FetchSemaphore, IoSemaphore};
-use anyhow::anyhow;
+use anyhow::{Context, anyhow};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, LazyLock};
 use tokio::sync::watch::Sender;
@@ -330,6 +330,8 @@ impl State {
         .ok_or(ErrorKind::FSError(
             "could not find the application directory".to_string(),
         ))?;
+        let first_run = dirs::is_pristine_install(&settings_dir)
+            && !legacy_converter::has_legacy_installation();
         let store_lock =
             content_store::ContentStore::lock_process(&settings_dir).await?;
         let pool = db::connect(&app_identifier).await?;
@@ -338,6 +340,15 @@ impl State {
 
         tracing::info!("Fetching app settings");
         let mut settings = Settings::get(&pool).await?;
+        if first_run
+            && !settings.migrated
+            && settings.custom_dir.is_none()
+            && settings.prev_custom_dir.is_none()
+            && let Some(config_dir) = DirectoryInfo::default_config_dir_path()
+        {
+            settings.custom_dir = Some(config_dir.to_string_lossy().into_owned());
+            settings.update(&pool).await?;
+        }
 
         let fetch_semaphore =
             FetchSemaphore(Semaphore::new(settings.max_concurrent_downloads));
@@ -347,13 +358,40 @@ impl State {
             FetchSemaphore(Semaphore::new(settings.max_concurrent_downloads));
 
         tracing::info!("Initializing directories");
-        DirectoryInfo::move_launcher_directory(
-            &mut settings,
-            &pool,
-            &io_semaphore,
-            &app_identifier,
-        )
-        .await?;
+        let pending_adoption = content_store::setting(&pool, crate::api::settings::PENDING_ADOPTION_KEY).await?
+            .filter(|value| !value.is_empty());
+        let adopted_content_lock = if let Some(pending) = pending_adoption {
+            let adoption: crate::Result<_> = async {
+                let (old, target): (String, String) = serde_json::from_str(&pending)?;
+                let current = settings.custom_dir.as_ref().map(std::path::PathBuf::from).unwrap_or_else(|| settings_dir.clone());
+                anyhow::ensure!(dunce::canonicalize(&current)? == dunce::canonicalize(&old)?, "接管前的目录状态已改变，请取消待接管操作");
+                anyhow::ensure!(settings.custom_dir == settings.prev_custom_dir, "接管与目录搬迁冲突，请取消待接管操作");
+                let target = libraries::validate_game_data_root(std::path::Path::new(&target))?;
+                let settings_root = dunce::canonicalize(&settings_dir)?;
+                anyhow::ensure!(!target.starts_with(&settings_root) && !settings_root.starts_with(&target), "接管根不能包含数据库目录");
+                let _old_content_lock = if dunce::canonicalize(&current)? != settings_root {
+                    Some(content_store::ContentStore::lock_process(&current).await?)
+                } else {
+                    None
+                };
+                let target_lock = content_store::ContentStore::lock_process(&target).await?;
+                crate::api::settings::validate_adoption_state(&pool, &current, &target).await?;
+                settings.custom_dir = Some(target.to_string_lossy().into_owned());
+                settings.prev_custom_dir.clone_from(&settings.custom_dir);
+                let mut tx = pool.begin().await?;
+                sqlx::query("UPDATE settings SET custom_dir = ?, prev_custom_dir = ? WHERE id = 0")
+                    .bind(&settings.custom_dir).bind(&settings.prev_custom_dir).execute(&mut *tx).await?;
+                content_store::set_setting(&mut *tx, crate::api::settings::PENDING_ADOPTION_KEY, "").await?;
+                tx.commit().await?;
+                Ok(target_lock)
+            }.await;
+            Some(adoption.context(ErrorKind::DirectoryMoveFailed)?)
+        } else {
+            DirectoryInfo::move_launcher_directory(
+                &mut settings, &pool, &io_semaphore, &app_identifier,
+            ).await?;
+            None
+        };
 
         let directories =
             DirectoryInfo::init(settings.custom_dir, &app_identifier).await?;
@@ -361,6 +399,7 @@ impl State {
             &directories,
             pool.clone(),
             store_lock,
+            adopted_content_lock,
         )
         .await?;
 

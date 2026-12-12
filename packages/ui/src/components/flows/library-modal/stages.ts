@@ -16,13 +16,14 @@ export function createAddLibraryStages<T>(
 		setStage: (id: string) => void
 		back?: () => void
 		onAdded: (path: string) => void | Promise<void>
+		onImport: (path: string) => void | Promise<void>
 		skip?: () => boolean
 	},
 ): StageConfigInput<T>[] {
 	const { handleError } = injectNotificationManager()
 
 	async function submit() {
-		if (!ctx.format || !ctx.path.trim() || ctx.submitting) return
+		if (!ctx.canSubmit) return
 		ctx.submitting = true
 		try {
 			const path = await ctx.addLibrary()
@@ -65,11 +66,17 @@ export function createAddLibraryStages<T>(
 				onClick: () => { if (!ctx.submitting) options.setStage(libraryFormatStageId) },
 			}),
 			rightButtonConfig: () => ({
-				label: ctx.formatMessage(ctx.messages.addButton),
+				label: ctx.inspection?.kind === 'modrinth_data' ? '确认来源并预览全部实例' : ctx.formatMessage(ctx.messages.addButton),
 				color: 'brand',
-				disabled: !ctx.format || !ctx.path.trim() || ctx.submitting,
+				disabled: ctx.inspection?.kind === 'modrinth_data' ? ctx.submitting || ctx.inspecting : !ctx.canSubmit,
 				loading: ctx.submitting,
-				onClick: () => void submit(),
+				onClick: () => {
+					if (ctx.inspection?.kind === 'modrinth_data' && !ctx.submitting && !ctx.inspecting) {
+						void Promise.resolve(options.onImport(ctx.inspection.canonicalPath ?? ctx.path.trim())).catch(handleError)
+					} else {
+						void submit()
+					}
+				},
 			}),
 			maxWidth: '560px',
 		},

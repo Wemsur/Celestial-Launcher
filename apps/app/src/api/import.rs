@@ -4,6 +4,39 @@ use crate::api::Result;
 use theseus::pack::import::ImportLauncherType;
 
 use theseus::pack::import;
+use theseus::pack::import::modrinth::{self, Snapshot, SourcePreview};
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn modrinth_discover_source(database_path: Option<String>) -> modrinth::SourceDiscovery {
+    modrinth::discover_source(database_path).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn modrinth_inspect_source(
+    database_path: String,
+    data_path: String,
+) -> Result<SourcePreview> {
+    Ok(modrinth::inspect_source(database_path, data_path).await?)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn modrinth_start_import(
+    database_path: String,
+    data_path: String,
+    expected_source_id: String,
+) -> Result<String> {
+    Ok(modrinth::start_adoption(database_path, data_path, expected_source_id).await?)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn modrinth_import_status(job_id: String) -> Result<Snapshot> {
+	Ok(modrinth::import_status(job_id)?)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn modrinth_cancel_import(job_id: String) -> Result<()> {
+	Ok(modrinth::cancel_import(job_id)?)
+}
 
 pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("import")
@@ -11,6 +44,11 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             get_importable_instances,
             is_valid_importable_instance,
             get_default_launcher_path,
+            modrinth_discover_source,
+            modrinth_inspect_source,
+            modrinth_start_import,
+            modrinth_import_status,
+            modrinth_cancel_import,
         ])
         .build()
 }

@@ -28,7 +28,7 @@ import { useCopyPath } from './use-copy-path'
 const { formatMessage } = useVIntl()
 const copyPath = useCopyPath()
 const { handleError } = injectNotificationManager()
-const { currentDir, defaultDir, pendingDir, busy, changeDirectory, cancelMove, restartNow } =
+const { currentDir, defaultDir, pendingDir, pendingAdoption, busy, changeDirectory, cancelMove, restartNow } =
 	useAppDirectory()
 
 const messages = defineMessages({
@@ -145,17 +145,17 @@ function openCurrentDir() {
 			<Admonition
 				v-if="pendingDir"
 				type="warning"
-				:body="formatMessage(messages.pending, { path: pendingDir })"
+				:body="pendingAdoption ? `重启后仅切换游戏数据根至 ${pendingDir}，不会搬移或删除旧目录；数据库目录保持独立。` : formatMessage(messages.pending, { path: pendingDir })"
 			>
 				<template #actions>
 					<div class="flex flex-wrap gap-2">
 						<Button type="outlined" :disabled="busy" @click="cancelMove">
 							<XIcon aria-hidden="true" />
-							{{ formatMessage(messages.cancelMove) }}
+							{{ pendingAdoption ? '取消待重启接管' : formatMessage(messages.cancelMove) }}
 						</Button>
 						<Button type="colored" color="red" :disabled="busy" @click="restartNow">
 							<RefreshCwIcon aria-hidden="true" />
-							{{ formatMessage(messages.moveNow) }}
+							{{ pendingAdoption ? '重启并切换游戏数据根' : formatMessage(messages.moveNow) }}
 						</Button>
 					</div>
 				</template>

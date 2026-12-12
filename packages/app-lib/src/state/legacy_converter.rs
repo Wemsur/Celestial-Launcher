@@ -657,6 +657,13 @@ struct LegacySettings {
     pub loaded_config_dir: Option<PathBuf>,
 }
 
+pub(crate) fn has_legacy_installation() -> bool {
+    default_settings_dir().is_some_and(|path| match std::fs::symlink_metadata(path.join("settings.json")) {
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+        Ok(_) => true,
+    })
+}
+
 fn default_settings_dir() -> Option<PathBuf> {
     Some(dirs::config_dir()?.join("com.modrinth.theseus"))
 }

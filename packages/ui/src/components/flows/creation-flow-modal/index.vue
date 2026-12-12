@@ -126,9 +126,9 @@ const libraryCtx = createAddLibraryContext(() => modal.value?.setStage(libraryDe
 provideAddLibraryContext(libraryCtx)
 
 function leaveLibrary() {
-	modal.value?.setStage('setup-type')
 	ctx.isLibraryMode.value = false
 	libraryCtx.reset()
+	modal.value?.setStage(ctx.isImportMode.value ? 'import-instance' : 'setup-type')
 }
 
 ctx.stageConfigs = [
@@ -137,6 +137,12 @@ ctx.stageConfigs = [
 		setStage: (id) => modal.value?.setStage(id),
 		back: leaveLibrary,
 		skip: () => props.type !== 'instance' || !ctx.isLibraryMode.value,
+		onImport: (path) => {
+			libraryCtx.submitting = false
+			libraryCtx.reset()
+			ctx.prefillModrinthSource(path)
+			ctx.setImportMode()
+		},
 		onAdded: async () => {
 			try {
 				const libraries = await libraryManagement.libraries()
@@ -181,7 +187,14 @@ function storedLibraryPath(): string | null {
 /** `preselectedLibrary` wins over the prop: the caller resolves it as the user
  *  clicks, and a prop written in that same tick has not reached us yet. */
 async function show(selectionOrPrepare?: string | null | ((context: CreationFlowContextValue) => void | Promise<void>)) {
-	if (libraryCtx.submitting) return
+	if (libraryCtx.submitting || ctx.importSubmitting.value || ctx.importAdopting.value) return
+	if (ctx.importHasPendingJobs.value) {
+		ctx.isImportMode.value = true
+		modal.value?.setStage('import-results')
+		modal.value?.show()
+		ctx.resumeImportPolling()
+		return
+	}
 	libraryCtx.reset()
 	const preselectedLibrary = typeof selectionOrPrepare === 'function' ? undefined : selectionOrPrepare
 	const prepare = typeof selectionOrPrepare === 'function' ? selectionOrPrepare : undefined
@@ -212,6 +225,7 @@ function hide() {
 function handleHide() {
 	libraryCtx.reset()
 	ctx.isLibraryMode.value = false
+	ctx.stopImportPolling()
 	ctx.cancelBackup.value?.()
 	emit('hide')
 }

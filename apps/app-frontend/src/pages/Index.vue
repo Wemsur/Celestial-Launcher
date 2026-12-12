@@ -175,6 +175,7 @@ const loadLibraries = async () => {
 	}
 }
 loadLibraries()
+useAppEvent('library_changed', refreshInstances)
 
 const libDisplayLabel = (lib: LibraryInfo): string => {
 	if (lib.name) return lib.name

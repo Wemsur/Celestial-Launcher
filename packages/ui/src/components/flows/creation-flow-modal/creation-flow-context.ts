@@ -14,7 +14,7 @@ import { type ServerInviteLink, useServerInviteLink } from '#ui/composables/serv
 import { formatLoaderLabel } from '#ui/utils/loaders'
 
 import { createContext, injectModrinthClient, injectNotificationManager } from '../../../providers'
-import type { ImportableLauncher } from '../../../providers/instance-import'
+import { createInstanceImportFlow, type InstanceImportFlow } from './instance-import-flow'
 import type { MultiStageModal, StageConfigInput } from '../../base'
 import type { ComboboxOption } from '../../base/Combobox.vue'
 import { installServerContent, prepareServerContent, searchServerContent } from './server-content'
@@ -163,7 +163,7 @@ export interface GeneratedInstanceIcon {
 	previewUrl: string
 }
 
-export interface CreationFlowContextValue {
+export interface CreationFlowContextValue extends InstanceImportFlow {
 	// Flow
 	flowType: FlowType
 	formatMessage: VIntlFormatters['formatMessage']
@@ -237,11 +237,6 @@ export interface CreationFlowContextValue {
 	projectSearchProjectId: Ref<string | undefined>
 	projectSearchOptions: Ref<ComboboxOption<string>[]>
 	projectSearchHits: Ref<Record<string, ProjectSearchHit>>
-
-	// Import state (instance flow only)
-	importLaunchers: Ref<ImportableLauncher[]>
-	importSelectedInstances: Ref<Record<string, Set<string>>>
-	importSearchQuery: Ref<string>
 
 	// Confirm stage
 	hardReset: Ref<boolean>
@@ -453,10 +448,7 @@ export function createCreationFlowContext(
 	const projectSearchOptions = ref<ComboboxOption<string>[]>([])
 	const projectSearchHits = ref<Record<string, ProjectSearchHit>>({})
 
-	// Import state (instance flow only)
-	const importLaunchers = ref<ImportableLauncher[]>([])
-	const importSelectedInstances = ref<Record<string, Set<string>>>({})
-	const importSearchQuery = ref('')
+	const importFlow = createInstanceImportFlow((id) => modal.value?.setStage(id))
 
 	const hardReset = ref(isInitialSetup)
 	const loading = ref(false)
@@ -607,10 +599,7 @@ export function createCreationFlowContext(
 		projectSearchOptions.value = []
 		projectSearchHits.value = {}
 
-		// Import state
-		importLaunchers.value = []
-		importSelectedInstances.value = {}
-		importSearchQuery.value = ''
+		importFlow.resetImport()
 
 		hardReset.value = isInitialSetup
 		loading.value = false
@@ -885,9 +874,7 @@ export function createCreationFlowContext(
 		projectSearchProjectId,
 		projectSearchOptions,
 		projectSearchHits,
-		importLaunchers,
-		importSelectedInstances,
-		importSearchQuery,
+		...importFlow,
 		hardReset,
 		loading,
 		uploadProgress,
