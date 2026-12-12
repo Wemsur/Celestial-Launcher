@@ -74,8 +74,13 @@ pub(crate) async fn validate_adoption_state(
     ensure!(active == 0, "仍有后台安装任务，请完成后再接管");
     let processes: i64 = sqlx::query_scalar("SELECT count(*) FROM processes").fetch_one(pool).await?;
     ensure!(processes == 0, "仍有游戏进程或尚未清理的进程记录，请关闭游戏并重启后再接管");
-    for table in ["store_blobs", "store_instance_files", "store_retained_refs", "store_operations"] {
-        let count: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM {table}"))
+    for statement in [
+        "SELECT count(*) FROM store_blobs",
+        "SELECT count(*) FROM store_instance_files",
+        "SELECT count(*) FROM store_retained_refs",
+        "SELECT count(*) FROM store_operations",
+    ] {
+        let count: i64 = sqlx::query_scalar(statement)
             .fetch_one(pool).await?;
         ensure!(count == 0, "当前 Celestial 内容存储存在记账或引用，不能直接切换根目录");
     }
@@ -327,10 +332,15 @@ mod adoption_tests {
         tokio::fs::create_dir(&occupied).await.unwrap();
         assert!(validate_adoption_state(&pool, &current, &target).await.is_err());
         tokio::fs::remove_dir(occupied).await.unwrap();
-        for table in ["store_blobs", "store_instance_files", "store_retained_refs", "store_operations"] {
-            sqlx::query(&format!("INSERT INTO {table} VALUES ('reference')")).execute(&pool).await.unwrap();
+        for (insert, delete) in [
+            ("INSERT INTO store_blobs VALUES ('reference')", "DELETE FROM store_blobs"),
+            ("INSERT INTO store_instance_files VALUES ('reference')", "DELETE FROM store_instance_files"),
+            ("INSERT INTO store_retained_refs VALUES ('reference')", "DELETE FROM store_retained_refs"),
+            ("INSERT INTO store_operations VALUES ('reference')", "DELETE FROM store_operations"),
+        ] {
+            sqlx::query(insert).execute(&pool).await.unwrap();
             assert!(validate_adoption_state(&pool, &current, &target).await.is_err());
-            sqlx::query(&format!("DELETE FROM {table}")).execute(&pool).await.unwrap();
+            sqlx::query(delete).execute(&pool).await.unwrap();
         }
         for key in ["store_directory_move", "store_directory_move_copied"] {
             crate::state::content_store::set_setting(&pool, key, "pending").await.unwrap();
