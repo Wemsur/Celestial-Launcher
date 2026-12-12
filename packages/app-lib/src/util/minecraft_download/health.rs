@@ -159,6 +159,12 @@ impl Health {
 		self.record_failure(family, authority, scope, kind, retry_after, now, true);
 	}
 
+	pub(crate) fn node_cooling(&self, family: Family, authority: &str, scope: &str) -> bool {
+		let Some(key) = key(family, authority, scope) else { return false; };
+		let now = now_ms();
+		self.entries.lock().get(&key).is_some_and(|record| record.updated <= now && now - record.updated <= TTL_MS && record.blocked_until > now)
+	}
+
 	pub(crate) fn node_failure(&self, family: Family, authority: &str, scope: &str, kind: FailureKind, retry_after: Option<Duration>) {
 		self.record_failure(family, authority, scope, kind, retry_after, now_ms(), false);
 	}

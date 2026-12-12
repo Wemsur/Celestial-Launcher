@@ -26,9 +26,10 @@ import {
 	getInstallJobSupportPasteUrl,
 	setInstallJobSupportPasteUrl,
 } from '@/platform/app-lib/install/commands'
+import { writeText } from '@/platform/clipboard'
 import { openExternalUrl } from '@/platform/external-links'
 import { injectAppEvents } from '@/providers/app-events'
-import { useCopyAsPaste } from '@/shared/composables/use-copy-as-paste'
+import { useCopyAsPaste, useUploadPaste } from '@/shared/composables/use-copy-as-paste'
 
 import { debugInfoExports, type DebugInfoExportTask } from './debug-info-export'
 import { createDownloadTransferTracker } from './download-transfer'
@@ -115,7 +116,8 @@ export function useDownloadManager() {
 	const events = injectAppEvents()
 	const { handleError } = injectNotificationManager()
 	const appSettings = useAppSettings()
-	const copyAsPaste = useCopyAsPaste()
+	const copyAsPaste = useCopyAsPaste(writeText)
+	const uploadPaste = useUploadPaste()
 	const display = useInstallJobDisplay()
 	const { formatMessage } = useVIntl()
 	const formatBytes = useFormatBytes()
@@ -126,6 +128,10 @@ export function useDownloadManager() {
 	const copiedJobs = ref(new Set<string>())
 	const dismissedJobs = new Set<string>()
 	const copiedTimeouts = new Map<string, ReturnType<typeof setTimeout>>()
+	const supportPasteUrls = new Map<
+		string,
+		{ details: string; finishedModified: number | null; url: string }
+	>()
 	const transfer = createDownloadTransferTracker()
 	const overallProgress = createInstallJobProgressTracker()
 	const now = ref(performance.now())
@@ -432,6 +438,7 @@ export function useDownloadManager() {
 					nextJobs.set(id, job)
 				}
 				if (!nextJobs.has(id)) {
+					supportPasteUrls.delete(id)
 					transfer.remove(id)
 					overallProgress.remove(id)
 				}
@@ -528,6 +535,7 @@ export function useDownloadManager() {
 			await install_job_dismiss(id)
 			dismissedJobs.add(id)
 			jobs.value.delete(id)
+			supportPasteUrls.delete(id)
 			transfer.remove(id)
 			overallProgress.remove(id)
 		})
@@ -538,21 +546,40 @@ export function useDownloadManager() {
 	}
 
 	async function copyInstallJobDetails(id: string) {
-		const cached = await getInstallJobSupportPasteUrl(id)
-		if (cached) {
-			await navigator.clipboard.writeText(cached)
-			return cached
-		}
 		const { details, finished_modified } = await getInstallJobSupportDetails(id)
-		const url = await copyAsPaste(details)
-		if (url && finished_modified !== null) {
-			await setInstallJobSupportPasteUrl(id, url, finished_modified)
+		const previous = supportPasteUrls.get(id)
+		if (
+			previous &&
+			previous.finishedModified === finished_modified &&
+			(finished_modified !== null || previous.details === details)
+		) {
+			await writeText(previous.url)
+			return previous.url
 		}
+		supportPasteUrls.delete(id)
+
+		const cached =
+			!previous && finished_modified !== null ? await getInstallJobSupportPasteUrl(id) : null
+		const url = cached ?? (await uploadPaste(details))
+		if (url) {
+			supportPasteUrls.set(id, { details, finishedModified: finished_modified, url })
+			if (!cached && finished_modified !== null) {
+				try {
+					await setInstallJobSupportPasteUrl(id, url, finished_modified)
+				} catch (error) {
+					console.warn('链接未能保存，将继续复制', error)
+				}
+			}
+		}
+		await writeText(url ?? details)
 		return url
 	}
 
 	async function copyDetails(id: string) {
 		await runAction(id, async () => {
+			copiedJobs.value.delete(id)
+			clearTimeout(copiedTimeouts.get(id))
+			copiedTimeouts.delete(id)
 			const publish = sharedInstancePublishes.value.get(id)
 			const file = externalFileDownloads.value.get(id) ?? debugInfoExports.value.get(id)
 			const url = publish
@@ -561,7 +588,6 @@ export function useDownloadManager() {
 					? await copyAsPaste(file.error ?? '')
 					: await copyInstallJobDetails(id)
 			if (disposed) return
-			if (url) await openExternalUrl(url)
 			copiedJobs.value.add(id)
 			clearTimeout(copiedTimeouts.get(id))
 			copiedTimeouts.set(
@@ -571,6 +597,13 @@ export function useDownloadManager() {
 					copiedTimeouts.delete(id)
 				}, 1500),
 			)
+			if (url) {
+				try {
+					await openExternalUrl(url)
+				} catch (error) {
+					reportError(Object.assign(new Error('链接已复制，但无法打开浏览器'), { cause: error }))
+				}
+			}
 		})
 	}
 
@@ -601,6 +634,7 @@ export function useDownloadManager() {
 		unlistenInstance()
 		if (clock) clearInterval(clock)
 		for (const timeout of copiedTimeouts.values()) clearTimeout(timeout)
+		supportPasteUrls.clear()
 	})
 
 	return {

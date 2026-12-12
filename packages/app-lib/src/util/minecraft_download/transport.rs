@@ -4,8 +4,9 @@
 //! BMCL delegation requires a trusted candidate and an unchanged proxy policy.
 //! Local public-address checks do not prove where a proxy resolves a destination.
 use super::scheduler::{BudgetGuard, scheduler};
-use super::types::{Failure, FailureKind, Route};
-use crate::install::control::{download_step, network_step};
+use super::types::{Failure, FailureKind, Family, Route};
+use super::health::Health;
+use crate::install::control::network_step;
 use crate::util::fetch::{FetchSemaphore, reqwest_download_client_builder};
 use parking_lot::Mutex;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
@@ -43,6 +44,25 @@ impl std::fmt::Debug for Transport {
 		// reqwest Client's Debug can include its proxy matcher. Never delegate
 		// Debug to a cached client or expose policy configuration through it.
 		formatter.debug_struct("Transport").field("authorities", &self.entries.lock().len()).finish_non_exhaustive()
+	}
+}
+
+pub(super) struct RequestContext<'a> {
+	pub health: &'a Health,
+	pub family: Family,
+	pub scope: &'a str,
+	pub integrity_recovery_authority: Option<&'a str>,
+}
+
+impl RequestContext<'_> {
+	fn check_node(&self, route: &Route, target: &Url) -> Result<(), Failure> {
+		let authority = target.host_str().unwrap_or_default();
+		if route.delegate && target.origin() != route.url.origin()
+			&& self.integrity_recovery_authority != Some(authority)
+			&& self.health.node_cooling(self.family, authority, self.scope) {
+			return Err(failure(FailureKind::NodeCooling, "Delegated download node is cooling down", authority));
+		}
+		Ok(())
 	}
 }
 
@@ -109,11 +129,11 @@ impl Transport {
 		self.snapshot().scope
 	}
 
-	pub async fn send<'a>(&self, route: &Route, headers: HeaderMap, global: &'a FetchSemaphore) -> Result<ResponseLease<'a>, Failure> {
-		self.send_with_pool(route, headers, global, false).await
+	pub async fn send<'a>(&self, route: &Route, headers: HeaderMap, global: &'a FetchSemaphore, context: &RequestContext<'_>) -> Result<ResponseLease<'a>, Failure> {
+		self.send_with_pool(route, headers, global, false, context).await
 	}
 
-	pub(super) async fn send_with_pool<'a>(&self, route: &Route, headers: HeaderMap, global: &'a FetchSemaphore, fresh_pool: bool) -> Result<ResponseLease<'a>, Failure> {
+	pub(super) async fn send_with_pool<'a>(&self, route: &Route, headers: HeaderMap, global: &'a FetchSemaphore, fresh_pool: bool, context: &RequestContext<'_>) -> Result<ResponseLease<'a>, Failure> {
 		validate_url(&route.url)?;
 		let initial = self.snapshot();
 		let mut url = route.url.clone();
@@ -130,6 +150,7 @@ impl Transport {
 			if !redirect_allowed(&route.url, &url, dynamic) {
 				return Err(failure(FailureKind::Policy, "Download redirect requires a trusted BMCL candidate or equivalent origin", &authority));
 			}
+			context.check_node(route, &url)?;
 			let entry = self.entry(&authority)?;
 			let h1 = entry.h1_until.lock().is_some_and(|until| until > Instant::now());
 			let client = if fresh_pool {
@@ -138,7 +159,11 @@ impl Transport {
 			} else {
 				entry.client_with(&policy.scope, h1, self.build_client(&authority, &policy, h1)).await?
 			};
-			let budget = download_step(scheduler().acquire(global, &authority)).await.map_err(Failure::cancelled)??;
+			let budget = scheduler().acquire(global, &authority).await?;
+			if self.snapshot().scope != initial.scope {
+				return Err(failure(FailureKind::Policy, "Download proxy policy changed during local admission", &authority));
+			}
+			context.check_node(route, &url)?;
 			if !entry.announced.swap(true, Ordering::Relaxed) {
 				tracing::info!(source_host = route.authority(), request_host = authority, mirror = route.mirror,
 					proxy_policy = ?policy.proxy, delegated = dynamic && route.url.origin() != url.origin(),
@@ -168,7 +193,10 @@ impl Transport {
 				// response.url(), not the requested URL, is authoritative for the
 				// next relative Location and for the caller's final URL.
 				let next = redirect_target(response.url(), response.headers())
-					.map_err(|message| failure(FailureKind::Rejected, message, &authority))?;
+					.map_err(|mut rejected| {
+						rejected.authority = Some(authority.clone());
+						rejected
+					})?;
 				if !redirect_allowed(&route.url, &next, dynamic) {
 					return Err(failure(FailureKind::Policy, "Download redirect requires a trusted BMCL candidate or equivalent origin", next.host_str().unwrap_or_default()));
 				}
@@ -193,6 +221,16 @@ impl Transport {
 			return Ok(ResponseLease { response, elapsed, _budget: budget });
 		}
 		unreachable!("redirect loop returns at its explicit limit")
+	}
+
+	pub(super) fn body_failure(&self, error: &reqwest::Error, authority: &str) -> Failure {
+		let (kind, message, downgrade) = classify_error(error);
+		if downgrade {
+			if let Some(entry) = self.entries.lock().get(authority) {
+				*entry.h1_until.lock() = Some(Instant::now() + H1_TTL);
+			}
+		}
+		failure(kind, message, authority)
 	}
 
 	async fn build_client(&self, authority: &str, policy: &PolicySnapshot, h1: bool) -> Result<CachedClient, Failure> {
@@ -352,11 +390,11 @@ fn validate_addresses(resolved: impl IntoIterator<Item = SocketAddr>, authority:
 		// Reject the ENTIRE answer, not just its private members. A mixed DNS
 		// answer must never turn into a fail-open happy-eyeballs candidate list.
 		if !public_ip(address.ip()) {
-			return Err(failure(FailureKind::Rejected, "Download DNS includes a non-public address", authority));
+			return Err(failure(FailureKind::Policy, "Download DNS includes a non-public address", authority));
 		}
 		if !addresses.contains(&address) { addresses.push(address); }
 		if addresses.len() > MAX_ADDRESSES {
-			return Err(failure(FailureKind::Rejected, "Download DNS answer is too large", authority));
+			return Err(failure(FailureKind::Policy, "Download DNS answer is too large", authority));
 		}
 	}
 	if addresses.is_empty() { return Err(failure(FailureKind::Network, "Download authority has no addresses", authority)); }
@@ -364,7 +402,8 @@ fn validate_addresses(resolved: impl IntoIterator<Item = SocketAddr>, authority:
 }
 
 fn validate_url(url: &Url) -> Result<(), Failure> {
-	let reject = || Failure::new(FailureKind::Rejected, "Download URL violates HTTPS/public-origin policy");
+	let reject = || failure(FailureKind::Policy, format!("Download URL violates HTTPS/public-origin policy (scheme={}, host={}, port={})",
+		url.scheme(), url.host_str().unwrap_or("none"), url.port_or_known_default().map_or_else(|| "none".to_string(), |port| port.to_string())), url.host_str().unwrap_or_default());
 	if url.scheme() != "https" || url.port_or_known_default() != Some(443)
 		|| !url.username().is_empty() || url.password().is_some() || has_controls(url.as_str()) {
 		return Err(reject());
@@ -444,18 +483,21 @@ fn is_redirect(status: StatusCode) -> bool {
 	matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308)
 }
 
-fn redirect_target(base: &Url, headers: &HeaderMap) -> Result<Url, &'static str> {
+fn redirect_target(base: &Url, headers: &HeaderMap) -> Result<Url, Failure> {
+	let protocol = |reason| Failure::new(FailureKind::Protocol, reason);
 	let mut locations = headers.get_all(LOCATION).iter();
-	let location = locations.next().ok_or("Download redirect lacks Location")?;
-	if locations.next().is_some() { return Err("Download redirect has multiple Locations"); }
-	if location.as_bytes().len() > MAX_LOCATION { return Err("Download redirect Location is too long"); }
-	let location = location.to_str().map_err(|_| "Download redirect Location is not text")?;
-	if location.is_empty() || location.trim() != location || has_controls(location) {
-		return Err("Download redirect Location contains forbidden characters");
-	}
-	let mut target = base.join(location).map_err(|_| "Download redirect Location is invalid")?;
+	let location = locations.next().ok_or_else(|| protocol("Download redirect lacks Location"))?;
+	if locations.next().is_some() { return Err(protocol("Download redirect has multiple Locations")); }
+	if location.as_bytes().len() > MAX_LOCATION { return Err(protocol("Download redirect Location is too long")); }
+	let location = location.to_str().map_err(|_| protocol("Download redirect Location is not text"))?;
+	if location.is_empty() || location.trim() != location { return Err(protocol("Download redirect Location is malformed")); }
+	if has_controls(location) { return Err(Failure::new(FailureKind::Policy, "Download redirect contains forbidden control bytes")); }
+	let mut target = base.join(location).map_err(|_| protocol("Download redirect Location is invalid"))?;
 	target.set_fragment(None);
-	validate_url(&target).map_err(|_| "Download redirect violates HTTPS/public-origin policy")?;
+	validate_url(&target).map_err(|_| {
+		Failure::new(FailureKind::Policy, format!("Download redirect rejected by HTTPS/public-origin policy (scheme={}, host={}, port={})",
+			target.scheme(), target.host_str().unwrap_or("none"), target.port_or_known_default().map_or_else(|| "none".to_string(), |port| port.to_string())))
+	})?;
 	Ok(target)
 }
 
@@ -525,27 +567,27 @@ fn classify_error(error: &reqwest::Error) -> (FailureKind, &'static str, bool) {
 		// rustls errors include invalid certificates, hostname failures and TLS
 		// alerts. All are non-retryable policy rejections, never H1 candidates.
 		if current.downcast_ref::<rustls::Error>().is_some() {
-			return (FailureKind::Rejected, "Download TLS or certificate validation failed", false);
+			return (FailureKind::Policy, "Download TLS or certificate validation failed", false);
 		}
 		if let Some(error) = current.downcast_ref::<DownloadDnsError>() {
-			let message = if error.0 == FailureKind::Rejected {
+			let message = if error.0 == FailureKind::Policy {
 				"Download DNS refresh rejected non-public or invalid addresses"
 			} else { "Download DNS refresh failed" };
 			return (error.0, message, false);
 		}
 		if current.downcast_ref::<io::Error>().is_some_and(|error| error.kind() == io::ErrorKind::PermissionDenied) {
-			return (FailureKind::Rejected, "Download connection was denied by DNS policy, proxy or operating system", false);
+			return (FailureKind::Policy, "Download connection was denied by DNS policy, proxy or operating system", false);
 		}
 		// h2/hyper are transitive-only dependencies. Inspect ONLY explicit H2
 		// protocol markers for downgrade; never expose these source strings.
 		let message = current.to_string().to_ascii_lowercase();
 		if message.contains("certificate") || message.contains("invalid peer") || message.contains("tls handshake") {
-			return (FailureKind::Rejected, "Download TLS or certificate validation failed", false);
+			return (FailureKind::Policy, "Download TLS or certificate validation failed", false);
 		}
 		h2 |= h2_marker(&message);
 		source = current.source();
 	}
-	if error.is_builder() || error.is_redirect() { return (FailureKind::Rejected, "Download request was rejected by client policy", false); }
+	if error.is_builder() || error.is_redirect() { return (FailureKind::Policy, "Download request was rejected by client policy", false); }
 	if error.is_timeout() { return (FailureKind::Network, "Download request timed out", false); }
 	if h2 { return (FailureKind::Protocol, "Download HTTP/2 protocol failure", true); }
 	if error.is_connect() || error.is_dns() { return (FailureKind::Network, "Download connection or DNS failed", false); }
@@ -597,6 +639,54 @@ fn system_proxy_boundary(hash: &mut impl Hasher) -> ProxyBoundary {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn redirect_policy_is_distinct_from_malformed_location_and_redacted() {
+		let base = url("https://bmclapi2.bangbang93.com/a");
+		let mut headers = HeaderMap::new();
+		assert_eq!(redirect_target(&base, &headers).unwrap_err().kind, FailureKind::Protocol);
+		for value in ["http://cdn.example.net/private?token=secret", "https://user:password@cdn.example.net/private?token=secret", "https://127.0.0.1/private?token=secret", "https://cdn.example.net:8443/private?token=secret"] {
+			headers.insert(LOCATION, HeaderValue::from_str(value).unwrap());
+			let error = redirect_target(&base, &headers).unwrap_err();
+			assert_eq!(error.kind, FailureKind::Policy);
+			assert_eq!(crate::error::error_code(&error.error), "download_policy_error");
+			let message = error.error.to_string();
+			for secret in ["private", "token", "secret", "password"] { assert!(!message.contains(secret)); }
+		}
+	}
+
+	#[test]
+	fn delegated_cooldown_gate_rejects_before_network_without_repenalizing() {
+		let health = super::super::health::Health::default();
+		let context = RequestContext { health: &health, family: super::super::types::Family::Asset, scope: "gate-test", integrity_recovery_authority: None };
+		let route = Route { url: url("https://bmclapi2.bangbang93.com/a"), mirror: true, delegate: true };
+		health.node_failure(context.family, "cdn.example.net", context.scope, FailureKind::Network, None);
+		for _ in 0..3 {
+			let failure = context.check_node(&route, &url("https://cdn.example.net/private?token=secret")).unwrap_err();
+			assert_eq!(failure.kind, FailureKind::NodeCooling);
+			assert_eq!(failure.authority.as_deref(), Some("cdn.example.net"));
+			assert!(!failure.error.to_string().contains("secret"));
+		}
+		assert!(context.check_node(&route, &route.url).is_ok());
+		assert!(context.check_node(&route, &url("https://other.example.net/a")).is_ok());
+	}
+
+	#[test]
+	fn integrity_recovery_allowance_only_opens_the_failed_node_gate() {
+		let health = Health::default();
+		let route = Route { url: url("https://bmclapi2.bangbang93.com/a"), mirror: true, delegate: true };
+		let context = RequestContext { health: &health, family: Family::Asset, scope: "integrity-gate", integrity_recovery_authority: None };
+		for authority in ["cdn.example.net", "other.example.net"] {
+			health.node_failure(context.family, authority, context.scope, FailureKind::Integrity, None);
+			assert_eq!(context.check_node(&route, &url(&format!("https://{authority}/a"))).unwrap_err().kind, FailureKind::NodeCooling);
+		}
+		let recovery = RequestContext { integrity_recovery_authority: Some("cdn.example.net"), ..context };
+		assert!(recovery.check_node(&route, &url("https://cdn.example.net/a")).is_ok());
+		assert_eq!(recovery.check_node(&route, &url("https://other.example.net/a")).unwrap_err().kind, FailureKind::NodeCooling);
+		assert!(health.node_cooling(recovery.family, "cdn.example.net", recovery.scope));
+		let ordinary = RequestContext { integrity_recovery_authority: None, ..recovery };
+		assert_eq!(ordinary.check_node(&route, &url("https://cdn.example.net/a")).unwrap_err().kind, FailureKind::NodeCooling);
+	}
 
 	fn url(value: &str) -> Url { Url::parse(value).unwrap() }
 
@@ -666,7 +756,7 @@ mod tests {
 		let private = SocketAddr::new("127.0.0.1".parse().unwrap(), 443);
 		let mut pin = DnsPin { addresses: vec![previous], expires: Instant::now() };
 		let error = pin.addresses_with("cdn.test", || async { Ok(vec![previous, private]) }).await.unwrap_err();
-		assert_eq!(error.kind, FailureKind::Rejected);
+		assert_eq!(error.kind, FailureKind::Policy);
 		assert!(pin.expires <= Instant::now());
 		let error = pin.addresses_with("cdn.test", || async {
 			Err(failure(FailureKind::Network, "DNS unavailable", "cdn.test"))

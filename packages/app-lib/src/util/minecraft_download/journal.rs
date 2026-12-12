@@ -13,8 +13,8 @@ const MAX_TOTAL: u64 = 32 * 1024 * 1024 * 1024;
 const MAX_AGE: Duration = Duration::from_secs(7 * 24 * 3600);
 static LIVE: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 
-pub(super) fn local(error: impl std::fmt::Display) -> Failure {
-	Failure::new(FailureKind::Local, error.to_string())
+pub(super) fn local(error: impl Into<crate::Error>) -> Failure {
+	Failure::local(error.into())
 }
 
 struct Live(PathBuf);
@@ -142,7 +142,7 @@ impl Journal {
 	/// Call only after the data handle has sync_data'd the corresponding prefix.
 	pub async fn save(&self) -> Result<(), Failure> {
 		let record = Record { version: VERSION, size: self.size, sha1: self.hash.clone(), ranges: self.ranges.clone() };
-		if !record.valid(self.size, &self.hash) { return Err(local("invalid resume coverage")); }
+		if !record.valid(self.size, &self.hash) { return Err(Failure::new(FailureKind::Local, "invalid resume coverage")); }
 		let bytes = serde_json::to_vec(&record).map_err(local)?;
 		let directory = self.sidecar.parent().expect("journal parent");
 		let (mut file, temporary) = crate::util::content_hash::temporary_file(Some(directory)).await.map_err(Failure::local)?;
@@ -180,7 +180,7 @@ pub(super) async fn prefix_hasher(path: &Path, start: u64, length: u64) -> Resul
 	while left > 0 {
 		let limit = left.min(buffer.len() as u64) as usize;
 		let read = file.read(&mut buffer[..limit]).await.map_err(local)?;
-		if read == 0 { return Err(local("truncated resume prefix")); }
+		if read == 0 { return Err(Failure::new(FailureKind::Local, "truncated resume prefix")); }
 		hash.update(&buffer[..read]);
 		left -= read as u64;
 	}
@@ -189,7 +189,7 @@ pub(super) async fn prefix_hasher(path: &Path, start: u64, length: u64) -> Resul
 
 async fn open_regular(path: &Path, create: bool) -> Result<File, Failure> {
 	match fs::symlink_metadata(path).await {
-		Ok(metadata) if !metadata.is_file() => return Err(local("resume path is not a regular file")),
+		Ok(metadata) if !metadata.is_file() => return Err(Failure::new(FailureKind::Local, "resume path is not a regular file")),
 		Ok(_) => {}
 		Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
 		Err(error) => return Err(local(error)),

@@ -1,6 +1,6 @@
 //! Bounded, validated JSON reads. Candidate selection and retries belong to the engine.
 
-use super::transport::Transport;
+use super::transport::{RequestContext, Transport};
 use super::types::{Failure, FailureKind, Route};
 use crate::install::control::download_step;
 use crate::util::fetch::FetchSemaphore;
@@ -216,6 +216,8 @@ pub async fn read<T: DeserializeOwned>(
 	sha1: Option<&str>,
 	validator: &(dyn Fn(&T) -> bool + Send + Sync),
 	global: &FetchSemaphore,
+	context: &RequestContext<'_>,
+	fresh_pool: bool,
 ) -> Result<MetadataReceipt<T>, Failure> {
 	let authority = route.authority();
 	let sha1 = expected_sha1(sha1, &authority)?;
@@ -227,16 +229,18 @@ pub async fn read<T: DeserializeOwned>(
 	let mut headers = HeaderMap::new();
 	headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
 	headers.insert(ACCEPT_ENCODING, HeaderValue::from_static("identity"));
-	if let Some(entry) = &snapshot.entry {
-		entry.validators.apply(&mut headers);
+	if !fresh_pool {
+		if let Some(entry) = &snapshot.entry {
+			entry.validators.apply(&mut headers);
+		}
 	}
 
-	let mut lease = transport.send(route, headers, global).await?;
+	let mut lease = transport.send_with_pool(route, headers, global, fresh_pool, context).await?;
 	let authority = lease.response.url().host_str().unwrap_or_default().to_ascii_lowercase();
 	let mut active = Duration::ZERO;
 	let mut network_bytes = 0;
 	let (body, validators) = if lease.response.status() == StatusCode::NOT_MODIFIED {
-		let entry = snapshot.entry.as_ref().filter(|entry| entry.validators.conditional())
+		let entry = snapshot.entry.as_ref().filter(|entry| !fresh_pool && entry.validators.conditional())
 			.ok_or_else(|| failure(FailureKind::Integrity, &authority, "metadata 304 has no validated conditional entry"))?;
 		(entry.body.clone(), entry.validators.refreshed(lease.response.headers()))
 	} else {
@@ -263,7 +267,7 @@ pub async fn read<T: DeserializeOwned>(
 				.await.map_err(Failure::cancelled)?
 				.ok_or_else(|| failure(FailureKind::Slow, &authority, "metadata active read timeout"))?;
 			active = active.saturating_add(elapsed);
-			let chunk = chunk.map_err(|_| failure(FailureKind::Network, &authority, "metadata body read failed"))?;
+			let chunk = chunk.map_err(|error| transport.body_failure(&error, &authority))?;
 			let Some(chunk) = chunk else { break };
 			network_bytes += chunk.len() as u64;
 			append_limited(&mut body, &chunk, MAX_BODY_BYTES, &authority)?;

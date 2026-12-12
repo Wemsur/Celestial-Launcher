@@ -65,12 +65,14 @@ pub(crate) enum FailureKind {
 	RateLimited,
 	NotFound,
 	Protocol,
+	RangeUnsupported,
 	Integrity,
 	Policy,
 	Rejected,
 	Local,
 	Cancelled,
 	Slow,
+	NodeCooling,
 }
 
 #[derive(Debug)]
@@ -80,22 +82,75 @@ pub(crate) struct Failure {
 	pub retry_after: Option<Duration>,
 	pub authority: Option<String>,
 	pub network_bytes: u64,
+	pub prior_kind: Option<FailureKind>,
 }
 
 impl Failure {
 	pub fn new(kind: FailureKind, message: impl Into<String>) -> Self {
-		Self { kind, error: crate::ErrorKind::FSError(message.into()).into(), retry_after: None, authority: None, network_bytes: 0 }
+		let message = message.into();
+		let error = match kind {
+			FailureKind::Local => crate::ErrorKind::FSError(message),
+			FailureKind::Cancelled => crate::ErrorKind::InputError(message),
+			_ => crate::ErrorKind::Download(crate::error::DownloadError { kind: kind.error_kind(), message }),
+		};
+		Self { kind, error: error.into(), retry_after: None, authority: None, network_bytes: 0, prior_kind: None }
 	}
 
 	pub fn local(error: crate::Error) -> Self {
-		Self { kind: FailureKind::Local, error, retry_after: None, authority: None, network_bytes: 0 }
+		Self { kind: FailureKind::Local, error, retry_after: None, authority: None, network_bytes: 0, prior_kind: None }
 	}
 
 	pub fn cancelled(error: crate::Error) -> Self {
-		Self { kind: FailureKind::Cancelled, error, retry_after: None, authority: None, network_bytes: 0 }
+		Self { kind: FailureKind::Cancelled, error, retry_after: None, authority: None, network_bytes: 0, prior_kind: None }
 	}
 
 	pub fn retryable(&self) -> bool {
-		matches!(self.kind, FailureKind::Network | FailureKind::RateLimited | FailureKind::Protocol | FailureKind::Slow)
+		(self.prior_kind != Some(FailureKind::Integrity) || self.kind == FailureKind::NodeCooling)
+			&& matches!(self.kind, FailureKind::Network | FailureKind::RateLimited | FailureKind::Protocol | FailureKind::Slow | FailureKind::NodeCooling)
+	}
+}
+
+impl FailureKind {
+	pub fn error_kind(self) -> crate::error::DownloadErrorKind {
+		use crate::error::DownloadErrorKind as Kind;
+		match self {
+			Self::Network | Self::RateLimited | Self::Slow | Self::NodeCooling => Kind::Network,
+			Self::Protocol | Self::RangeUnsupported => Kind::Protocol,
+			Self::Integrity => Kind::Integrity,
+			Self::Policy | Self::Rejected => Kind::Policy,
+			Self::NotFound => Kind::NotFound,
+			Self::Local | Self::Cancelled => unreachable!("local errors retain their original kind"),
+		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn recovery_failure_is_terminal_except_for_unattempted_cooling_nodes() {
+		for kind in [FailureKind::Network, FailureKind::Protocol, FailureKind::Integrity, FailureKind::Policy, FailureKind::NotFound, FailureKind::NodeCooling] {
+			let mut failure = Failure::new(kind, "recovery failed");
+			failure.prior_kind = Some(FailureKind::Integrity);
+			assert_eq!(failure.retryable(), kind == FailureKind::NodeCooling);
+		}
+	}
+
+	#[test]
+	fn failures_keep_download_classification_instead_of_filesystem_errors() {
+		for (kind, code) in [
+			(FailureKind::Network, "network_error"),
+			(FailureKind::Protocol, "download_protocol_error"),
+			(FailureKind::RangeUnsupported, "download_protocol_error"),
+			(FailureKind::Integrity, "download_integrity_error"),
+			(FailureKind::Policy, "download_policy_error"),
+			(FailureKind::NotFound, "download_not_found"),
+			(FailureKind::NodeCooling, "network_error"),
+		] {
+			assert_eq!(crate::error::error_code(&Failure::new(kind, "safe reason").error), code);
+		}
+		let local = Failure::local(std::io::Error::from(std::io::ErrorKind::PermissionDenied).into());
+		assert_eq!(crate::error::error_code(&local.error), "permission_denied");
 	}
 }

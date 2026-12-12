@@ -27,11 +27,12 @@ import { login as login_flow, set_default_user } from '@/helpers/auth.js'
 import { install_existing_instance } from '@/helpers/install'
 import { cancel_directory_change } from '@/helpers/settings.ts'
 import { showAppDbBackupsFolder } from '@/helpers/utils.js'
+import { writeText } from '@/platform/clipboard'
 import { openExternalUrl } from '@/platform/external-links'
 import { useCopyAsPaste } from '@/shared/composables/use-copy-as-paste'
 
 const { handleError } = injectNotificationManager()
-const copyAsPaste = useCopyAsPaste()
+const copyAsPaste = useCopyAsPaste(writeText)
 const { formatMessage } = useVIntl()
 
 const messages = defineMessages({
@@ -170,17 +171,27 @@ const copied = ref(false)
 const copying = ref(false)
 
 async function inspectDebugInfo(text) {
+	if (copying.value) return
 	copying.value = true
+	copied.value = false
 	try {
 		const url = await copyAsPaste(text)
-		if (url) await openExternalUrl(url)
+		copied.value = true
+		setTimeout(() => {
+			copied.value = false
+		}, 3000)
+		if (url) {
+			try {
+				await openExternalUrl(url)
+			} catch (error) {
+				handleError(Object.assign(new Error('链接已复制，但无法打开浏览器'), { cause: error }))
+			}
+		}
+	} catch (error) {
+		handleError(error)
 	} finally {
 		copying.value = false
 	}
-	copied.value = true
-	setTimeout(() => {
-		copied.value = false
-	}, 3000)
 }
 </script>
 

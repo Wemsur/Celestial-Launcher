@@ -64,10 +64,41 @@ impl std::fmt::Display for SharedInstanceUnavailableReason {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DownloadErrorKind {
+    Network,
+    Protocol,
+    Integrity,
+    Policy,
+    NotFound,
+}
+
+impl DownloadErrorKind {
+    fn code(self) -> &'static str {
+        match self {
+            Self::Network => "network_error",
+            Self::Protocol => "download_protocol_error",
+            Self::Integrity => "download_integrity_error",
+            Self::Policy => "download_policy_error",
+            Self::NotFound => "download_not_found",
+        }
+    }
+}
+
+#[derive(thiserror::Error, Debug)]
+#[error("{message}")]
+pub struct DownloadError {
+    pub kind: DownloadErrorKind,
+    pub message: String,
+}
+
 #[derive(thiserror::Error, Debug)]
 pub enum ErrorKind {
     #[error("pack sync inputs changed during preparation")]
     PackSyncChanged,
+
+    #[error("download error: {0}")]
+    Download(#[from] DownloadError),
 
     #[error("filesystem error: {0}")]
     FSError(String),
@@ -313,6 +344,7 @@ pub type Error = anyhow::Error;
 impl ErrorKind {
     fn code(&self) -> &'static str {
         match self {
+            Self::Download(error) => error.kind.code(),
             Self::SharedInstanceUnavailable(reason) => match reason {
                 SharedInstanceUnavailableReason::Deleted => {
                     "shared_instance_deleted"
@@ -391,6 +423,8 @@ pub fn error_code(error: &Error) -> &'static str {
         "permission_denied"
     } else if let Some(kind) = error.downcast_ref::<ErrorKind>() {
         kind.code()
+    } else if let Some(error) = error.downcast_ref::<DownloadError>() {
+        error.kind.code()
     } else if let Some(error) =
         error.downcast_ref::<MinecraftAuthenticationError>()
     {

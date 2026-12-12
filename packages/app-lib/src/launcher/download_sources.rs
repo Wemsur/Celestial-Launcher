@@ -32,11 +32,20 @@ fn read_preference(raw: Option<&str>) -> DownloadSourcePreference {
 		.and_then(|value| serde_json::from_value(value).ok()).unwrap_or_default()
 }
 
-fn integrity(role: FileRole, sha1: Option<&str>, size: Option<u64>, original: &str) -> Integrity {
-	let path = reqwest::Url::parse(original).ok().map(|url| url.path().to_ascii_lowercase()).unwrap_or_default();
-	let kind = if path.ends_with(".json") { ContentKind::Json }
-		else if role == FileRole::Library || path.ends_with(".jar") { ContentKind::Jar }
-		else { ContentKind::Binary };
+pub(crate) fn content_kind(artifact_path: Option<&str>, original: &str) -> ContentKind {
+	let extension = |path: &str| {
+		std::path::Path::new(path).extension().map(|value| value.to_string_lossy().to_ascii_lowercase())
+	};
+	let path = reqwest::Url::parse(original).ok().map(|url| url.path().to_owned());
+	let extension = artifact_path.and_then(extension).or_else(|| path.as_deref().and_then(extension));
+	match extension.as_deref() {
+		Some("jar" | "zip") => ContentKind::Jar,
+		Some("json") => ContentKind::Json,
+		_ => ContentKind::Binary,
+	}
+}
+
+fn integrity(kind: ContentKind, sha1: Option<&str>, size: Option<u64>) -> Integrity {
 	Integrity { sha1: sha1.map(str::to_string), size, kind }
 }
 
@@ -49,23 +58,28 @@ impl MinecraftDownloadSources {
 		Ok(Self { preference, statistics: Arc::default(), started: Instant::now() })
 	}
 
-	pub(crate) fn candidate_urls(&self, original: &str, role: FileRole, sha1: Option<&str>, size: Option<u64>) -> crate::Result<Vec<String>> {
-		Ok(Engine::shared().candidates(original, role, &integrity(role, sha1, size, original), self.preference)?
+	pub(crate) fn candidate_urls_typed(&self, original: &str, role: FileRole, integrity: &Integrity) -> crate::Result<Vec<String>> {
+		Ok(Engine::shared().candidates(original, role, integrity, self.preference)?
 			.into_iter().map(|route| route.url.to_string()).collect())
 	}
 
 	pub(crate) async fn fetch(&self, state: &State, original: &str, role: FileRole, sha1: Option<&str>, size: Option<u64>,
 		progress: Option<&mut FetchProgressFn<'_>>,
 	) -> crate::Result<DownloadedFile> {
-		let integrity = integrity(role, sha1, size, original);
-		let routes = Engine::shared().candidates(original, role, &integrity, self.preference)?;
+		self.fetch_typed(state, original, role, &integrity(content_kind(None, original), sha1, size), progress).await
+	}
+
+	pub(crate) async fn fetch_typed(&self, state: &State, original: &str, role: FileRole, integrity: &Integrity,
+		progress: Option<&mut FetchProgressFn<'_>>,
+	) -> crate::Result<DownloadedFile> {
+		let routes = Engine::shared().candidates(original, role, integrity, self.preference)?;
 		if let Some(first) = routes.first() {
 			if self.statistics.lock().choices.insert((role, first.authority(), first.mirror)) {
 				tracing::info!(?role, preference = ?self.preference, selected_host = first.authority(), mirror = first.mirror,
 					candidates = routes.len(), "Minecraft source selected (first occurrence)");
 			}
 		}
-		let receipt = Engine::shared().file(original, role, &integrity, self.preference,
+		let receipt = Engine::shared().file(original, role, integrity, self.preference,
 			&state.fetch_semaphore, &state.directories.store_staging_dir(), progress).await?;
 		let mut stats = self.statistics.lock();
 		if receipt.mirror { stats.mirror_files += 1; } else { stats.official_files += 1; }
@@ -117,7 +131,25 @@ mod tests {
 	}
 	#[test]
 	fn content_kind_uses_url_path_not_query() {
-		assert_eq!(integrity(FileRole::Launcher, None, None, "https://example.test/a.json?signature=a.jar").kind, ContentKind::Json);
-		assert_eq!(integrity(FileRole::Library, None, None, "https://example.test/a").kind, ContentKind::Jar);
+		assert_eq!(content_kind(None, "https://example.test/a.json?signature=a.jar"), ContentKind::Json);
+		assert_eq!(content_kind(None, "https://example.test/a"), ContentKind::Binary);
+		assert_eq!(content_kind(None, "https://example.test/a.zip"), ContentKind::Jar);
+	}
+
+	#[test]
+	fn artifact_path_overrides_url_extension() {
+		assert_eq!(content_kind(Some("net/forge/data.lzma"), "https://example.test/a.jar"), ContentKind::Binary);
+		assert_eq!(content_kind(Some("net/forge/data.json"), "https://example.test/download"), ContentKind::Json);
+		assert_eq!(content_kind(Some("net/forge/data.JAR"), "https://example.test/a.json"), ContentKind::Jar);
+		assert_eq!(content_kind(Some("net/forge/download"), "https://example.test/a.zip"), ContentKind::Jar);
+	}
+
+	#[test]
+	fn explicit_kind_keeps_known_integrity() {
+		let hash = "0123456789abcdef0123456789abcdef01234567";
+		let value = integrity(ContentKind::Binary, Some(hash), Some(41));
+		assert_eq!(value.kind, ContentKind::Binary);
+		assert_eq!(value.sha1.as_deref(), Some(hash));
+		assert_eq!(value.size, Some(41));
 	}
 }

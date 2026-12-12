@@ -4,6 +4,7 @@
 	"local": true,
 	"windows": ["main"],
 	"permissions": [
+		"clipboard-manager:allow-write-text",
 		"core:default",
 		"core:path:default",
 		"core:event:default",

@@ -236,6 +236,7 @@ sysinfo = { version = "0.38.4", default-features = false }
 tar = "0.4.46"
 tauri = "=2.11.5"
 tauri-build = "=2.6.3"
+tauri-plugin-clipboard-manager = "=2.3.2"
 tauri-plugin-deep-link = "=2.4.3"
 tauri-plugin-dialog = "=2.4.0"
 tauri-plugin-fs = "=2.4.5"

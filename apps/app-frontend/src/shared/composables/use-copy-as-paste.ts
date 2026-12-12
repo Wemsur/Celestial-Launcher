@@ -1,17 +1,27 @@
 import { injectModrinthClient } from '@modrinth/ui'
 
-export function useCopyAsPaste() {
+export function useUploadPaste() {
 	const client = injectModrinthClient()
 
-	return async function copyAsPaste(content: string): Promise<string | null> {
-		let url: string | null = null
+	return async function uploadPaste(content: string): Promise<string | null> {
 		try {
 			const { key } = await client.paste.pastes_v0.create(content, 'log')
-			url = client.paste.pastes_v0.getUrl(key)
+			return client.paste.pastes_v0.getUrl(key)
 		} catch (error) {
 			console.error('Failed to upload to paste.modrinth.com, copying raw text instead', error)
+			return null
 		}
-		await navigator.clipboard.writeText(url ?? content)
+	}
+}
+
+export function useCopyAsPaste(writeText: (text: string) => Promise<void>) {
+	const uploadPaste = useUploadPaste()
+	let cached: { content: string; url: string } | undefined
+
+	return async function copyAsPaste(content: string): Promise<string | null> {
+		const url = cached?.content === content ? cached.url : await uploadPaste(content)
+		cached = url ? { content, url } : undefined
+		await writeText(url ?? content)
 		return url
 	}
 }

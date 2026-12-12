@@ -7,11 +7,19 @@ import {
 	TextSearchIcon,
 	WrenchIcon,
 } from '@modrinth/assets'
-import { Admonition, Button, ButtonLink, Collapsible, NewModal } from '@modrinth/ui'
+import {
+	Admonition,
+	Button,
+	ButtonLink,
+	Collapsible,
+	injectNotificationManager,
+	NewModal,
+} from '@modrinth/ui'
 import { computed, ref } from 'vue'
 
 import { handleSevereError } from '@/composables/use-error.js'
 import { login as login_flow, set_default_user } from '@/helpers/auth.js'
+import { writeText } from '@/platform/clipboard'
 import { openExternalUrl } from '@/platform/external-links'
 import { useCopyAsPaste } from '@/shared/composables/use-copy-as-paste'
 
@@ -23,7 +31,8 @@ const matchedError = ref<MinecraftAuthError | null>(null)
 const debugCollapsed = ref(true)
 const copied = ref(false)
 const copying = ref(false)
-const copyAsPaste = useCopyAsPaste()
+const copyAsPaste = useCopyAsPaste(writeText)
+const { handleError } = injectNotificationManager()
 const loadingSignIn = ref(false)
 
 function show(errorVal: { message?: string; code?: string }) {
@@ -62,17 +71,27 @@ async function signInAgain() {
 const debugInfo = computed(() => rawError.value || 'No error message.')
 
 async function inspectDebugInfo(text: string) {
+	if (copying.value) return
 	copying.value = true
+	copied.value = false
 	try {
 		const url = await copyAsPaste(text)
-		if (url) await openExternalUrl(url)
+		copied.value = true
+		setTimeout(() => {
+			copied.value = false
+		}, 3000)
+		if (url) {
+			try {
+				await openExternalUrl(url)
+			} catch (error) {
+				handleError(Object.assign(new Error('链接已复制，但无法打开浏览器'), { cause: error }))
+			}
+		}
+	} catch (error) {
+		handleError(error as Error)
 	} finally {
 		copying.value = false
 	}
-	copied.value = true
-	setTimeout(() => {
-		copied.value = false
-	}, 3000)
 }
 </script>
 

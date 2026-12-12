@@ -30,13 +30,14 @@ import { get_ads_debug_state } from '@/helpers/ads.js'
 import { purge_cache_types } from '@/helpers/cache.js'
 import { appSettingsKeys, get, set } from '@/helpers/settings.ts'
 import { showAppDbBackupsFolder } from '@/helpers/utils.js'
+import { writeText } from '@/platform/clipboard'
 import { useCopyAsPaste } from '@/shared/composables/use-copy-as-paste'
 
 const { addNotification, handleError } = injectNotificationManager()
 const { formatMessage } = useVIntl()
 const { adConsentAvailable } = injectPageContext()
 const appSettings = useAppSettings()
-const copyAsPaste = useCopyAsPaste()
+const copyAsPaste = useCopyAsPaste(writeText)
 const queryClient = useQueryClient()
 const clearCacheConfirmModal = ref<InstanceType<typeof ConfirmModalWrapper> | null>(null)
 const copyingAdDetails = ref(false)
@@ -190,9 +191,10 @@ function openSupport() {
 }
 
 async function handleCopyAdDetails() {
-	if (!adConsentAvailable.value) return
+	if (!adConsentAvailable.value || copyingAdDetails.value) return
 
 	copyingAdDetails.value = true
+	copiedAdDetails.value = false
 
 	try {
 		const adReport = (await get_ads_debug_state()) as

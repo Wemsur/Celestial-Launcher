@@ -17,8 +17,17 @@ use std::path::Path;
 use std::sync::{LazyLock, atomic::{AtomicU64, Ordering}};
 use std::time::{Duration, Instant};
 use tokio::sync::OnceCell;
-use transport::Transport;
+use transport::{RequestContext, Transport};
 use types::{ContentKind, Failure, FailureKind, Family, Integrity, Preference, Route};
+
+/// Validates a shared cached artifact without treating local I/O or cancellation as corruption.
+pub(crate) async fn validate_cached_file(path: &Path, integrity: &Integrity) -> crate::Result<bool> {
+	match transfer::verify(path, integrity).await {
+		Ok(_) => Ok(true),
+		Err(failure) if failure.kind == FailureKind::Integrity => Ok(false),
+		Err(failure) => Err(failure.error),
+	}
+}
 
 static ENGINE: LazyLock<Engine> = LazyLock::new(Engine::default);
 
@@ -28,6 +37,37 @@ pub(crate) struct Engine {
 	health: Health,
 	restored: OnceCell<Health>,
 	notices: parking_lot::Mutex<HashSet<(Family, String, FailureKind)>>,
+}
+
+fn needs_integrity_recovery(kind: FailureKind, already_recovered: bool) -> bool {
+	kind == FailureKind::Integrity && !already_recovered
+}
+
+#[derive(Default)]
+struct Attempts {
+	history: Vec<String>,
+	last_kind: Option<FailureKind>,
+	last_non_missing: Option<FailureKind>,
+	last_message: Option<String>,
+}
+
+impl Attempts {
+	fn record(&mut self, route: &Route, mode: &str, failure: &Failure) {
+		if let Some(kind) = failure.prior_kind {
+			self.history.push(format!("{}: prior {kind:?}", route.authority()));
+			if kind != FailureKind::NotFound { self.last_non_missing = Some(kind); }
+		}
+		self.history.push(format!("{} via {}: {mode}, {:?}", route.authority(), failure.authority.as_deref().unwrap_or("unknown"), failure.kind));
+		self.last_kind = Some(failure.kind);
+		if failure.kind != FailureKind::NotFound { self.last_non_missing = Some(failure.kind); }
+		self.last_message = Some(failure.error.to_string());
+	}
+
+	fn exhausted(self, resource: &str) -> crate::Error {
+		let kind = self.last_non_missing.or(self.last_kind).unwrap_or(FailureKind::Policy);
+		Failure::new(kind, format!("Minecraft {resource} download exhausted {} attempts [{}]; last failure: {}",
+			self.history.len(), self.history.join("; "), self.last_message.as_deref().unwrap_or("No available source passed validation"))).error
+	}
 }
 
 struct Observation<'a> {
@@ -88,36 +128,42 @@ impl Engine {
 	) -> crate::Result<FileReceipt> {
 		let mut routes = self.candidates(original, family, integrity, preference)?;
 		let scope = self.transport.scope();
-		let mut last = None;
 		let mut terminal = HashSet::new();
+		let mut integrity_recovery = HashSet::new();
 		let started = Instant::now();
 		let mut network_bytes = 0_u64;
-		let mut attempt_history = Vec::new();
+		let mut attempts = Attempts::default();
 		for round in 0..3 {
 			let mode = if round == 2 { transfer::AttemptMode::Recovery } else { transfer::AttemptMode::Resumable };
 			self.health().rank(&mut routes, preference, family, &scope);
 			let remaining: Vec<_> = routes.iter().filter(|route| !terminal.contains(route.url.as_str())).collect();
 			if mode == transfer::AttemptMode::Recovery && !remaining.is_empty() {
 				tracing::info!(?family, expected_sha1 = integrity.sha1.as_deref(), expected_bytes = integrity.size,
-					previous_failures = attempt_history.len(), "Minecraft file recovery: fresh connection pools and full GETs (final round)");
+					previous_failures = attempts.history.len(), "Minecraft file recovery: fresh connection pools and full GETs (final round)");
 			}
 			for (index, route) in remaining.iter().enumerate() {
-				// The final round must try every non-terminal route, not repeatedly select one cooling source.
+				let mut recovering_integrity = integrity_recovery.contains(route.url.as_str());
+				let mut integrity_recovery_authority: Option<String> = None;
+				let mut mode = if recovering_integrity { transfer::AttemptMode::Recovery } else { mode };
+				loop {
 				let has_alternative = mode != transfer::AttemptMode::Recovery && index + 1 < remaining.len();
 				let mut observation = match self.admit(route, family, &scope, has_alternative).await {
 					Ok(Some(observation)) => observation,
-					Ok(None) => continue,
+					Ok(None) => break,
 					Err(failure) => return Err(failure.error),
 				};
 				let alternative = AtomicU64::new(routes.iter().filter(|other| other.url != route.url && !terminal.contains(other.url.as_str()))
 					.filter_map(|other| self.health().expected_rate(family, &other.authority(), &scope))
 					.fold(0.0_f64, f64::max) as u64);
 				let result = {
+					let recovery_authority = integrity_recovery_authority.take();
+					let context = RequestContext { health: self.health(), family, scope: &scope,
+						integrity_recovery_authority: recovery_authority.as_deref() };
 					let alternative_rate = (mode != transfer::AttemptMode::Recovery).then_some(&alternative);
 					let download = transfer::download(&self.transport, route, integrity, global, staging,
-						progress.as_deref_mut(), alternative_rate, mode);
+						progress.as_deref_mut(), alternative_rate, mode, &context);
 					let probe = async {
-						if round == 0 && preference == Preference::Auto && integrity.resumable()
+						if round == 0 && mode != transfer::AttemptMode::Recovery && preference == Preference::Auto && integrity.resumable()
 							&& integrity.size.unwrap_or(0) >= 4 * 1024 * 1024 {
 							download_step(tokio::time::sleep(Duration::from_secs(3))).await.ok();
 							if let Some(other) = routes.iter().find(|other| other.url != route.url && !terminal.contains(other.url.as_str())) {
@@ -137,51 +183,58 @@ impl Engine {
 					Ok(receipt) => {
 						self.health().success_since(family, &route.authority(), &receipt.authority, &scope, receipt.network_bytes, receipt.elapsed, observation.started);
 						observation.finished = true;
-						scheduler::scheduler().observe(true, receipt.network_bytes, receipt.elapsed);
 						network_bytes = network_bytes.saturating_add(receipt.network_bytes);
 						return Ok(FileReceipt { file: receipt.file, mirror: route.mirror, authority: receipt.authority,
 							network_bytes, resumed_bytes: receipt.resumed_bytes, elapsed: started.elapsed() });
 					}
 					Err(failure) => {
-						attempt_history.push(format!("{} via {}: {:?}, {:?}", route.authority(), failure.authority.as_deref().unwrap_or("unknown"), mode, failure.kind));
+						attempts.record(route, &format!("{mode:?}"), &failure);
 						network_bytes = network_bytes.saturating_add(failure.network_bytes);
 						self.failed(family, route, &scope, &failure);
 						observation.finished = true;
 						if matches!(failure.kind, FailureKind::Local | FailureKind::Cancelled) { return Err(failure.error); }
-						if !failure.retryable() { terminal.insert(route.url.to_string()); }
+						if needs_integrity_recovery(failure.kind, recovering_integrity) {
+							integrity_recovery_authority = failure.authority.clone();
+							integrity_recovery.insert(route.url.to_string());
+							recovering_integrity = true;
+							mode = transfer::AttemptMode::Recovery;
+							continue;
+						} else if !failure.retryable() || (recovering_integrity && failure.kind != FailureKind::NodeCooling) {
+							terminal.insert(route.url.to_string());
+						}
 						if let Some(delay) = failure.retry_after {
 							download_step(tokio::time::sleep(delay.min(Duration::from_secs(30)))).await?;
 						}
-						last = Some(failure.error);
 					}
+				}
+				break;
 				}
 			}
 			if terminal.len() == routes.len() { break; }
 			download_step(tokio::time::sleep(Duration::from_millis(250 * (round + 1)))).await?;
 		}
-		let last = last.map(|error| error.to_string()).unwrap_or_else(|| "No available Minecraft source passed validation".into());
-		Err(crate::ErrorKind::FSError(format!("Minecraft file download exhausted {} attempts [{}]; last failure: {last}", attempt_history.len(), attempt_history.join("; "))).into())
+		Err(attempts.exhausted("file"))
 	}
 
 	fn failed(&self, family: Family, route: &Route, scope: &str, failure: &Failure) {
 		let authority = route.authority();
-		if matches!(failure.kind, FailureKind::Local | FailureKind::Cancelled | FailureKind::NotFound) {
+		if matches!(failure.kind, FailureKind::Local | FailureKind::Cancelled | FailureKind::NotFound | FailureKind::NodeCooling) {
 			self.health().abandon(family, &authority, scope);
 			return;
 		}
-		if failure.kind == FailureKind::Policy {
+		let cooldown = failure.kind != FailureKind::Policy;
+		if !cooldown {
 			self.health().abandon(family, &authority, scope);
+		} else if let Some(actual) = failure.authority.as_deref().filter(|actual| *actual != authority) {
+			self.health().abandon(family, &authority, scope);
+			self.health().node_failure(family, actual, scope, failure.kind, failure.retry_after);
 		} else {
 			self.health().failure(family, &authority, scope, failure.kind, failure.retry_after);
-			if let Some(actual) = failure.authority.as_deref().filter(|actual| *actual != authority) {
-				self.health().node_failure(family, actual, scope, failure.kind, failure.retry_after);
-			}
-			scheduler::scheduler().observe(false, 0, Duration::ZERO);
 		}
 		let mut notices = self.notices.lock();
 		if notices.len() < 256 && notices.insert((family, authority.clone(), failure.kind)) {
 			tracing::info!(?family, host = authority, actual_host = failure.authority.as_deref(), reason = ?failure.kind,
-				detail = %failure.error, source_cooldown = failure.kind != FailureKind::Policy,
+				detail = %failure.error, source_cooldown = cooldown,
 				"Minecraft source attempt failed; trying fallback (repeated failures suppressed)");
 		}
 	}
@@ -198,7 +251,8 @@ impl Engine {
 		let end = total.min(256 * 1024).saturating_sub(1);
 		headers.insert(RANGE, HeaderValue::from_str(&format!("bytes=0-{end}")).map_err(|_| Failure::new(FailureKind::Protocol, "Invalid probe range"))?);
 		let sample = async {
-			let lease = self.transport.send(route, headers, global).await?;
+			let context = RequestContext { health: self.health(), family, scope: &scope, integrity_recovery_authority: None };
+			let lease = self.transport.send(route, headers, global, &context).await?;
 			let range = lease.response.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v| v.to_str().ok());
 			let expected = format!("bytes 0-{end}/{total}");
 			if lease.response.status() != reqwest::StatusCode::PARTIAL_CONTENT || range != Some(expected.as_str())
@@ -206,20 +260,23 @@ impl Engine {
 				return Err(Failure::new(FailureKind::Protocol, "Source does not support a matching identity probe range"));
 			}
 			let authority = lease.response.url().host_str().unwrap_or_default().to_owned();
+			let mut elapsed = lease.elapsed;
 			let transport::ResponseLease { response, _budget, .. } = lease;
 			let mut body = response.bytes_stream();
 			let mut bytes = 0_u64;
-			while let Some(chunk) = body.next().await {
-				bytes += chunk.map_err(|_| Failure::new(FailureKind::Network, "Probe stream failed"))?.len() as u64;
-				if bytes > end + 1 { return Err(Failure::new(FailureKind::Protocol, "Probe exceeded range")); }
+			loop {
+				let (chunk, wait) = network_step(Duration::from_secs(5).saturating_sub(elapsed), body.next()).await.map_err(Failure::cancelled)?
+					.ok_or_else(|| Failure::new(FailureKind::Network, "Probe timed out"))?;
+				elapsed = elapsed.saturating_add(wait);
+				let Some(chunk) = chunk else { break; };
+				bytes += chunk.map_err(|error| self.transport.body_failure(&error, &authority))?.len() as u64;
+				if bytes > end + 1 { return Err(Failure::new(FailureKind::RangeUnsupported, "Probe exceeded range")); }
 			}
-			if bytes != end + 1 { return Err(Failure::new(FailureKind::Protocol, "Probe was truncated")); }
+			if bytes != end + 1 { return Err(Failure::new(FailureKind::RangeUnsupported, "Probe was truncated")); }
 			drop(_budget);
-			Ok((authority, bytes))
+			Ok((authority, bytes, elapsed))
 		};
-		let (sample, elapsed) = network_step(Duration::from_secs(5), sample).await.map_err(Failure::cancelled)?
-			.ok_or_else(|| Failure::new(FailureKind::Network, "Probe timed out"))?;
-		let (authority, bytes) = sample?;
+		let (authority, bytes, elapsed) = download_step(sample).await.map_err(Failure::cancelled)??;
 		self.health().success_since(family, &route.authority(), &authority, &scope, bytes, elapsed, observation.started);
 		observation.finished = true;
 		Ok(bytes as f64 / elapsed.as_secs_f64().max(0.001))
@@ -228,14 +285,30 @@ impl Engine {
 	async fn metadata_attempt<T: DeserializeOwned + Send>(&self, route: &Route, family: Family, sha1: Option<&str>,
 		validator: &(dyn Fn(&T) -> bool + Send + Sync), global: &FetchSemaphore, scope: &str,
 	) -> Result<metadata::MetadataReceipt<T>, Failure> {
-		let Some(mut observation) = self.admit(route, family, scope, false).await? else { unreachable!() };
-		let result = metadata::read(&self.transport, route, sha1, validator, global).await;
-		match &result {
-			Ok(receipt) => self.health().success_since(family, &route.authority(), &receipt.authority, scope, receipt.bytes, receipt.elapsed, observation.started),
-			Err(failure) => self.failed(family, route, scope, failure),
+		let mut integrity_recovery_authority = None;
+		for fresh_pool in [false, true] {
+			let Some(mut observation) = self.admit(route, family, scope, false).await? else { unreachable!() };
+			let recovery_authority: Option<String> = integrity_recovery_authority.take();
+			let context = RequestContext { health: self.health(), family, scope,
+				integrity_recovery_authority: recovery_authority.as_deref() };
+			let result = metadata::read(&self.transport, route, sha1, validator, global, &context, fresh_pool).await;
+			match &result {
+				Ok(receipt) => self.health().success_since(family, &route.authority(), &receipt.authority, scope, receipt.bytes, receipt.elapsed, observation.started),
+				Err(failure) => self.failed(family, route, scope, failure),
+			}
+			observation.finished = true;
+			if let Err(failure) = &result {
+				if needs_integrity_recovery(failure.kind, fresh_pool) {
+					integrity_recovery_authority = failure.authority.clone();
+					continue;
+				}
+			}
+			return result.map_err(|mut failure| {
+				if fresh_pool { failure.prior_kind = Some(FailureKind::Integrity); }
+				failure
+			});
 		}
-		observation.finished = true;
-		result
+		unreachable!("integrity recovery is attempted at most once")
 	}
 
 	pub async fn json<T: DeserializeOwned + Send>(&self, original: &str, family: Family, sha1: Option<&str>,
@@ -245,19 +318,21 @@ impl Engine {
 		let routes = self.candidates(original, family, &integrity, preference)?;
 		let scope = self.transport.scope();
 		let read = |route| self.metadata_attempt(route, family, sha1, validator, global, &scope);
-		let mut last = None;
+		let mut attempts = Attempts::default();
+		let mut terminal = HashSet::new();
+		let mut initial_failures = Vec::new();
 		let mut first_untried = 0;
 		if routes.len() > 1 {
 			let primary = read(&routes[0]);
 			tokio::pin!(primary);
 			let early = tokio::select! {
 				result = &mut primary => Some(result),
-				_ = download_step(tokio::time::sleep(Duration::from_secs(2))) => None,
+				wait = download_step(tokio::time::sleep(Duration::from_secs(2))) => { wait?; None },
 			};
 			if let Some(result) = early {
 				match result {
 					Ok(receipt) => return Ok(receipt.value),
-					Err(failure) => { if matches!(failure.kind, FailureKind::Local | FailureKind::Cancelled) { return Err(failure.error); } last = Some(failure.error); }
+					Err(failure) => initial_failures.push((0, failure)),
 				}
 				first_untried = 1;
 			} else {
@@ -266,38 +341,101 @@ impl Engine {
 				let (first, winner) = tokio::select! { result = &mut primary => (result, 0), result = &mut secondary => (result, 1) };
 				match first {
 					Ok(receipt) => return Ok(receipt.value),
-					Err(failure) => { if matches!(failure.kind, FailureKind::Local | FailureKind::Cancelled) { return Err(failure.error); } }
+					Err(failure) => {
+						if matches!(failure.kind, FailureKind::Local | FailureKind::Cancelled) { return Err(failure.error); }
+						initial_failures.push((winner, failure));
+					}
 				}
 				let other = if winner == 0 { secondary.await } else { primary.await };
 				match other {
 					Ok(receipt) => return Ok(receipt.value),
-					Err(failure) => { if matches!(failure.kind, FailureKind::Local | FailureKind::Cancelled) { return Err(failure.error); } last = Some(failure.error); }
+					Err(failure) => initial_failures.push((1 - winner, failure)),
 				}
 				first_untried = 2;
 			}
 		}
-		for route in routes.iter().skip(first_untried) {
-			for attempt in 0..2 {
+		for (index, failure) in initial_failures {
+			if matches!(failure.kind, FailureKind::Local | FailureKind::Cancelled) { return Err(failure.error); }
+			attempts.record(&routes[index], "metadata", &failure);
+			if !failure.retryable() { terminal.insert(routes[index].url.to_string()); }
+			if let Some(delay) = failure.retry_after {
+				download_step(tokio::time::sleep(delay.min(Duration::from_secs(30)))).await?;
+			}
+		}
+		for round in 0..3 {
+			for route in routes.iter().skip(if round == 0 { first_untried } else { 0 }) {
+				if terminal.contains(route.url.as_str()) { continue; }
 				match read(route).await {
 					Ok(receipt) => return Ok(receipt.value),
 					Err(failure) => {
 						if matches!(failure.kind, FailureKind::Local | FailureKind::Cancelled) { return Err(failure.error); }
-						let retry = failure.retryable();
-						let delay = failure.retry_after.unwrap_or(Duration::from_millis(300)).min(Duration::from_secs(30));
-						last = Some(failure.error);
-						if !retry || attempt == 1 { break; }
-						download_step(tokio::time::sleep(delay)).await?;
+						attempts.record(route, "metadata", &failure);
+						if !failure.retryable() { terminal.insert(route.url.to_string()); }
+						if let Some(delay) = failure.retry_after {
+							download_step(tokio::time::sleep(delay.min(Duration::from_secs(30)))).await?;
+						}
 					}
 				}
 			}
+			if terminal.len() == routes.len() { break; }
+			if round < 2 { download_step(tokio::time::sleep(Duration::from_millis(250 * (round + 1)))).await?; }
 		}
-		Err(last.unwrap_or_else(|| crate::ErrorKind::FSError("No Minecraft metadata source passed validation".into()).into()))
+		Err(attempts.exhausted("metadata"))
 	}
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn integrity_failure_gets_exactly_one_fresh_full_recovery_even_in_final_round() {
+		assert!(needs_integrity_recovery(FailureKind::Integrity, false));
+		assert!(!needs_integrity_recovery(FailureKind::Integrity, true));
+		for kind in [FailureKind::Policy, FailureKind::Network, FailureKind::Protocol, FailureKind::Slow, FailureKind::RateLimited, FailureKind::RangeUnsupported, FailureKind::Rejected, FailureKind::Local, FailureKind::Cancelled, FailureKind::NotFound, FailureKind::NodeCooling] {
+			assert!(!needs_integrity_recovery(kind, false));
+			assert!(!needs_integrity_recovery(kind, true));
+		}
+		assert!(Failure::new(FailureKind::NodeCooling, "cooling").retryable());
+	}
+
+	#[test]
+	fn optional_missing_code_requires_every_attempt_to_be_missing() {
+		let route = Route { url: reqwest::Url::parse("https://libraries.minecraft.net/private?token=secret").unwrap(), mirror: false, delegate: false };
+		for kinds in [vec![FailureKind::NotFound], vec![FailureKind::NotFound, FailureKind::NotFound]] {
+			let mut attempts = Attempts::default();
+			for kind in kinds { attempts.record(&route, "Resumable", &Failure::new(kind, "safe reason")); }
+			assert_eq!(crate::error::error_code(&attempts.exhausted("file")), "download_not_found");
+		}
+		for (kind, code) in [(FailureKind::Network, "network_error"), (FailureKind::Policy, "download_policy_error"), (FailureKind::Integrity, "download_integrity_error")] {
+			let mut attempts = Attempts::default();
+			attempts.record(&route, "Resumable", &Failure::new(kind, "safe reason"));
+			attempts.record(&route, "Recovery", &Failure::new(FailureKind::NotFound, "Download HTTP status 404"));
+			let error = attempts.exhausted("file");
+			assert_eq!(crate::error::error_code(&error), code);
+			let message = error.to_string();
+			for secret in ["private", "token", "secret"] { assert!(!message.contains(secret)); }
+		}
+	}
+
+	#[test]
+	fn delegated_failures_only_cool_the_actual_node_and_leave_entry_reusable() {
+		let engine = Engine::default();
+		let route = Route { url: reqwest::Url::parse("https://bmclapi2.bangbang93.com/a").unwrap(), mirror: true, delegate: true };
+		let family = Family::Asset;
+		let scope = "delegated-failure";
+		assert!(engine.health().begin(family, &route.authority(), scope, true));
+		let mut failure = Failure::new(FailureKind::Network, "node unavailable");
+		failure.authority = Some("cdn.test".into());
+		engine.failed(family, &route, scope, &failure);
+		assert!(!engine.health().node_cooling(family, &route.authority(), scope));
+		assert!(engine.health().node_cooling(family, "cdn.test", scope));
+		assert!(engine.health().begin(family, &route.authority(), scope, true));
+		failure.kind = FailureKind::NodeCooling;
+		engine.failed(family, &route, scope, &failure);
+		assert!(engine.health().begin(family, &route.authority(), scope, true));
+		engine.health().abandon(family, &route.authority(), scope);
+	}
 
 	#[tokio::test]
 	async fn last_fallback_is_admitted_while_older_transfers_are_active() {

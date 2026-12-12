@@ -207,6 +207,47 @@ mod network_tests {
 	use std::time::Duration;
 
 	#[tokio::test]
+	async fn cache_validation_never_turns_cancellation_into_corruption() {
+		let registration = register(Uuid::new_v4());
+		let control = registration.control.clone();
+		control.cancel().unwrap();
+		CURRENT_INSTALL.scope(control, async {
+			let directory = tempfile::tempdir().unwrap();
+			let path = directory.path().join("cached");
+			tokio::fs::write(&path, b"invalid JSON").await.unwrap();
+			let integrity = crate::util::minecraft_download::types::Integrity {
+				sha1: None, size: None, kind: crate::util::minecraft_download::types::ContentKind::Json,
+			};
+			assert!(crate::util::minecraft_download::validate_cached_file(&path, &integrity).await.is_err());
+		}).await;
+	}
+
+	#[tokio::test]
+	async fn local_wait_has_no_deadline_and_is_pause_cancel_aware() {
+		let registration = register(Uuid::new_v4());
+		let control = registration.control.clone();
+		CURRENT_INSTALL.scope(control.clone(), async {
+			let (send, receive) = tokio::sync::oneshot::channel::<()>();
+			let waiting = local_wait(receive);
+			tokio::pin!(waiting);
+			tokio::select! {
+				biased;
+				_ = &mut waiting => panic!("local wait must remain pending"),
+				_ = tokio::task::yield_now() => {}
+			}
+			control.set_paused(true).unwrap();
+			send.send(()).unwrap();
+			tokio::select! {
+				biased;
+				_ = &mut waiting => panic!("paused local work must not complete"),
+				_ = tokio::task::yield_now() => {}
+			}
+			control.cancel().unwrap();
+			assert!(waiting.await.is_err());
+		}).await;
+	}
+
+	#[tokio::test]
 	async fn in_flight_pause_does_not_consume_network_budget() {
 		let registration = register(Uuid::new_v4());
 		let control = registration.control.clone();
@@ -274,6 +315,33 @@ mod network_tests {
 			control.cancel().unwrap();
 			assert!(step.await.is_err());
 		}).await;
+	}
+}
+
+/// Waits for local scheduler work without imposing a network deadline.
+pub(crate) async fn local_wait<F: std::future::Future>(future: F) -> crate::Result<F::Output> {
+	let future = Box::pin(future);
+	let Ok(control) = CURRENT_INSTALL.try_with(Clone::clone) else {
+		return Ok(future.await);
+	};
+	let mut future = future;
+	let mut mode = control.mode.subscribe();
+	loop {
+		let current = *mode.borrow_and_update();
+		match current {
+			Mode::Canceling => return Err(canceled()),
+			Mode::Finishing => return Err(unavailable()),
+			Mode::Paused => { mode.changed().await.map_err(|_| unavailable())?; continue; }
+			Mode::Running => {}
+		}
+		tokio::select! {
+			biased;
+			changed = mode.changed() => { changed.map_err(|_| unavailable())?; }
+			output = &mut future => {
+				control.checkpoint().await?;
+				return Ok(output);
+			}
+		}
 	}
 }
 

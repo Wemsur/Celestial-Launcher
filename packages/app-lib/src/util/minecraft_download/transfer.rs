@@ -1,6 +1,6 @@
 //! Verified, identity-encoded transfers. Workers own independent file handles and never
 //! call the user's FnMut; this future is the only progress/journal coordinator.
-use super::{journal::{self, Journal, Range}, transport::{ResponseLease, Transport}, types::{ContentKind, Failure, FailureKind, Integrity, Route}};
+use super::{journal::{self, Journal, Range}, transport::{RequestContext, ResponseLease, Transport}, types::{ContentKind, Failure, FailureKind, Integrity, Route}};
 use crate::util::{content_hash::{hash_file, temporary_file}, fetch::{DownloadedFile, FetchProgressFn, FetchSemaphore, sha1_file_async}};
 use futures::{stream::FuturesUnordered, StreamExt};
 use reqwest::{header::{self, HeaderMap, HeaderValue}, StatusCode};
@@ -35,6 +35,7 @@ pub struct Receipt {
 	pub resumed_bytes: u64,
 }
 fn protocol(message: impl Into<String>) -> Failure { Failure::new(FailureKind::Protocol, message) }
+fn range_unsupported(message: impl Into<String>) -> Failure { Failure::new(FailureKind::RangeUnsupported, message) }
 fn invalid(message: impl Into<String>) -> Failure { Failure::new(FailureKind::Integrity, message) }
 fn network(error: impl std::fmt::Display) -> Failure { Failure::new(FailureKind::Network, error.to_string()) }
 
@@ -84,16 +85,16 @@ fn content_range(value: &str) -> Option<(u64, u64, u64)> {
 	(start < end && end <= total).then_some((start, end, total))
 }
 fn validate_range(status: StatusCode, headers: &HeaderMap, start: u64, end: u64, size: u64) -> Result<(), Failure> {
-	if status != StatusCode::PARTIAL_CONTENT || !identity(headers) { return Err(protocol("range ignored or encoded; discard generation")); }
+	if status != StatusCode::PARTIAL_CONTENT || !identity(headers) { return Err(range_unsupported("range ignored or encoded; discard generation")); }
 	if headers.get_all(header::ETAG).iter().count() > 1 || headers.get_all(header::CONTENT_LENGTH).iter().count() > 1 {
-		return Err(protocol("ambiguous range validator or length"));
+		return Err(range_unsupported("ambiguous range validator or length"));
 	}
 	let mut values = headers.get_all(header::CONTENT_RANGE).iter();
 	let value = values.next().and_then(|v| v.to_str().ok()).and_then(content_range);
-	if values.next().is_some() || value != Some((start, end, size)) { return Err(protocol("Content-Range does not match requested half-open interval")); }
+	if values.next().is_some() || value != Some((start, end, size)) { return Err(range_unsupported("Content-Range does not match requested half-open interval")); }
 	if let Some(length) = headers.get(header::CONTENT_LENGTH) {
 		if length.to_str().ok().and_then(|s| s.parse::<u64>().ok()) != Some(end - start) {
-			return Err(protocol("range Content-Length mismatch"));
+			return Err(range_unsupported("range Content-Length mismatch"));
 		}
 	}
 	Ok(())
@@ -206,6 +207,7 @@ async fn emit(sender: &mpsc::Sender<Event>, event: Event) -> Result<(), Failure>
 pub async fn download(
 	transport: &Transport, route: &Route, integrity: &Integrity, global: &FetchSemaphore,
 	staging: &Path, progress: Option<&mut FetchProgressFn<'_>>, alternative_rate: Option<&AtomicU64>, mode: AttemptMode,
+	context: &RequestContext<'_>,
 ) -> Result<Receipt, Failure> {
 	checkpoint().await?;
 	fs::create_dir_all(staging).await.map_err(journal::local)?;
@@ -217,6 +219,7 @@ pub async fn download(
 		last_report: Duration::ZERO, authority: route.authority(), range_elapsed: [Duration::ZERO; 4],
 		meter: Meter::default(), size: integrity.size, alternative: alternative_rate,
 	};
+	let mut prior_kind = None;
 	let result = async {
 	let use_ranges = mode.uses_ranges(integrity);
 	let mut resumed = 0;
@@ -226,13 +229,13 @@ pub async fn download(
 				resumed += range.committed;
 				coordinator.covered(range.start, range.cursor()).await?;
 			}
-			let result = ranged(transport, route, global, &mut journal, &mut coordinator).await;
+			let result = ranged(transport, route, global, &mut journal, &mut coordinator, context).await;
 			match result {
 				Ok(authority) => {
 					let hashes = match verify(&journal.path, integrity).await {
 						Ok(hashes) => hashes,
 						Err(mut error) => {
-							if error.kind != FailureKind::Cancelled { journal.clear().await?; }
+							if error.kind == FailureKind::Integrity { journal.clear().await?; }
 							error.authority = Some(authority);
 							return Err(error);
 						}
@@ -247,7 +250,8 @@ pub async fn download(
 						authority, elapsed: coordinator.elapsed, network_bytes: coordinator.network, resumed_bytes: resumed,
 					});
 				}
-				Err(error) if error.kind == FailureKind::Protocol => {
+				Err(error) if error.kind == FailureKind::RangeUnsupported => {
+					prior_kind = Some(error.kind);
 					// ranged() has dropped every body future (and BudgetGuard) before this point.
 					journal.clear().await?;
 					resumed = 0;
@@ -256,7 +260,7 @@ pub async fn download(
 			}
 		}
 	}
-	let (temporary, authority) = single(transport, route, integrity, global, staging, &mut coordinator, mode).await?;
+	let (temporary, authority) = single(transport, route, integrity, global, staging, &mut coordinator, mode, context).await?;
 	let hashes = verify(&temporary, integrity).await
 		.map_err(|mut failure| { failure.authority = Some(authority.clone()); failure })?;
 	Ok(Receipt {
@@ -264,14 +268,14 @@ pub async fn download(
 		authority, elapsed: coordinator.elapsed, network_bytes: coordinator.network, resumed_bytes: resumed,
 	})
 	}.await;
-	result.map_err(|mut failure: Failure| { failure.network_bytes = coordinator.network; failure })
+	result.map_err(|mut failure: Failure| { failure.network_bytes = coordinator.network; failure.prior_kind = prior_kind; failure })
 }
 
 async fn single(
 	transport: &Transport, route: &Route, integrity: &Integrity, global: &FetchSemaphore,
-	staging: &Path, coordinator: &mut Coordinator<'_, '_, '_>, mode: AttemptMode,
+	staging: &Path, coordinator: &mut Coordinator<'_, '_, '_>, mode: AttemptMode, context: &RequestContext<'_>,
 ) -> Result<(tempfile::TempPath, String), Failure> {
-	let lease = transport.send_with_pool(route, identity_headers(), global, mode.fresh_pool()).await?;
+	let lease = transport.send_with_pool(route, identity_headers(), global, mode.fresh_pool(), context).await?;
 	let ResponseLease { response, elapsed, _budget } = lease;
 	let authority = response.url().host_str().unwrap_or_default().to_ascii_lowercase();
 	coordinator.authority.clone_from(&authority);
@@ -296,7 +300,7 @@ async fn single(
 	loop {
 		let (next, wait) = network_step(stream.next()).await?;
 		let Some(chunk) = next else { coordinator.observed(0, wait)?; break };
-		let chunk = chunk.map_err(|_| network("download body read failed"))?;
+		let chunk = chunk.map_err(|error| transport.body_failure(&error, &authority))?;
 		coordinator.observed(chunk.len() as u64, wait)?;
 		let end = written.checked_add(chunk.len() as u64).ok_or_else(|| invalid("body size overflow"))?;
 		if limit.is_some_and(|limit| end > limit) { return Err(invalid("body exceeds size limit")); }
@@ -315,7 +319,7 @@ async fn single(
 
 async fn ranged(
 	transport: &Transport, route: &Route, global: &FetchSemaphore,
-	journal: &mut Journal, coordinator: &mut Coordinator<'_, '_, '_>,
+	journal: &mut Journal, coordinator: &mut Coordinator<'_, '_, '_>, context: &RequestContext<'_>,
 ) -> Result<String, Failure> {
 	let size = coordinator.size.expect("range size");
 	let pending: Vec<_> = journal.ranges.iter().enumerate().filter(|(_, range)| range.cursor() < range.end).map(|(index, range)| (index, range.clone())).collect();
@@ -324,7 +328,7 @@ async fn ranged(
 	let path = journal.path.clone();
 	// This is the first real segment, not a probe. Never await another request
 	// while holding its lease: put its body future in the same FuturesUnordered.
-	let first = transport.send(route, range_headers(first_range.cursor(), first_range.end, None), global).await?;
+	let first = transport.send(route, range_headers(first_range.cursor(), first_range.end, None), global, context).await?;
 	let authority = first.response.url().host_str().unwrap_or_default().to_ascii_lowercase();
 	validate_range(first.response.status(), first.response.headers(), first_range.cursor(), first_range.end, size)
 		.map_err(|mut failure| { failure.authority = Some(authority.clone()); failure })?;
@@ -339,7 +343,7 @@ async fn ranged(
 	// per-authority/global permits. No worker acquires a second nested permit.
 	for (index, range) in pending {
 		let lease = if index == first_index { first_lease.take() } else { None };
-		workers.push(segment(transport, route, global, &path, index, range, size, validator.clone(), lease, sender.clone()));
+		workers.push(segment(transport, route, global, &path, index, range, size, validator.clone(), lease, sender.clone(), context));
 	}
 	drop(sender);
 	let result = async {
@@ -351,7 +355,7 @@ async fn ranged(
 					Some(Event::Covered(start, end)) => coordinator.covered(start, end).await?,
 					Some(Event::Commit(index, committed, digest)) => {
 						let range = &mut journal.ranges[index];
-						if committed < range.committed || committed > range.end - range.start { return Err(protocol("invalid worker prefix")); }
+						if committed < range.committed || committed > range.end - range.start { return Err(Failure::new(FailureKind::Local, "invalid worker prefix")); }
 						range.committed = committed;
 						range.digest = digest;
 						journal.save().await?;
@@ -384,7 +388,7 @@ async fn ranged(
 async fn segment<'a>(
 	transport: &Transport, route: &Route, global: &'a FetchSemaphore, path: &Path,
 	index: usize, range: Range, size: u64, validator: Option<HeaderValue>,
-	first: Option<ResponseLease<'a>>, sender: mpsc::Sender<Event>,
+	first: Option<ResponseLease<'a>>, sender: mpsc::Sender<Event>, context: &RequestContext<'_>,
 ) -> Result<(), Failure> {
 	let mut file = OpenOptions::new().write(true).open(path).await.map_err(journal::local)?;
 	let mut hash = journal::prefix_hasher(path, range.start, range.committed).await?;
@@ -393,23 +397,23 @@ async fn segment<'a>(
 	checkpoint().await?;
 	let lease = match first {
 		Some(lease) => lease,
-		None => transport.send(route, range_headers(cursor, range.end, validator.as_ref()), global).await?,
+		None => transport.send(route, range_headers(cursor, range.end, validator.as_ref()), global, context).await?,
 	};
 	let ResponseLease { response, elapsed, _budget } = lease;
 	let authority = response.url().host_str().unwrap_or_default().to_ascii_lowercase();
 	let result = async {
 		emit(&sender, Event::Network(index, 0, elapsed)).await?;
 		validate_range(response.status(), response.headers(), cursor, range.end, size)?;
-		if strong_etag(response.headers()) != validator { return Err(protocol("range validator changed")); }
+		if strong_etag(response.headers()) != validator { return Err(range_unsupported("range validator changed")); }
 		file.seek(std::io::SeekFrom::Start(cursor)).await.map_err(journal::local)?;
 		let mut stream = response.bytes_stream();
 		loop {
 			let (next, wait) = network_step(stream.next()).await?;
 			let Some(chunk) = next else { emit(&sender, Event::Network(index, 0, wait)).await?; break };
-			let chunk = chunk.map_err(|_| network("download body read failed"))?;
+			let chunk = chunk.map_err(|error| transport.body_failure(&error, &authority))?;
 			emit(&sender, Event::Network(index, chunk.len() as u64, wait)).await?;
 			let end = cursor.checked_add(chunk.len() as u64).ok_or_else(|| protocol("range body overflow"))?;
-			if end > range.end { return Err(protocol("range body exceeds its interval")); }
+			if end > range.end { return Err(range_unsupported("range body exceeds its interval")); }
 			file.write_all(&chunk).await.map_err(journal::local)?;
 			hash.update(&chunk);
 			emit(&sender, Event::Covered(cursor, end)).await?;
@@ -420,7 +424,7 @@ async fn segment<'a>(
 				synced = cursor;
 			}
 		}
-		if cursor != range.end { return Err(protocol("short range body")); }
+		if cursor != range.end { return Err(range_unsupported("short range body")); }
 		file.sync_data().await.map_err(journal::local)?;
 		emit(&sender, Event::Commit(index, cursor - range.start, hash.hexdigest())).await?;
 		Ok(())
@@ -429,7 +433,7 @@ async fn segment<'a>(
 	result.map_err(|mut failure: Failure| { failure.authority.get_or_insert(authority); failure })
 }
 
-async fn verify(path: &Path, integrity: &Integrity) -> Result<crate::util::content_hash::FileHashes, Failure> {
+pub(super) async fn verify(path: &Path, integrity: &Integrity) -> Result<crate::util::content_hash::FileHashes, Failure> {
 	checkpoint().await?;
 	let permit = crate::install::control::download_step(VALIDATORS.acquire()).await.map_err(Failure::cancelled)?.map_err(journal::local)?;
 	let (size, sha1) = crate::install::control::download_step(sha1_file_async(path)).await.map_err(Failure::cancelled)?.map_err(Failure::local)?;
@@ -549,6 +553,27 @@ fn validate_zip(path: &Path, size: u64) -> Result<(), Failure> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[test]
+	fn only_range_incompatibility_requests_single_stream_fallback() {
+		assert_eq!(validate_range(StatusCode::OK, &HeaderMap::new(), 0, 4, 8).unwrap_err().kind, FailureKind::RangeUnsupported);
+		assert_eq!(protocol("HTTP/2 protocol failure").kind, FailureKind::Protocol);
+		assert!(protocol("HTTP/2 protocol failure").retryable());
+	}
+
+	#[tokio::test]
+	async fn cache_validation_distinguishes_integrity_from_local_io() {
+		let directory = tempfile::tempdir().unwrap();
+		let path = directory.path().join("cached");
+		let mut integrity = Integrity { sha1: None, size: None, kind: ContentKind::Json };
+		assert!(super::super::validate_cached_file(&path, &integrity).await.is_err());
+		fs::write(&path, b"<html>bad</html>").await.unwrap();
+		assert!(!super::super::validate_cached_file(&path, &integrity).await.unwrap());
+		fs::write(&path, b"{}").await.unwrap();
+		assert!(super::super::validate_cached_file(&path, &integrity).await.unwrap());
+		integrity.kind = ContentKind::Jar;
+		assert!(!super::super::validate_cached_file(&path, &integrity).await.unwrap());
+	}
+
 	#[test]
 	fn recovery_uses_a_fresh_full_get_even_for_resumable_files() {
 		let integrity = Integrity { sha1: Some("a".repeat(40)), size: Some(RANGE_MIN * 2), kind: ContentKind::Jar };
