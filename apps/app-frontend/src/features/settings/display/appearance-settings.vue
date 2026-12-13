@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AppearanceSettingsLayout, Button, Checkbox, Input, injectAuth, injectUserPreferences, provideAppearanceSettings, Slider, Toggle, useSavable } from '@modrinth/ui'
+import { AppearanceSettingsLayout, Button, Checkbox, DropdownSelect, Input, injectAuth, injectUserPreferences, provideAppearanceSettings, Slider, Toggle, useSavable } from '@modrinth/ui'
 import { platform } from '@tauri-apps/plugin-os'
 import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppSettings } from '@/composables/use-app-settings'
@@ -8,7 +8,8 @@ import { injectAppSettingsModal } from '@/features/settings/app-settings-modal/c
 import { type AppSettings, get, set } from '@/helpers/settings'
 import BackgroundGrid from '../appearance/BackgroundGrid.vue'
 import EffectsModal from '../appearance/EffectsModal.vue'
-import { cloneAppearance, type Appearance, type BackgroundMedia } from '../appearance/model'
+import { cloneAppearance, hueModeLabels, type Appearance, type BackgroundMedia, type HueMode } from '../appearance/model'
+import { useBackgroundPalette } from '../appearance/use-background-palette'
 import { discardBackgrounds, ensureAppearanceLoaded, importBackground, pauseAppearanceRotation, previewAppearance, saveAppearance, useAppearance } from '../appearance/store'
 
 const theme = useTheme()
@@ -101,6 +102,13 @@ const resolvedTheme = computed(() => current.value.theme === 'system' ? (theme.n
 const freeColor = computed(() => resolvedTheme.value === 'customdark' || resolvedTheme.value === 'customlight')
 const selectedMedia = computed(() => current.value.appearance.media.find((m) => m.id === current.value.appearance.currentId))
 const { assets } = useAppearance()
+const hueModes = Object.keys(hueModeLabels) as HueMode[]
+const modeLabel = (mode: HueMode) => hueModeLabels[mode]
+const { palette, loading: extracting, failed: extractionFailed, retry: retryPalette } = useBackgroundPalette(() => {
+	const appearance = current.value.appearance
+	return appearance.autoHue.enabled && appearance.enabled ? selectedMedia.value?.id : null
+})
+const extracted = computed(() => palette.value?.[current.value.appearance.autoHue.mode])
 const usableMediaCount = computed(() => current.value.appearance.media.filter((m) => assets.value[m.id]).length)
 watch(loaded, (ready) => {
 	if (ready) current.value.appearance = cloneAppearance(config.value)
@@ -218,13 +226,56 @@ provideAppearanceSettings({
 </script>
 
 <template>
-	<AppearanceSettingsLayout>
+	<AppearanceSettingsLayout class="appearance-settings">
 		<template #before-advanced>
 			<section class="appearance-section">
 				<h2>全局主题色</h2>
-				<p>在支持自由配色的主题下设置全局主题色。可在“效果设置”中设置每张图片的主题色。</p>
-				<p v-if="selectedMedia && !selectedMedia.inheritHue" class="text-sm text-secondary">当前所选背景设有独立主题色，图片背景启用后生效。</p>
+				<p>未启用背景图片或无法自动取色时，使用以下手动色相。</p>
 				<label class="flex items-center gap-4"><input v-model.number="current.appearance.hue" aria-label="全局主题色色相" type="range" min="0" max="360" step="1" class="appearance-range appearance-hue-range" :disabled="!freeColor || !loaded || saving" /><output>{{ current.appearance.hue }}°</output></label>
+				<div class="mt-5 flex flex-col gap-3">
+					<div class="appearance-heading">
+						<div>
+							<span class="appearance-setting-title">从背景图片自动取色</span>
+							<p id="auto-hue-description" class="m-0 text-sm text-secondary">切换或轮换背景时自动调整主题色，不覆盖手动色相。</p>
+						</div>
+						<Toggle v-model="current.appearance.autoHue.enabled" aria-label="从背景图片自动取色" aria-describedby="auto-hue-description" :disabled="!loaded || saving" />
+					</div>
+					<div class="appearance-heading">
+						<div>
+							<span id="hue-mode-label" class="appearance-setting-title">取色方式</span>
+							<p id="hue-mode-description" class="m-0 text-sm text-secondary">也用于“效果设置 → 单图调整”中的一次性取色。</p>
+						</div>
+						<DropdownSelect
+							v-model="current.appearance.autoHue.mode"
+							:options="hueModes"
+							:display-name="modeLabel"
+							name="background-hue-mode"
+							aria-labelledby="hue-mode-label"
+							aria-describedby="hue-mode-description"
+							:disabled="!loaded || saving"
+							class="shrink-0"
+						/>
+					</div>
+					<div v-if="current.appearance.autoHue.enabled" class="flex flex-wrap items-center gap-2 text-sm" role="status">
+						<span class="appearance-setting-title">当前取色结果</span>
+						<span v-if="!current.appearance.enabled" class="text-secondary">开启背景图片后生效。</span>
+						<span v-else-if="!selectedMedia" class="text-secondary">请先选择背景图片。</span>
+						<span v-else-if="!assets[selectedMedia.id]" class="text-secondary">当前图片不可用，请重新导入或选择其他图片。</span>
+						<span v-else-if="extracting" class="text-secondary">正在取色…</span>
+						<template v-else-if="extractionFailed">
+							<span class="text-secondary">取色失败。</span>
+							<Button type="quiet" :disabled="saving" @click="retryPalette()">重试</Button>
+						</template>
+						<template v-else-if="extracted">
+							<span class="h-5 w-5 rounded-full" :style="{ backgroundColor: extracted.hex }" aria-hidden="true" />
+							<output>{{ extracted.hex }} · {{ extracted.hue }}°</output>
+						</template>
+						<span v-else class="text-secondary">图片中没有足够鲜明的颜色。</span>
+					</div>
+					<p v-if="selectedMedia?.hueSource === 'custom'" class="m-0 text-sm text-secondary">这张图片使用自定义色相 {{ selectedMedia.hue }}°，不跟随全局主题色。</p>
+					<p v-else-if="selectedMedia?.hueSource === 'fixed'" class="m-0 text-sm text-secondary">这张图片固定使用全局手动色相，不参与自动取色。</p>
+					<p v-if="!freeColor" class="m-0 text-sm text-secondary">当前主题不支持自由配色。切换到自由配色主题后生效。</p>
+				</div>
 			</section>
 			<section class="appearance-section">
 				<div class="appearance-heading"><div><h2>背景图片</h2><p>管理启动器背景图片，选择立即预览；保存后保留，重置可还原。</p></div><Toggle v-model="current.appearance.enabled" aria-label="启用背景图片" :disabled="!loaded || saving" /></div>
@@ -232,11 +283,11 @@ provideAppearanceSettings({
 				<BackgroundGrid :media="current.appearance.media" :selected="current.appearance.currentId" :busy="!loaded || importing || saving" @add="addFiles" @select="current.appearance.currentId = $event" @remove="remove" />
 				<Button v-if="removed.length" type="quiet" class="mt-3" @click="undoRemove">撤销删除（{{ removed.length }}）</Button>
 				<div class="mt-5 flex flex-col gap-3">
-					<Checkbox v-model="current.appearance.rotate" label="定时随机轮换" :disabled="usableMediaCount < 2 || !loaded || saving" />
+					<Checkbox v-model="current.appearance.rotate" label="定时随机轮换" label-class="appearance-setting-title" :disabled="usableMediaCount < 2 || !loaded || saving" />
 					<p v-if="usableMediaCount < 2" class="m-0 text-sm text-secondary">至少添加两张可用图片后才能轮换。</p>
-					<label class="flex items-center justify-between gap-4"><span>定时轮换间隔</span><span class="flex items-center gap-2"><Input v-model="intervalInput" wrapper-class="w-28" type="number" :min="1" :max="1440" :step="1" aria-label="定时轮换间隔（分钟）" :error="!intervalValid" :disabled="!current.appearance.rotate || !loaded || saving" />分钟</span></label>
-					<div class="appearance-heading"><div><span>图片视差效果</span><p id="parallax-description" class="m-0 text-sm text-secondary">背景随鼠标轻移，系统开启“减少动态效果”时自动停用。</p></div><Toggle v-model="current.appearance.parallax.enabled" aria-label="图片视差效果" aria-describedby="parallax-description" :disabled="!loaded || saving" /></div>
-					<div class="flex flex-col gap-2"><span>视差效果大小</span><Slider v-model="current.appearance.parallax.amount" size="small" :min="0" :max="20" :step="1" unit="px" aria-label="视差效果大小" :disabled="!loaded || saving" /></div>
+					<label class="flex items-center justify-between gap-4"><span class="appearance-setting-title">定时轮换间隔</span><span class="flex items-center gap-2"><Input v-model="intervalInput" wrapper-class="w-28" type="number" :min="1" :max="1440" :step="1" aria-label="定时轮换间隔（分钟）" :error="!intervalValid" :disabled="!current.appearance.rotate || !loaded || saving" />分钟</span></label>
+					<div class="appearance-heading"><div><span class="appearance-setting-title">图片视差效果</span><p id="parallax-description" class="m-0 text-sm text-secondary">背景随鼠标轻移，系统开启“减少动态效果”时自动停用。</p></div><Toggle v-model="current.appearance.parallax.enabled" aria-label="图片视差效果" aria-describedby="parallax-description" :disabled="!loaded || saving" /></div>
+					<div class="flex flex-col gap-2"><span class="appearance-setting-title">视差效果大小</span><Slider v-model="current.appearance.parallax.amount" size="small" :min="0" :max="20" :step="1" unit="px" aria-label="视差效果大小" :disabled="!loaded || saving" /></div>
 				</div>
 			</section>
 			<section class="appearance-section appearance-section-continuation">
@@ -255,7 +306,7 @@ provideAppearanceSettings({
 .appearance-section { margin-top: 2rem; border-top: 1px solid var(--color-divider); padding-top: 1.5rem; }
 .appearance-section-continuation { border-top: 0; }
 .appearance-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-h2 { margin: 0; font-size: 1.125rem; font-weight: 600; color: var(--color-contrast); }
+h2 { margin: 0; }
 p { margin-top: 0.25rem; }
 .appearance-error { color: var(--color-red); white-space: pre-line; }
 output { min-width: 3rem; font-variant-numeric: tabular-nums; }

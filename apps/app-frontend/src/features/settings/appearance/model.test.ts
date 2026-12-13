@@ -1,5 +1,74 @@
 import { describe, expect, it } from 'vitest'
-import { cloneAppearance, defaultAppearance, effectiveHue, effectVariables, parallaxTransform } from './model'
+import { cloneAppearance, defaultAppearance, effectiveHue, effectVariables, parallaxTransform, setHueSource, usesAutoHue, type BackgroundMedia } from './model'
+
+describe('background theme colors', () => {
+	const smart = { hex: '#00FF00', hue: 120 }
+	const dominant = { hex: '#0000FF', hue: 240 }
+	const vibrant = { hex: '#FF0000', hue: 0 }
+	const palette = { colors: [smart, dominant, vibrant], smart, dominant, vibrant }
+	function withBackground() {
+		const config = defaultAppearance()
+		const media: BackgroundMedia = { id: 'first', name: 'sample', kind: 'image', extension: 'png', hueSource: 'follow', customHueSet: false, hue: 38 }
+		config.media.push(media)
+		config.currentId = media.id
+		config.enabled = true
+		config.hue = 67
+		return { config, media }
+	}
+
+	it('applies each selection mode without overwriting the manual hue', () => {
+		const { config, media } = withBackground()
+		expect(usesAutoHue(config, media.id)).toBe(false)
+		expect(effectiveHue(config, media.id, true, palette)).toBe(67)
+		config.autoHue.enabled = true
+		expect(usesAutoHue(config, media.id)).toBe(true)
+		for (const mode of ['smart', 'dominant', 'vibrant'] as const) {
+			config.autoHue.mode = mode
+			expect(effectiveHue(config, media.id, true, palette)).toBe(palette[mode].hue)
+		}
+		expect(config.hue).toBe(67)
+		expect(media.customHueSet).toBe(false)
+		config.autoHue.enabled = false
+		expect(effectiveHue(config, media.id, true, palette)).toBe(67)
+	})
+
+	it('uses the manual hue for missing and neutral palettes or an inactive image', () => {
+		const { config, media } = withBackground()
+		config.autoHue.enabled = true
+		expect(effectiveHue(config)).toBe(67)
+		expect(effectiveHue(config, media.id, true, { colors: [], smart: null, dominant: null, vibrant: null })).toBe(67)
+		expect(effectiveHue(config, 'missing', true, palette)).toBe(67)
+		expect(effectiveHue(config, media.id, false, palette)).toBe(67)
+	})
+
+	it('keeps a custom hue across fixed and inherited overrides, including zero', () => {
+		const { config, media } = withBackground()
+		config.autoHue.enabled = true
+		setHueSource(media, 'custom', effectiveHue(config, media.id, true, palette))
+		expect(media.hue).toBe(120)
+		media.hue = 0
+		setHueSource(media, 'fixed', config.hue)
+		expect(usesAutoHue(config, media.id)).toBe(false)
+		expect(effectiveHue(config, media.id, true, palette)).toBe(67)
+		setHueSource(media, 'follow', config.hue)
+		expect(effectiveHue(config, media.id, true, palette)).toBe(120)
+		setHueSource(media, 'custom', 120)
+		expect(usesAutoHue(config, media.id)).toBe(false)
+		expect(effectiveHue(config, media.id, true, palette)).toBe(0)
+	})
+
+	it('previews the edited image independently of the current image and rotation', () => {
+		const { config, media } = withBackground()
+		config.autoHue.enabled = true
+		config.media.push({ ...media, id: 'second', hueSource: 'fixed' })
+		expect(effectiveHue(config, 'second', true, palette)).toBe(67)
+		expect(config.currentId).toBe('first')
+		expect(effectiveHue(config, config.currentId, true, palette)).toBe(120)
+		config.currentId = 'second'
+		expect(effectiveHue(config, config.currentId, true, palette)).toBe(67)
+		expect(config.revision).toBe(0)
+	})
+})
 
 describe('appearance effect model', () => {
 	it('defaults to optional four-pixel parallax without changing rotation', () => {
@@ -65,11 +134,11 @@ describe('appearance effect model', () => {
 		const config = defaultAppearance()
 		config.hue = 38
 		config.currentId = 'sample'
-		config.media.push({ id: 'sample', name: 'sample', kind: 'image', extension: 'png', inheritHue: false, customHueSet: true, hue: 0 })
+		config.media.push({ id: 'sample', name: 'sample', kind: 'image', extension: 'png', hueSource: 'custom', customHueSet: true, hue: 0 })
 		expect(effectiveHue(config)).toBe(38)
 		config.enabled = true
 		expect(effectiveHue(config)).toBe(0)
-		config.media[0].inheritHue = true
+		config.media[0].hueSource = 'follow'
 		expect(effectiveHue(config)).toBe(38)
 	})
 	it('keeps modal edits independent from the settings-page draft', () => {

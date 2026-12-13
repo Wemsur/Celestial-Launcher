@@ -1,5 +1,6 @@
 //! Local appearance document and managed background media. No account sync.
-use std::{collections::HashSet, io::{Cursor, Write}, path::{Path, PathBuf}};
+use std::{collections::HashSet, io::{Cursor, Read, Write}, path::{Path, PathBuf}};
+use super::appearance_palette::{self as palette, Palette};
 use image::{ImageFormat, ImageReader};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -12,6 +13,33 @@ static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 type Result<T> = std::result::Result<T, String>;
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum HueSource { Follow, Fixed, Custom }
+
+fn read_hue_source<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<HueSource, D::Error> {
+	#[derive(Deserialize)]
+	#[serde(untagged)]
+	enum Source { Current(HueSource), Legacy(bool) }
+	Ok(match Source::deserialize(deserializer)? {
+		Source::Current(source) => source,
+		Source::Legacy(true) => HueSource::Follow,
+		Source::Legacy(false) => HueSource::Custom,
+	})
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum HueMode {
+	#[default]
+	Smart,
+	Dominant,
+	Vibrant,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+struct AutoHue { enabled: bool, mode: HueMode }
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Media {
@@ -19,7 +47,8 @@ pub struct Media {
 	name: String,
 	kind: String,
 	extension: String,
-	inherit_hue: bool,
+	#[serde(alias = "inheritHue", deserialize_with = "read_hue_source")]
+	hue_source: HueSource,
 	#[serde(default)]
 	custom_hue_set: bool,
 	hue: u16,
@@ -76,6 +105,8 @@ pub struct Appearance {
 	current_id: Option<String>,
 	media: Vec<Media>,
 	hue: u16,
+	#[serde(default)]
+	auto_hue: AutoHue,
 	rotate: bool,
 	interval_minutes: u32,
 	#[serde(default)]
@@ -87,7 +118,8 @@ pub struct Appearance {
 impl Default for Appearance {
 	fn default() -> Self {
 		Self { version: 1, revision: 0, enabled: false, current_id: None, media: vec![], hue: 38,
-			rotate: false, interval_minutes: 15, parallax: Parallax::default(), image: ImageEffects::default(),
+			auto_hue: AutoHue::default(), rotate: false, interval_minutes: 15,
+			parallax: Parallax::default(), image: ImageEffects::default(),
 			window: WindowEffects::default(), surfaces: SurfaceEffects::default() }
 	}
 }
@@ -189,6 +221,72 @@ fn animated(bytes: &[u8], format: ImageFormat) -> bool {
 	}
 	false
 }
+const THUMBNAIL_WIDTH: u32 = 480;
+const THUMBNAIL_HEIGHT: u32 = 320;
+const MAX_THUMBNAIL_BYTES: usize = 2 * 1024 * 1024;
+const MAX_PALETTE_BYTES: usize = 8 * 1024;
+
+#[derive(Deserialize, Serialize)]
+struct PaletteCache {
+	version: u32,
+	palette: Palette,
+}
+
+fn read_bounded_file(path: &Path, limit: usize) -> Result<Vec<u8>> {
+	let metadata = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+	if !metadata.is_file() || metadata.len() > limit as u64 {
+		return Err("背景文件类型或大小无效".into());
+	}
+	let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+	let mut bytes = Vec::new();
+	file.take(limit as u64 + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+	if bytes.len() > limit { return Err("背景文件过大".into()); }
+	Ok(bytes)
+}
+
+fn read_palette(path: &Path) -> Option<Palette> {
+	let bytes = read_bounded_file(path, MAX_PALETTE_BYTES).ok()?;
+	let cache: PaletteCache = serde_json::from_slice(&bytes).ok()?;
+	(cache.version == palette::VERSION && cache.palette.valid()).then_some(cache.palette)
+}
+
+fn read_thumbnail(path: &Path) -> Result<image::DynamicImage> {
+	let bytes = read_bounded_file(path, MAX_THUMBNAIL_BYTES)?;
+	let mut reader = ImageReader::with_format(Cursor::new(bytes), ImageFormat::Png);
+	let mut limits = image::Limits::default();
+	limits.max_image_width = Some(THUMBNAIL_WIDTH);
+	limits.max_image_height = Some(THUMBNAIL_HEIGHT);
+	limits.max_alloc = Some(8 * 1024 * 1024);
+	reader.limits(limits);
+	reader.decode().map_err(|e| format!("背景缩略图解码失败：{e}"))
+}
+
+fn palette_for_media(root: &Path, id: &str, thumbnail: Option<&image::DynamicImage>) -> Result<Palette> {
+	let dir = media_dir(root, id)?;
+	let thumbnail_path = dir.join("thumbnail.png");
+	let regular = |path: &Path| std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file());
+	if !regular(&thumbnail_path) || !["jpg", "png", "webp"].iter().any(|ext| regular(&dir.join(format!("original.{ext}")))) {
+		return Err("背景图片或缩略图不可用".into());
+	}
+	let path = dir.join("palette.json");
+	if let Some(cached) = read_palette(&path) { return Ok(cached); }
+	let extracted = match thumbnail {
+		Some(image) => palette::extract(image),
+		None => palette::extract(&read_thumbnail(&thumbnail_path)?),
+	};
+	let cache = PaletteCache { version: palette::VERSION, palette: extracted };
+	let writable = match std::fs::symlink_metadata(&path) {
+		Ok(meta) => meta.is_file(),
+		Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+	};
+	if writable {
+		if let Ok(bytes) = serde_json::to_vec(&cache) {
+			let _ = atomic_write(&path, &bytes);
+		}
+	}
+	Ok(cache.palette)
+}
+
 fn import_bytes(root: &Path, bytes: &[u8], name: String) -> Result<Imported> {
 	if bytes.is_empty() || bytes.len() > MAX_BYTES { return Err("图片必须小于或等于 32 MiB".into()); }
 	let format = image::guess_format(bytes).map_err(|_| "无法识别图片格式")?;
@@ -202,14 +300,17 @@ fn import_bytes(root: &Path, bytes: &[u8], name: String) -> Result<Imported> {
 	reader.limits(limits);
 	let decoded = reader.decode().map_err(|e| format!("图片解码失败：{e}"))?;
 	let id: String = Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect();
-	let media = Media { id, name: name.chars().take(200).collect(), kind: "image".into(), extension: extension.into(), inherit_hue: true, custom_hue_set: false, hue: 38 };
+	let media = Media { id, name: name.chars().take(200).collect(), kind: "image".into(), extension: extension.into(), hue_source: HueSource::Follow, custom_hue_set: false, hue: 38 };
 	let dir = media_dir(root, &media.id)?;
 	std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-	let mut thumbnail = Cursor::new(Vec::new());
-	decoded.thumbnail(480, 320).write_to(&mut thumbnail, ImageFormat::Png).map_err(|e| e.to_string())?;
-	atomic_write(&dir.join("thumbnail.png"), thumbnail.get_ref())?;
+	let thumbnail = decoded.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
+	let mut encoded = Cursor::new(Vec::new());
+	thumbnail.write_to(&mut encoded, ImageFormat::Png).map_err(|e| e.to_string())?;
+	atomic_write(&dir.join("thumbnail.png"), encoded.get_ref())?;
 	atomic_write(&dir.join(format!("original.{extension}")), bytes)?;
-	Ok(Imported { asset: asset(root, &media)?, media })
+	let asset = asset(root, &media)?;
+	let _ = palette_for_media(root, &media.id, Some(&thumbnail));
+	Ok(Imported { asset, media })
 }
 async fn load_unlocked() -> Result<Appearance> {
 	if let Some(raw) = super::ui_settings_get(KEY).await? {
@@ -265,6 +366,13 @@ pub async fn appearance_assets() -> Result<Vec<Asset>> {
 	let root = root().await?;
 	// Missing files remain in the document; the UI renders removable error tiles.
 	Ok(config.media.iter().filter_map(|media| asset(&root, media).ok()).collect())
+}
+#[tauri::command]
+pub async fn appearance_palette(id: String) -> Result<Palette> {
+	let _lock = LOCK.lock().await;
+	let root = root().await?;
+	tauri::async_runtime::spawn_blocking(move || palette_for_media(&root, &id, None))
+		.await.map_err(|e| e.to_string())?
 }
 #[tauri::command]
 pub async fn appearance_import(bytes: Vec<u8>, name: String) -> Result<Imported> {
@@ -337,6 +445,22 @@ pub async fn appearance_window_effect(window: tauri::Window, enabled: bool) -> R
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[test]
+	fn legacy_hue_settings_keep_their_source_and_manual_value() {
+		let mut document = serde_json::to_value(Appearance::default()).unwrap();
+		document.as_object_mut().unwrap().remove("autoHue");
+		for (inherit, source) in [(true, "follow"), (false, "custom")] {
+			document["media"] = serde_json::json!([{
+				"id": "a".repeat(64), "name": "test", "kind": "image", "extension": "png",
+				"inheritHue": inherit, "hue": 0
+			}]);
+			let loaded: Appearance = serde_json::from_value(document.clone()).unwrap();
+			let saved = serde_json::to_value(loaded).unwrap();
+			assert_eq!(saved["autoHue"], serde_json::json!({ "enabled": false, "mode": "smart" }));
+			assert_eq!(saved["media"][0]["hueSource"], source);
+			assert_eq!(saved["media"][0]["hue"], 0);
+		}
+	}
 	#[test]
 	fn rejects_traversal_and_invalid_settings() {
 		assert!(!valid_id("../original.png"));
@@ -433,11 +557,74 @@ mod tests {
 		}
 	}
 	#[test]
+	fn hue_modes_and_overrides_round_trip() {
+		let mut document = serde_json::to_value(Appearance::default()).unwrap();
+		for (mode, source) in [("smart", "follow"), ("dominant", "fixed"), ("vibrant", "custom")] {
+			document["autoHue"] = serde_json::json!({ "enabled": true, "mode": mode });
+			document["media"] = serde_json::json!([{
+				"id": "b".repeat(64), "name": "test", "kind": "image", "extension": "png",
+				"hueSource": source, "customHueSet": true, "hue": 0
+			}]);
+			let loaded: Appearance = serde_json::from_value(document.clone()).unwrap();
+			validate(&loaded).unwrap();
+			assert_eq!(serde_json::to_value(loaded).unwrap(), document);
+		}
+	}
+
+	#[test]
+	fn imports_cache_palettes_and_rebuild_invalid_entries_from_the_thumbnail() {
+		let root = tempfile::tempdir().unwrap();
+		let image = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(16, 16, image::Rgb([255, 0, 0])));
+		let mut bytes = Cursor::new(Vec::new());
+		image.write_to(&mut bytes, ImageFormat::Png).unwrap();
+		let imported = import_bytes(root.path(), bytes.get_ref(), "red.png".into()).unwrap();
+		let id = &imported.media.id;
+		let path = media_dir(root.path(), id).unwrap().join("palette.json");
+		let expected = read_palette(&path).unwrap();
+		assert_ne!(expected, Palette::default());
+		let other = image::DynamicImage::new_rgb8(1, 1);
+		assert_eq!(palette_for_media(root.path(), id, Some(&other)).unwrap(), expected);
+		std::fs::remove_file(&path).unwrap();
+		assert_eq!(palette_for_media(root.path(), id, None).unwrap(), expected);
+		let stale = PaletteCache { version: palette::VERSION + 1, palette: Palette::default() };
+		let mut invalid = serde_json::to_value(PaletteCache { version: palette::VERSION, palette: Palette::default() }).unwrap();
+		invalid["palette"]["colors"] = serde_json::json!([{ "hex": "#FF0000", "hue": 999 }]);
+		for broken in [b"{".to_vec(), serde_json::to_vec(&stale).unwrap(), serde_json::to_vec(&invalid).unwrap(), vec![0; MAX_PALETTE_BYTES + 1]] {
+			atomic_write(&path, &broken).unwrap();
+			assert!(read_palette(&path).is_none());
+			assert_eq!(palette_for_media(root.path(), id, None).unwrap(), expected);
+			assert_eq!(read_palette(&path).unwrap(), expected);
+		}
+		assert_eq!(std::fs::read(imported.asset.original).unwrap(), *bytes.get_ref());
+	}
+
+	#[test]
+	fn palette_requires_managed_media_and_bounded_thumbnails() {
+		let root = tempfile::tempdir().unwrap();
+		assert!(palette_for_media(root.path(), "../thumbnail.png", None).is_err());
+		let id = "c".repeat(64);
+		let dir = media_dir(root.path(), &id).unwrap();
+		std::fs::create_dir(&dir).unwrap();
+		assert!(palette_for_media(root.path(), &id, None).is_err());
+		atomic_write(&dir.join("original.png"), b"original").unwrap();
+		let thumbnail = dir.join("thumbnail.png");
+		let mut wide = Cursor::new(Vec::new());
+		image::DynamicImage::new_rgb8(THUMBNAIL_WIDTH + 1, 1).write_to(&mut wide, ImageFormat::Png).unwrap();
+		for invalid in [b"invalid".to_vec(), wide.into_inner(), vec![0; MAX_THUMBNAIL_BYTES + 1]] {
+			atomic_write(&thumbnail, &invalid).unwrap();
+			assert!(palette_for_media(root.path(), &id, None).is_err());
+			assert!(!dir.join("palette.json").exists());
+		}
+	}
+
+	#[test]
 	fn imports_are_deduplicated_and_preserve_bytes() {
 		let root = tempfile::tempdir().unwrap();
 		let mut bytes = Cursor::new(Vec::new());
 		image::DynamicImage::new_rgb8(8, 8).write_to(&mut bytes, ImageFormat::Png).unwrap();
 		let first = import_bytes(root.path(), bytes.get_ref(), "a.png".into()).unwrap();
+		let cache = media_dir(root.path(), &first.media.id).unwrap().join("palette.json");
+		assert_eq!(read_palette(&cache), Some(Palette::default()));
 		let second = import_bytes(root.path(), bytes.get_ref(), "b.png".into()).unwrap();
 		assert_eq!(first.media.id, second.media.id);
 		assert_eq!(std::fs::read(first.asset.original).unwrap(), *bytes.get_ref());

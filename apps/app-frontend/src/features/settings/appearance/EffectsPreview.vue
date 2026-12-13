@@ -3,7 +3,8 @@ import { EyeIcon, EyeOffIcon } from '@modrinth/assets'
 import { IconButton } from '@modrinth/ui'
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch, type CSSProperties } from 'vue'
 import BackgroundScene from './BackgroundScene.vue'
-import { effectVariables, effectiveHue, paletteVariables, type Appearance } from './model'
+import { effectVariables, effectiveHue, paletteVariables, usesAutoHue, type Appearance } from './model'
+import { useBackgroundPalette } from './use-background-palette'
 import { useAppearance } from './store'
 const props = defineProps<{ config: Appearance; mediaId: string | null; theme: string }>()
 const { assets } = useAppearance()
@@ -13,11 +14,18 @@ const vars = ref<CSSProperties>({})
 const scale = ref(0.4)
 const showBackground = ref(true)
 const source = computed(() => showBackground.value && props.mediaId ? assets.value[props.mediaId]?.original : undefined)
-const hue = computed(() => ['customlight', 'customdark'].includes(props.theme) ? effectiveHue(props.config, props.mediaId, !!source.value) : props.config.hue)
+const freeColor = computed(() => props.theme === 'customlight' || props.theme === 'customdark')
+const { palette: imagePalette } = useBackgroundPalette(() =>
+	freeColor.value && source.value && usesAutoHue(props.config, props.mediaId) ? props.mediaId : null,
+)
+const hue = computed(() => freeColor.value
+	? effectiveHue(props.config, props.mediaId, !!source.value, imagePalette.value)
+	: props.config.hue,
+)
 const previewConfig = computed(() => ({
 	...props.config,
-	window: { ...props.config.window, tint: ['customlight', 'customdark'].includes(props.theme) ? props.config.window.tint : 0 },
-	surfaces: { ...props.config.surfaces, tint: ['customlight', 'customdark'].includes(props.theme) ? props.config.surfaces.tint : 0 },
+	window: { ...props.config.window, tint: freeColor.value ? props.config.window.tint : 0 },
+	surfaces: { ...props.config.surfaces, tint: freeColor.value ? props.config.surfaces.tint : 0 },
 }))
 const previewStyle = computed(() => ({
 	...vars.value, ...effectVariables(previewConfig.value, true, true),
@@ -40,7 +48,7 @@ onBeforeUnmount(() => observer?.disconnect())
 <template>
 	<div class="preview-column">
 		<div class="mb-2 flex items-center justify-between gap-3">
-			<p class="m-0 font-semibold">效果预览</p>
+			<p class="appearance-setting-title m-0">效果预览</p>
 			<IconButton
 				v-tooltip="'预览背景图片'"
 				label="预览背景图片"

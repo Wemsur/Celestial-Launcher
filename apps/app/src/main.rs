@@ -21,6 +21,7 @@ mod automation;
 
 mod api;
 mod appearance;
+mod appearance_palette;
 mod update_security;
 
 #[cfg(feature = "updater")]
@@ -837,6 +838,7 @@ fn main() {
             restart_app,
             appearance::appearance_load,
             appearance::appearance_assets,
+            appearance::appearance_palette,
             appearance::appearance_import,
             appearance::appearance_save,
             appearance::appearance_discard,

@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { useQueryClient } from '@tanstack/vue-query'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useTheme } from '@/composables/use-theme'
 import BackgroundScene from './BackgroundScene.vue'
-import { effectVariables, effectiveHue, paletteVariables } from './model'
+import { effectVariables, effectiveHue, paletteVariables, usesAutoHue } from './model'
+import { backgroundPaletteOptions, useBackgroundPalette } from './use-background-palette'
 import { applyWindowMaterial, ensureAppearanceLoaded, setRuntimeBackground, useAppearance } from './store'
 
 const { renderedConfig: config, assets, windowActive, pauseCount, previewing } = useAppearance()
@@ -11,6 +13,11 @@ const theme = useTheme()
 const displayed = ref<{ id: string; source: string } | null>(null)
 const imageActive = computed(() => config.value.enabled && !!displayed.value)
 const active = computed(() => imageActive.value || windowActive.value)
+const supportsHue = computed(() => theme.active === 'customdark' || theme.active === 'customlight')
+const { palette: imagePalette } = useBackgroundPalette(() => {
+	const id = displayed.value?.id ?? null
+	return supportsHue.value && imageActive.value && usesAutoHue(config.value, id) ? id : null
+})
 let generation = 0
 let disposed = false
 let deadline = Date.now() + config.value.intervalMinutes * 60_000
@@ -45,7 +52,11 @@ function shuffled(ids: string[]) {
 	}
 	return result
 }
-async function preload(source: string): Promise<boolean> {
+const queryClient = useQueryClient()
+async function preload(id: string, source: string): Promise<boolean> {
+	if (supportsHue.value && usesAutoHue(config.value, id)) {
+		void queryClient.prefetchQuery(backgroundPaletteOptions(id))
+	}
 	return new Promise((resolve) => {
 		const img = new Image()
 		const timeout = setTimeout(() => { img.src = ''; resolve(false) }, 15_000)
@@ -59,7 +70,7 @@ async function loadCurrent() {
 	if (!config.value.enabled) { displayed.value = null; syncAppearance(); return }
 	const id = config.value.currentId
 	const source = id ? assets.value[id]?.original : undefined
-	if (id && source && await preload(source)) {
+	if (id && source && await preload(id, source)) {
 		if (token !== generation || disposed) return
 		displayed.value = { id, source }
 	} else if (token === generation && !disposed) {
@@ -72,8 +83,10 @@ async function loadCurrent() {
 }
 function syncAppearance() {
 	const body = document.body
-	const freeColor = theme.active === 'customdark' || theme.active === 'customlight'
-	const hue = freeColor ? effectiveHue(config.value, displayed.value?.id ?? null, imageActive.value) : config.value.hue
+	const freeColor = supportsHue.value
+	const hue = freeColor
+		? effectiveHue(config.value, displayed.value?.id ?? null, imageActive.value, imagePalette.value)
+		: config.value.hue
 	// Only custom palettes use hue-based surface colouring. Semantic colours stay untouched.
 	document.documentElement.style.setProperty('--brand-hue', String(hue))
 	const palette = paletteVariables(document.documentElement)
@@ -107,7 +120,7 @@ async function rotate() {
 		while (queue.length) {
 			const id = queue.shift()!
 			const source = assets.value[id]?.original
-			if (!source || !(await preload(source))) { console.warn('跳过无法加载的轮换背景', id); continue }
+			if (!source || !(await preload(id, source))) { console.warn('跳过无法加载的轮换背景', id); continue }
 			if (disposed || token !== generation || hidden || pauseCount.value || previewing.value || revision !== config.value.revision) return
 			await setRuntimeBackground(id, revision)
 			return
@@ -119,7 +132,7 @@ watch([() => config.value.currentId, () => config.value.enabled, assets], () => 
 watch(() => config.value.revision, () => { queue = []; resetDeadline() })
 watch(() => config.value.window.enabled, async (enabled) => { await applyWindowMaterial(enabled); if (!disposed) syncAppearance() })
 watch(config, syncAppearance, { deep: true, flush: 'post' })
-watch([() => theme.active, () => theme.hueValue, windowActive], syncAppearance, { flush: 'post' })
+watch([() => theme.active, () => theme.hueValue, windowActive, imagePalette], syncAppearance, { flush: 'post' })
 watch([pauseCount, previewing], ([paused, preview]) => { if (paused || preview) cancelTimer(); else resetDeadline() })
 onMounted(async () => {
 	document.addEventListener('visibilitychange', visibleCheck)

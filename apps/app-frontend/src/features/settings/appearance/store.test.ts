@@ -17,8 +17,11 @@ describe('reversible appearance preview', () => {
 		draft.hue = 120
 		draft.window.enabled = true
 		draft.image.blur = 24
+		draft.autoHue = { enabled: true, mode: 'vibrant' }
 		draft.parallax = { enabled: true, amount: 12 }
 		previewAppearance(draft)
+		expect(renderedConfig.value.autoHue).toEqual({ enabled: true, mode: 'vibrant' })
+		expect(config.value.autoHue).toEqual({ enabled: false, mode: 'smart' })
 		expect(renderedConfig.value.parallax).toEqual({ enabled: true, amount: 12 })
 		expect(config.value.parallax).toEqual({ enabled: false, amount: 4 })
 		expect(renderedConfig.value.hue).toBe(120)

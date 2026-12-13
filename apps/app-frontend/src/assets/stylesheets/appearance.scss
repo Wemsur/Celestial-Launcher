@@ -69,6 +69,14 @@ body.appearance-effects {
 	}
 	.v-popper--theme-tooltip .v-popper__inner { background-color: var(--appearance-tooltip); }
 }
+.appearance-settings h2,
+.appearance-setting-title {
+	font-size: 1.125rem;
+	font-weight: 600;
+	line-height: 1.5;
+	color: var(--color-contrast);
+}
+
 // This single grid rule is shared with the theme selector. auto-fill retains
 // column widths even when the background collection contains only one image.
 .appearance-media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); gap: var(--gap-lg); }
