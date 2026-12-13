@@ -161,6 +161,8 @@ public static class SandboxIdentity {
     $env:THESEUS_DB_BACKUP_DIR = $run.backupDir
     $env:CELESTIAL_AUTOMATION_GAME_DIR = $run.gameDir
     $env:WEBVIEW2_USER_DATA_FOLDER = $run.webviewDir
+    $env:CARGO_BUILD_BUILD_DIR = Join-Path $repo 'target'
+    $env:CARGO_TARGET_DIR = Join-Path $repo 'target\automation'
     foreach ($path in @($run.settingsDir, $run.backupDir, $run.gameDir, $run.webviewDir)) { [void][IO.Directory]::CreateDirectory($path) }
     Push-Location $repo
     try {
