@@ -1,0 +1,21 @@
+{
+  "repository": "https://github.com/hypothesi/mcp-server-tauri",
+  "license": "MIT",
+  "baselineTag": "v0.13.0",
+  "baselineRevision": "4451b2b1d1eb3a817674f60957e148224c24d3a8",
+  "securitySourceTag": "v0.13.3",
+  "securitySourceRevision": "c6e39bcca3600fc71efc2f22734d702b5b1db76d",
+  "securityBackports": [
+    "src/bridge.js: internal invoke readiness and dispatch; CSS.escape script IDs; accurate IPC-monitor availability",
+    "src/commands/execute_js.rs: JSON-encoded execId; internals-first result callback and upstream regression tests",
+    "src/websocket.rs: Origin and legacy-Origin rejection; JSON-encoded script IDs and CSS.escape selectors"
+  ],
+  "localChanges": [
+    "Retain Tauri 2 / webview2-com 0.38 / windows 0.61 baseline; do not import v0.13.3 dependency upgrades",
+    "Require debug automation mode and CELESTIAL_MCP_TOKEN from environment",
+    "Require fixed 127.0.0.1:9323; synchronously reserve listener during plugin setup; remove port discovery",
+    "Authenticate single Authorization Bearer header before WebSocket upgrade; bound handshake to five seconds",
+    "Bound page console log retention and suppress raw request/invalid JSON logging",
+    "Keep source, build metadata, default permissions and license only; do not execute upstream package scripts"
+  ]
+}

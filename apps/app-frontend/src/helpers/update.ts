@@ -3,6 +3,7 @@ import {invoke} from "@tauri-apps/api/core";
 import { listen } from '@tauri-apps/api/event'
 import { arch as osArch, type as osType } from '@tauri-apps/plugin-os'
 
+import { canRunSelfUpdates } from '@/app/runtime/update-policy'
 import { compareBetaTags, isBetaTag } from '@/helpers/beta-release'
 import { toError } from '@/helpers/errors'
 import { compareReleaseVersions } from '@/helpers/release-version'
@@ -179,6 +180,7 @@ export async function checkForUpdate(): Promise<{
     asset: ReleaseAsset
     source: UpdateSource
 } | null> {
+	if (!(await canRunSelfUpdates())) return null
 	const currentVersion = await getVersion()
 	const platform = currentPlatform()
 	const mode = testReleaseMode((await getSettings()).feature_flags)
@@ -307,6 +309,7 @@ export async function downloadAndRunRelease(
     version: string,
     sourceLabel?: string,
 ): Promise<void> {
+	if (!(await canRunSelfUpdates())) throw new Error('Self-updates are disabled by the native runtime policy')
     console.log(
         `[updater] 开始下载更新${sourceLabel ? `（源: ${sourceLabel}）` : ''}: ${assetUrl}`,
     )

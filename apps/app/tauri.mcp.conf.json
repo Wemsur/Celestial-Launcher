@@ -1,0 +1,43 @@
+{
+	"$schema": "https://schema.tauri.app/config/2",
+	"identifier": "CelestialLauncher.Automation",
+	"build": {
+		"devUrl": "http://localhost:8064",
+		"beforeDevCommand": "pnpm -w i18n:coverage && pnpm --filter @modrinth/app-frontend dev --mode automation"
+	},
+	"app": {
+		"windows": [
+			{
+				"label": "main",
+				"title": "Celestial Automation",
+				"create": false,
+				"titleBarStyle": "Overlay",
+				"hiddenTitle": true,
+				"fullscreen": false,
+				"height": 800,
+				"resizable": true,
+				"width": 1280,
+				"minHeight": 700,
+				"minWidth": 1100,
+				"visible": false,
+				"zoomHotkeysEnabled": false,
+				"decorations": false,
+				"dragDropEnabled": false,
+				"transparent": true
+			}
+		],
+		"security": {
+			"capabilities": [
+				"ads",
+				"core",
+				"plugins",
+				{
+					"identifier": "automation-mcp",
+					"local": true,
+					"windows": ["main"],
+					"permissions": ["mcp-bridge:default"]
+				}
+			]
+		}
+	}
+}

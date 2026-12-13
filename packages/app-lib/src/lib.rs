@@ -11,6 +11,7 @@ and launching Modrinth mod packs
 mod util;
 
 mod api;
+pub mod automation;
 mod error;
 mod event;
 pub mod install;

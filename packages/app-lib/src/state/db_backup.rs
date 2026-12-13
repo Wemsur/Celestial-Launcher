@@ -171,18 +171,23 @@ async fn open_read_only_db(db_path: &Path) -> crate::Result<SqliteConnection> {
 }
 
 pub fn app_db_backup_dir() -> crate::Result<PathBuf> {
-    if let Some(path) = std::env::var_os("THESEUS_DB_BACKUP_DIR") {
-        return Ok(PathBuf::from(path));
+    #[cfg(all(debug_assertions, feature = "test-automation"))]
+    return Ok(crate::automation::session()?.backup_dir.clone());
+    #[cfg(not(all(debug_assertions, feature = "test-automation")))]
+    {
+        if let Some(path) = std::env::var_os("THESEUS_DB_BACKUP_DIR") {
+            return Ok(PathBuf::from(path));
+        }
+
+        let base = dirs::data_local_dir().or_else(dirs::data_dir).ok_or(
+            ErrorKind::FSError(
+                "could not find valid data dir for app database backups"
+                    .to_string(),
+            ),
+        )?;
+
+        Ok(base.join("Modrinth").join("Backups").join("app-db"))
     }
-
-    let base = dirs::data_local_dir().or_else(dirs::data_dir).ok_or(
-        ErrorKind::FSError(
-            "could not find valid data dir for app database backups"
-                .to_string(),
-        ),
-    )?;
-
-    Ok(base.join("Modrinth").join("Backups").join("app-db"))
 }
 
 async fn has_user_tables(conn: &mut SqliteConnection) -> crate::Result<bool> {

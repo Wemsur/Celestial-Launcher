@@ -5,14 +5,13 @@ import { defineConfig } from 'vite'
 import svgLoader from 'vite-svg-loader'
 
 import tauriConf from '../app/tauri.conf.json'
+import automationConf from '../app/tauri.mcp.conf.json'
 
 const projectRootDir = resolve(__dirname)
 const appLibEnvDir = resolve(projectRootDir, '../../packages/app-lib')
 const apiClientSource = resolve(projectRootDir, '../../packages/api-client/src/index.ts')
 
-// The dev server's port, kept in one place: `tauri.conf.json`'s `devUrl` has to
-// name the same one, and the CSP served in dev has to allow its websocket.
-const serverPort = 8004
+// Derive the server and HMR ports from the matching Tauri configuration.
 
 // Load .env from app-lib manually instead of using Vite's envDir, which would auto-load .env.local and override values
 const envFilePath = resolve(appLibEnvDir, '.env')
@@ -31,7 +30,10 @@ if (existsSync(envFilePath)) {
 }
 
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+	const devUrl = new URL(mode === 'automation' ? automationConf.build.devUrl : tauriConf.build.devUrl)
+	const serverPort = Number(devUrl.port)
+	return {
 	css: {
 		preprocessorOptions: {
 			scss: {
@@ -117,4 +119,5 @@ export default defineConfig({
 		// produce sourcemaps for debug builds
 		sourcemap: !!process.env.TAURI_ENV_DEBUG, // eslint-disable-line turbo/no-undeclared-env-vars
 	},
+	}
 })

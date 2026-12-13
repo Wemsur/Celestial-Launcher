@@ -142,6 +142,7 @@ windows-core = { workspace = true }
 winreg = { workspace = true }
 
 [features]
+test-automation = []
 cli = ["dep:indicatif"]
 export-ts = ["dep:postcard-bindgen", "dep:ts-rs"]
 tauri = ["dep:postcard", "dep:tauri"]

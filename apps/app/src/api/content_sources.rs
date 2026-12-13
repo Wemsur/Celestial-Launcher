@@ -420,8 +420,10 @@ async fn open_download_window<R: tauri::Runtime>(
             _ => {}
         }
         true
-    })
-    .build()?;
+    });
+    #[cfg(all(debug_assertions, feature = "test-mcp"))]
+    let window = window.data_directory(theseus::automation::session()?.webview_dir.clone());
+    let window = window.build()?;
 
     window.request_user_attention(Some(UserAttentionType::Critical))?;
 

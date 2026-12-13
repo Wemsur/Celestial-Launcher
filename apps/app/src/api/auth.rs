@@ -116,8 +116,10 @@ async fn sign_in<R: Runtime>(
     .min_inner_size(500.0, 500.0)
     .inner_size(1000.0, 700.0)
     .focused(true)
-    .center()
-    .build()?;
+    .center();
+    #[cfg(all(debug_assertions, feature = "test-mcp"))]
+    let window = window.data_directory(theseus::automation::session()?.webview_dir.clone());
+    let window = window.build()?;
 
     window.request_user_attention(Some(UserAttentionType::Critical))?;
 

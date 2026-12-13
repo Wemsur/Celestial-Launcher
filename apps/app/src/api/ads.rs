@@ -518,8 +518,13 @@ pub async fn init_ads_window<R: Runtime>(
             #[cfg(not(windows))]
             let webview_url = WebviewUrl::External(AD_LINK.parse().unwrap());
 
+            let webview_builder = tauri::webview::WebviewBuilder::new("ads-window", webview_url);
+            #[cfg(all(debug_assertions, feature = "test-mcp"))]
+            let webview_builder = webview_builder
+                .data_directory(theseus::automation::session()?.webview_dir.clone());
+
             let webview = window.add_child(
-                tauri::webview::WebviewBuilder::new("ads-window", webview_url)
+                webview_builder
                     .initialization_script_for_all_frames(ads_consent_script)
                     // We use a standard Chrome user agent for compatibility with our ad provider,
                     // since Tauri is not recognized by ad providers by default.

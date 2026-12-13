@@ -34,6 +34,7 @@ tauri-plugin-deep-link = { workspace = true }
 tauri-plugin-dialog = { workspace = true }
 tauri-plugin-fs = { workspace = true }
 tauri-plugin-http = { workspace = true }
+tauri-plugin-mcp-bridge = { path = "../../tools/tauri-mcp/bridge", optional = true }
 tauri-plugin-opener = { workspace = true }
 tauri-plugin-os = { workspace = true }
 tauri-plugin-single-instance = { workspace = true }
@@ -89,6 +90,7 @@ default = ["custom-protocol"]
 # DO NOT remove this
 custom-protocol = ["tauri/custom-protocol"]
 export-app-events = ["theseus/export-ts"]
+test-mcp = ["dep:tauri-plugin-mcp-bridge", "theseus/test-automation"]
 # Carried from upstream Modrinth: the self-updater is disabled in this fork, but
 # the `#[cfg(feature = "updater")]` blocks stay in the tree. Declaring the flag
 # (never enabled) keeps those blocks compiled out without the unexpected-cfg lint.

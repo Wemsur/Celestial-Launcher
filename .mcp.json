@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "celestial-sandbox": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${CLAUDE_PROJECT_DIR}/tools/tauri-mcp/client/index.mjs"]
+    }
+  }
+}

@@ -76,6 +76,7 @@ import { saveWindowState, StateFlags } from '@tauri-apps/plugin-window-state'
 import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
+import { canRunSelfUpdates } from '@/app/runtime/update-policy'
 import { showModrinthImportSuggestion } from '@/app/runtime/modrinth-import-suggestion'
 import { useRouteLoading } from '@/app/runtime/use-route-loading'
 import { useSharedInstanceLockSync } from '@/app/runtime/use-shared-instance-lock-sync'
@@ -1965,6 +1966,7 @@ function showUpdateDownloadedPopup() {
 }
 
 async function checkCelestialUpdates() {
+	if (!(await canRunSelfUpdates())) return
     // 自更新的下载/安装（download_and_run_msi / install_cached_msi）目前是 Windows
     // NSIS/MSI 专用逻辑，暂时只在 Windows 上启用这套检查，避免 macOS/Linux 误触。
     if (type() !== 'windows') {

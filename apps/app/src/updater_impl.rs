@@ -21,6 +21,7 @@ pub async fn get_update_size<R: Runtime>(
     webview: Webview<R>,
     rid: ResourceId,
 ) -> Result<Option<u64>> {
+    theseus::automation::ensure_updates_allowed().map_err(anyhow::Error::msg)?;
     let update = webview.resources_table().get::<Update>(rid)?;
 
     let mut headers = update.headers.clone();
@@ -68,6 +69,7 @@ pub async fn enqueue_update_for_installation<R: Runtime>(
     webview: Webview<R>,
     rid: ResourceId,
 ) -> Result<()> {
+    theseus::automation::ensure_updates_allowed().map_err(anyhow::Error::msg)?;
     let pending_data = webview.state::<PendingUpdateData>().inner();
 
     let update = webview.resources_table().get::<Update>(rid)?;

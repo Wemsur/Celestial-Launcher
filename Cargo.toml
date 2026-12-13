@@ -1,5 +1,6 @@
 [workspace]
 resolver = "2"
+exclude = ["tools/tauri-mcp/bridge"]
 members = [
   "apps/app",
   "apps/app-playground",

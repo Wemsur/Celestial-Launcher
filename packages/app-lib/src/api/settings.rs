@@ -169,6 +169,7 @@ pub async fn inspect_game_data_directory(path: String) -> crate::Result<GameData
 
 pub async fn adopt_game_data_directory(path: String, source_closed: bool) -> crate::Result<()> {
     use anyhow::ensure;
+    ensure!(!crate::automation::is_active(), "Automation uses a fixed game data directory");
     ensure!(source_closed, "请先关闭 Modrinth App 和所有游戏");
     let state = State::get().await?;
     let _settings = state.synced_options.lock().await;
@@ -202,6 +203,14 @@ pub async fn get() -> crate::Result<Settings> {
 /// Sets entire settings
 #[tracing::instrument]
 pub async fn set(settings: Settings) -> crate::Result<()> {
+    #[cfg(all(debug_assertions, feature = "test-automation"))]
+    {
+        crate::automation::validate_game_path(settings.custom_dir.as_deref()
+            .ok_or_else(|| anyhow::anyhow!("Automation game directory cannot be cleared"))?)?;
+        if let Some(previous) = &settings.prev_custom_dir {
+            crate::automation::validate_game_path(previous)?;
+        }
+    }
     let state = State::get().await?;
     let _guard = state.synced_options.lock().await;
     let current_settings = Settings::get(&state.pool).await?;

@@ -29,6 +29,9 @@ pub async fn migrate_legacy_data<'a, E>(exec: E) -> crate::Result<()>
 where
     E: sqlx::Executor<'a, Database = sqlx::Sqlite> + Copy,
 {
+    if crate::automation::is_active() {
+        return Ok(());
+    }
     let mut settings = state::Settings::get(exec).await?;
 
     if settings.migrated {
@@ -658,6 +661,9 @@ struct LegacySettings {
 }
 
 pub(crate) fn has_legacy_installation() -> bool {
+    if crate::automation::is_active() {
+        return false;
+    }
     default_settings_dir().is_some_and(|path| match std::fs::symlink_metadata(path.join("settings.json")) {
         Err(error) => error.kind() != std::io::ErrorKind::NotFound,
         Ok(_) => true,

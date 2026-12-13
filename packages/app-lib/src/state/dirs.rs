@@ -41,26 +41,38 @@ impl DirectoryInfo {
     }
 
     pub fn default_config_dir_path() -> Option<PathBuf> {
-        let directory_name = if cfg!(debug_assertions) {
-            "Celestial - dev"
-        } else {
-            "Celestial"
-        };
-        Some(dirs::home_dir()?.join("Minecraft").join(directory_name))
+        #[cfg(all(debug_assertions, feature = "test-automation"))]
+        return crate::automation::session().ok().map(|session| session.game_dir.clone());
+        #[cfg(not(all(debug_assertions, feature = "test-automation")))]
+        {
+            let directory_name = if cfg!(debug_assertions) {
+                "Celestial - dev"
+            } else {
+                "Celestial"
+            };
+            Some(dirs::home_dir()?.join("Minecraft").join(directory_name))
+        }
     }
 
-	/// Resolves the settings directory without initializing state.
-	/// Runtime overrides take precedence; Debug builds default to a separate directory.
-	pub fn initial_settings_dir_path(app_identifier: &str) -> Option<PathBuf> {
-		Self::env_path("THESEUS_CONFIG_DIR").or_else(|| {
-			let directory_name = if cfg!(debug_assertions) {
-				format!("{app_identifier} - dev")
-			} else {
-				app_identifier.to_owned()
-			};
-			Some(dirs::data_dir()?.join(directory_name))
-		})
-	}
+    /// Resolves settings without initializing state; automation has no host fallback.
+    pub fn initial_settings_dir_path(app_identifier: &str) -> Option<PathBuf> {
+        #[cfg(all(debug_assertions, feature = "test-automation"))]
+        {
+            crate::automation::ensure_initialized(app_identifier).ok()?;
+            return Some(crate::automation::session().ok()?.settings_dir.clone());
+        }
+        #[cfg(not(all(debug_assertions, feature = "test-automation")))]
+        {
+            Self::env_path("THESEUS_CONFIG_DIR").or_else(|| {
+                let directory_name = if cfg!(debug_assertions) {
+                    format!("{app_identifier} - dev")
+                } else {
+                    app_identifier.to_owned()
+                };
+                Some(dirs::data_dir()?.join(directory_name))
+            })
+        }
+    }
 
     /// Get all paths needed for Theseus to operate properly
     #[tracing::instrument]
@@ -68,6 +80,11 @@ impl DirectoryInfo {
         config_dir: Option<String>,
         app_identifier: &str,
     ) -> crate::Result<Self> {
+        crate::automation::ensure_initialized(app_identifier)?;
+        #[cfg(all(debug_assertions, feature = "test-automation"))]
+        crate::automation::validate_game_path(
+            config_dir.as_deref().ok_or_else(|| anyhow::anyhow!("Automation game directory is missing"))?,
+        )?;
         let settings_dir = Self::initial_settings_dir_path(app_identifier)
             .ok_or(ErrorKind::FSError(
                 "could not find valid settings dir".to_string(),
@@ -244,6 +261,7 @@ impl DirectoryInfo {
     }
 
     /// Get path from environment variable
+    #[cfg(not(all(debug_assertions, feature = "test-automation")))]
     #[inline]
     fn env_path(name: &str) -> Option<PathBuf> {
         std::env::var_os(name).map(PathBuf::from)
@@ -266,6 +284,13 @@ impl DirectoryInfo {
         pool: &sqlx::SqlitePool,
         app_identifier: &str,
     ) -> crate::Result<()> {
+        #[cfg(all(debug_assertions, feature = "test-automation"))]
+        {
+            crate::automation::ensure_initialized(app_identifier)?;
+            for path in settings.custom_dir.iter().chain(settings.prev_custom_dir.iter()) {
+                crate::automation::validate_game_path(path)?;
+            }
+        }
         let initial = DirectoryInfo::initial_settings_dir_path(app_identifier)
             .ok_or(ErrorKind::FSError(
                 "could not find the app directory".to_string(),

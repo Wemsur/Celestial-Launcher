@@ -13,6 +13,12 @@ use tauri_plugin_fs::FsExt;
 use theseus::prelude::*;
 use std::fs;
 
+#[cfg(all(feature = "test-mcp", not(debug_assertions)))]
+compile_error!("test-mcp must never be enabled in a non-debug build");
+
+#[cfg(all(debug_assertions, feature = "test-mcp"))]
+mod automation;
+
 mod api;
 mod appearance;
 mod update_security;
@@ -86,12 +92,20 @@ fn show_window(app: tauri::AppHandle) {
 
 #[tauri::command]
 fn are_updates_enabled() -> bool {
+    if theseus::automation::is_active() {
+        return false;
+    }
 	cfg!(feature = "updater") && env::var("MODRINTH_EXTERNAL_UPDATE_PROVIDER").is_err()
 }
 
 #[tauri::command]
 fn is_dev() -> bool {
     cfg!(debug_assertions)
+}
+
+#[tauri::command]
+fn is_automation() -> bool {
+    theseus::automation::is_active()
 }
 
 // ── celestial.db 上的界面偏好存取 ──────────────────────────────────────────
@@ -166,6 +180,9 @@ struct CheckImportResponse {
 async fn check_for_import(
     _app_handle: tauri::AppHandle,
 ) -> Result<CheckImportResponse, String> {
+    if theseus::automation::is_active() {
+        return Ok(CheckImportResponse { should_show: false });
+    }
     let state = State::get().await.map_err(|error| error.to_string())?;
     let instances = theseus::libraries::list_instances_from_json(&state)
         .await.map_err(|error| error.to_string())?;
@@ -369,6 +386,7 @@ async fn save_ui_preferences(
 // msi静默安装
 #[tauri::command]
 async fn run_silent_msi(path: String) -> Result<(), String> {
+    theseus::automation::ensure_updates_allowed()?;
     std::process::Command::new("msiexec")
         .args(["/i", &path, "/qn", "/norestart"])
         .status()
@@ -382,6 +400,7 @@ async fn run_silent_msi(path: String) -> Result<(), String> {
 // 由前端解析。
 #[tauri::command]
 async fn fetch_release_metadata(url: String) -> Result<String, String> {
+    theseus::automation::ensure_updates_allowed()?;
     let parsed = url::Url::parse(&url)
         .map_err(|error| format!("Invalid release URL: {error}"))?;
     if parsed.scheme() != "https" {
@@ -422,6 +441,7 @@ async fn download_and_run_msi(
     asset_url: String,
     app_handle: tauri::AppHandle,
 ) -> Result<(), String> {
+    theseus::automation::ensure_updates_allowed()?;
     let parsed = url::Url::parse(&asset_url)
         .map_err(|error| format!("Invalid update URL: {error}"))?;
     if parsed.scheme() != "https" {
@@ -510,6 +530,7 @@ async fn download_and_run_msi(
 // 运行已验签的安装程序并退出 app
 #[tauri::command]
 async fn install_cached_msi(app_handle: tauri::AppHandle) -> Result<(), String> {
+    theseus::automation::ensure_updates_allowed()?;
     // Bound to a variable: `state()` hands back a temporary that the lock guard
     // borrows from, so chaining it straight into the guard drops the temporary
     // too early.
@@ -578,11 +599,34 @@ fn main() {
 
     let tauri_context = tauri::generate_context!();
 
+    #[cfg(all(debug_assertions, feature = "test-mcp"))]
+    if let Err(error) = theseus::automation::initialize(&tauri_context.config().identifier) {
+        eprintln!("Automation startup refused: {error:#}");
+        std::process::exit(1);
+    }
+    #[cfg(not(all(debug_assertions, feature = "test-mcp")))]
+    if tauri_context.config().identifier == "CelestialLauncher.Automation"
+        || env::var_os("CELESTIAL_AUTOMATION").is_some()
+    {
+        eprintln!("Automation startup requires the debug test-mcp build");
+        std::process::exit(1);
+    }
+
     let _log_guard = theseus::start_logger(&tauri_context.config().identifier);
 
     tracing::info!("Initialized tracing subscriber. Loading Modrinth App!");
 
     let mut builder = tauri::Builder::default();
+
+    #[cfg(all(debug_assertions, feature = "test-mcp"))]
+    {
+        builder = builder.plugin(
+            tauri_plugin_mcp_bridge::Builder::new()
+                .bind_address("127.0.0.1")
+                .base_port(9323)
+                .build(),
+        );
+    }
 
     #[cfg(target_os = "macos")]
     {
@@ -680,15 +724,26 @@ fn main() {
     let window_state_flags =
         window_state_flags | tauri_plugin_window_state::StateFlags::DECORATIONS;
 
+    #[cfg(not(all(debug_assertions, feature = "test-mcp")))]
+    let window_state_filename = "app-window-state.json".to_owned();
+    #[cfg(all(debug_assertions, feature = "test-mcp"))]
+    let window_state_filename = theseus::automation::session()
+        .expect("automation validated before builder setup")
+        .settings_dir.join("app-window-state.json")
+        .to_string_lossy().into_owned();
+
     builder = builder
         .plugin(
             tauri_plugin_window_state::Builder::default()
-                .with_filename("app-window-state.json")
+                .with_filename(window_state_filename)
                 .with_denylist(&["signin", "source-download"])
                 .with_state_flags(window_state_flags)
                 .build(),
         )
         .setup(|app| {
+            #[cfg(all(debug_assertions, feature = "test-mcp"))]
+            automation::create_main_window(app)?;
+
             #[cfg(target_os = "macos")]
             {
                 let payload = macos::deep_link::get_or_init_payload(app);
@@ -769,6 +824,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             initialize_state,
             is_dev,
+            is_automation,
+            #[cfg(all(debug_assertions, feature = "test-mcp"))]
+            automation::automation_status,
             are_updates_enabled,
             get_update_size,
             enqueue_update_for_installation,
@@ -847,7 +905,9 @@ fn main() {
                 }
 
                 #[cfg(feature = "updater")]
-                if matches!(&event, tauri::RunEvent::Exit) {
+                if matches!(&event, tauri::RunEvent::Exit)
+                    && !theseus::automation::is_active()
+                {
                     let update_data = app.state::<PendingUpdateData>().inner();
                     let should_restart = app
                         .state::<RestartAfterPendingUpdate>()

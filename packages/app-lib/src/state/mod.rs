@@ -323,6 +323,7 @@ impl State {
     async fn initialize_state(
         app_identifier: String,
     ) -> crate::Result<Arc<Self>> {
+        crate::automation::ensure_initialized(&app_identifier)?;
         tracing::info!("Connecting to app database");
         let settings_dir = DirectoryInfo::initial_settings_dir_path(
             &app_identifier,
@@ -340,6 +341,23 @@ impl State {
 
         tracing::info!("Fetching app settings");
         let mut settings = Settings::get(&pool).await?;
+        #[cfg(all(debug_assertions, feature = "test-automation"))]
+        {
+            let session = crate::automation::session()?;
+            for path in settings.custom_dir.iter().chain(settings.prev_custom_dir.iter()) {
+                crate::automation::validate_game_path(path)?;
+            }
+            for key in [crate::api::settings::PENDING_ADOPTION_KEY, "store_directory_move", "store_directory_move_copied"] {
+                anyhow::ensure!(content_store::setting(&pool, key).await?.is_none_or(|value| value.is_empty()), "Automation refuses pending directory moves or adoption");
+            }
+            settings.custom_dir = Some(session.game_dir.to_string_lossy().into_owned());
+            settings.prev_custom_dir.clone_from(&settings.custom_dir);
+            settings.update(&pool).await?;
+            crate::util::io::write(
+                session.settings_dir.join("plugins.json"),
+                br#"{"plugins":[],"plugins_enabled":false,"hot_reload":false}"#,
+            ).await?;
+        }
         if first_run
             && !settings.migrated
             && settings.custom_dir.is_none()
