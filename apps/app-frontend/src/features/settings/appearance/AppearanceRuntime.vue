@@ -145,7 +145,7 @@ onBeforeUnmount(() => {
 <template>
 	<Teleport to="body">
 		<div class="appearance-background-host">
-			<BackgroundScene :config="config" :source="imageActive ? displayed?.source : undefined" :window-active="windowActive" transition />
+			<BackgroundScene :config="config" :source="imageActive ? displayed?.source : undefined" :window-active="windowActive" transition interactive />
 		</div>
 	</Teleport>
 </template>

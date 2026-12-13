@@ -18,6 +18,7 @@ export interface Appearance {
 	hue: number
 	rotate: boolean
 	intervalMinutes: number
+	parallax: { enabled: boolean; amount: number }
 	image: { blur: number; opacity: number; contrast: number; brightness: number; noise: number; noiseScale: number }
 	window: { enabled: boolean; opacity: number; noise: number; noiseScale: number; tint: number }
 	surfaces: { chrome: number; page: number; controls: number; tint: number }
@@ -27,10 +28,21 @@ export const cloneAppearance = (value: Appearance): Appearance => JSON.parse(JSO
 export function defaultAppearance(): Appearance {
 	return {
 		version: 1, revision: 0, enabled: false, currentId: null, media: [], hue: 38,
-		rotate: false, intervalMinutes: 15,
+		rotate: false, intervalMinutes: 15, parallax: { enabled: false, amount: 4 },
 		image: { blur: 5, opacity: 85, contrast: 100, brightness: 100, noise: 0, noiseScale: 1 },
 		window: { enabled: false, opacity: 45, noise: 0, noiseScale: 1, tint: 0 },
 		surfaces: { chrome: 45, page: 60, controls: 60, tint: 30 },
+	}
+}
+export function parallaxTransform(width: number, height: number, amount: number, nx: number, ny: number) {
+	if (![width, height, amount, nx, ny].every(Number.isFinite) || width <= 0 || height <= 0 || amount <= 0) {
+		return { x: 0, y: 0, scale: 1 }
+	}
+	const shift = Math.min(amount, 20)
+	return {
+		x: -Math.max(-1, Math.min(1, nx)) * shift,
+		y: -Math.max(-1, Math.min(1, ny)) * shift,
+		scale: 1 + Math.max(2 * shift / width, 2 * shift / height),
 	}
 }
 export function effectiveHue(config: Appearance, id = config.currentId, imageActive = config.enabled): number {

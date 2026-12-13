@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AppearanceSettingsLayout, Button, Checkbox, Input, injectAuth, injectUserPreferences, provideAppearanceSettings, Toggle, useSavable } from '@modrinth/ui'
+import { AppearanceSettingsLayout, Button, Checkbox, Input, injectAuth, injectUserPreferences, provideAppearanceSettings, Slider, Toggle, useSavable } from '@modrinth/ui'
 import { platform } from '@tauri-apps/plugin-os'
 import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppSettings } from '@/composables/use-app-settings'
@@ -122,6 +122,8 @@ async function resetSettings() {
 }
 async function saveSettings() {
 	if (!intervalValid.value) { error.value = '定时轮换间隔须为 1～1440 的整数分钟'; return }
+	const parallaxAmount = current.value.appearance.parallax.amount
+	if (!Number.isFinite(parallaxAmount) || parallaxAmount < 0 || parallaxAmount > 20) { error.value = '视差效果大小须为 0～20 像素'; return }
 	error.value = ''
 	try { await save() } catch (cause) { error.value = String(cause) }
 }
@@ -233,6 +235,8 @@ provideAppearanceSettings({
 					<Checkbox v-model="current.appearance.rotate" label="定时随机轮换" :disabled="usableMediaCount < 2 || !loaded || saving" />
 					<p v-if="usableMediaCount < 2" class="m-0 text-sm text-secondary">至少添加两张可用图片后才能轮换。</p>
 					<label class="flex items-center justify-between gap-4"><span>定时轮换间隔</span><span class="flex items-center gap-2"><Input v-model="intervalInput" wrapper-class="w-28" type="number" :min="1" :max="1440" :step="1" aria-label="定时轮换间隔（分钟）" :error="!intervalValid" :disabled="!current.appearance.rotate || !loaded || saving" />分钟</span></label>
+					<div class="appearance-heading"><div><span>图片视差效果</span><p id="parallax-description" class="m-0 text-sm text-secondary">背景随鼠标轻移，系统开启“减少动态效果”时自动停用。</p></div><Toggle v-model="current.appearance.parallax.enabled" aria-label="图片视差效果" aria-describedby="parallax-description" :disabled="!loaded || saving" /></div>
+					<div class="flex flex-col gap-2"><span>视差效果大小</span><Slider v-model="current.appearance.parallax.amount" size="small" :min="0" :max="20" :step="1" unit="px" aria-label="视差效果大小" :disabled="!loaded || saving" /></div>
 				</div>
 			</section>
 			<section class="appearance-section appearance-section-continuation">

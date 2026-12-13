@@ -1,7 +1,31 @@
 import { describe, expect, it } from 'vitest'
-import { cloneAppearance, defaultAppearance, effectiveHue, effectVariables } from './model'
+import { cloneAppearance, defaultAppearance, effectiveHue, effectVariables, parallaxTransform } from './model'
 
 describe('appearance effect model', () => {
+	it('defaults to optional four-pixel parallax without changing rotation', () => {
+		const config = defaultAppearance()
+		expect(config.parallax).toEqual({ enabled: false, amount: 4 })
+		const draft = cloneAppearance(config)
+		draft.parallax.enabled = true
+		expect(config.parallax.enabled).toBe(false)
+		expect(draft.rotate).toBe(false)
+	})
+	it('calculates the minimum uniform overscan for both axes', () => {
+		for (const [width, height, amount] of [[1280, 720, 4], [400, 900, 20], [720, 720, 8]]) {
+			const result = parallaxTransform(width, height, amount, 1, -1)
+			expect(result.x).toBe(-amount)
+			expect(result.y).toBe(amount)
+			expect(result.scale).toBe(1 + Math.max(2 * amount / width, 2 * amount / height))
+			expect((result.scale - 1) * width / 2 + 1e-9).toBeGreaterThanOrEqual(amount)
+			expect((result.scale - 1) * height / 2 + 1e-9).toBeGreaterThanOrEqual(amount)
+		}
+	})
+	it('keeps the same overscan at the center and bounds invalid geometry and pointers', () => {
+		expect(parallaxTransform(1280, 720, 4, 0, 0).scale).toBe(parallaxTransform(1280, 720, 4, 1, 1).scale)
+		expect(parallaxTransform(100, 100, 4, 9, -9)).toEqual({ x: -4, y: 4, scale: 1.08 })
+		expect(parallaxTransform(0, 720, 4, 1, 1)).toEqual({ x: 0, y: 0, scale: 1 })
+		expect(parallaxTransform(100, 100, Number.NaN, 1, 1)).toEqual({ x: 0, y: 0, scale: 1 })
+	})
 	it('keeps all ordinary surfaces opaque without active effects', () => {
 		const config = defaultAppearance()
 		config.surfaces.controls = 0

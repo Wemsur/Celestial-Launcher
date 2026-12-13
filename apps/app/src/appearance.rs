@@ -63,6 +63,12 @@ impl Default for SurfaceEffects {
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct Parallax { enabled: bool, amount: f64 }
+impl Default for Parallax {
+	fn default() -> Self { Self { enabled: false, amount: 4. } }
+}
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Appearance {
 	version: u32,
 	revision: u64,
@@ -72,6 +78,8 @@ pub struct Appearance {
 	hue: u16,
 	rotate: bool,
 	interval_minutes: u32,
+	#[serde(default)]
+	parallax: Parallax,
 	image: ImageEffects,
 	window: WindowEffects,
 	surfaces: SurfaceEffects,
@@ -79,7 +87,7 @@ pub struct Appearance {
 impl Default for Appearance {
 	fn default() -> Self {
 		Self { version: 1, revision: 0, enabled: false, current_id: None, media: vec![], hue: 38,
-			rotate: false, interval_minutes: 15, image: ImageEffects::default(),
+			rotate: false, interval_minutes: 15, parallax: Parallax::default(), image: ImageEffects::default(),
 			window: WindowEffects::default(), surfaces: SurfaceEffects::default() }
 	}
 }
@@ -113,6 +121,7 @@ fn validate(config: &Appearance) -> Result<()> {
 		if !ids.insert(&media.id) { return Err("背景列表中包含重复图片".into()); }
 	}
 	if config.current_id.as_ref().is_some_and(|id| !ids.contains(id)) { return Err("当前背景不在图片列表内".into()); }
+	range(config.parallax.amount, 0., 20.)?;
 	range(config.image.blur, 0., 64.)?;
 	range(config.image.opacity, 0., 100.)?;
 	range(config.image.contrast, 50., 200.)?;
@@ -370,6 +379,57 @@ mod tests {
 		for value in [-1., 101., f64::NAN, f64::INFINITY] {
 			config.window.tint = value;
 			assert!(validate(&config).is_err());
+		}
+	}
+	#[test]
+	fn loads_older_appearance_with_parallax_defaults() {
+		let mut document = serde_json::to_value(Appearance::default()).unwrap();
+		document.as_object_mut().unwrap().remove("parallax");
+		document["revision"] = serde_json::json!(8);
+		document["enabled"] = serde_json::json!(true);
+		document["hue"] = serde_json::json!(212);
+		document["rotate"] = serde_json::json!(true);
+		document["image"]["opacity"] = serde_json::json!(73.);
+		let config: Appearance = serde_json::from_value(document.clone()).unwrap();
+		assert!(!config.parallax.enabled);
+		assert_eq!(config.parallax.amount, 4.);
+		assert!(validate(&config).is_ok());
+		let mut saved = serde_json::to_value(config).unwrap();
+		saved.as_object_mut().unwrap().remove("parallax");
+		assert_eq!(saved, document);
+	}
+	#[test]
+	fn parallax_round_trips_with_integer_and_fractional_amounts() {
+		for amount in [serde_json::json!(7), serde_json::json!(7.5)] {
+			let mut config = Appearance::default();
+			config.parallax = serde_json::from_value(serde_json::json!({
+				"enabled": true, "amount": amount,
+			})).unwrap();
+			assert!(validate(&config).is_ok());
+			let saved = serde_json::to_string(&config).unwrap();
+			let document: serde_json::Value = serde_json::from_str(&saved).unwrap();
+			assert_eq!(document["parallax"]["enabled"], true);
+			assert_eq!(document["parallax"]["amount"].as_f64(), Some(config.parallax.amount));
+			let loaded: Appearance = serde_json::from_str(&saved).unwrap();
+			assert!(loaded.parallax.enabled);
+			assert_eq!(loaded.parallax.amount, config.parallax.amount);
+			assert!(!loaded.rotate);
+			assert!(validate(&loaded).is_ok());
+		}
+	}
+	#[test]
+	fn validates_parallax_amount_even_when_disabled() {
+		let mut config = Appearance::default();
+		for enabled in [false, true] {
+			config.parallax.enabled = enabled;
+			for value in [0., 4., 7.5, 20.] {
+				config.parallax.amount = value;
+				assert!(validate(&config).is_ok());
+			}
+			for value in [-0.1, 20.1, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+				config.parallax.amount = value;
+				assert!(validate(&config).is_err());
+			}
 		}
 	}
 	#[test]
