@@ -1,5 +1,12 @@
 <template>
-	<div v-if="data">
+	<ProjectPageSkeleton
+		v-if="!projectReady"
+		:split-view-active="splitViewActive"
+		:failed="projectFailed"
+		:error-message="formatMessage(messages.loadError)"
+		@retry="retryProject"
+	/>
+	<div v-else-if="data">
 		<Teleport v-if="!splitViewActive" to="#sidebar-teleport-target">
 			<GameAwardsNomineeCard
 				v-if="gameAwardsNominee"
@@ -349,18 +356,12 @@ import {
 } from '@modrinth/ui'
 import { useQueryClient } from '@tanstack/vue-query'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import dayjs from 'dayjs'
-import relativeTime from 'dayjs/plugin/relativeTime'
 import { computed, onScopeDispose, ref, shallowRef, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { SwapIcon } from '@/assets/icons/index.js'
 import InstanceIndicator from '@/components/ui/InstanceIndicator.vue'
 import { MODRINTH_COLOR } from '@/content-sources/catalog'
-import {
-	fetchCachedServerStatus,
-	getFreshCachedServerStatus,
-} from '@/features/servers/queries'
 import { useAppEvent } from '@/composables/use-app-event'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
 import { useContentTranslation } from '@/composables/use-content-translation.ts'
@@ -375,31 +376,18 @@ import {
 	SPLIT_ROUTE_NAME_BY_SUBPAGE,
 	useSplitView,
 } from '@/composables/use-split-view.ts'
-import {
-	get_organization,
-	get_project,
-	get_project_v3,
-	get_team,
-	get_version,
-	get_version_many,
-} from '@/helpers/cache.js'
-import {
-	get as getInstance,
-	get_projects as getInstanceProjects,
-	getInstanceIconUrl,
-	kill,
-	list as listInstances,
-} from '@/helpers/instance'
+import ProjectPageSkeleton from '@/features/projects/project-page-skeleton.vue'
+import { useProjectPage } from '@/features/projects/use-project-page'
+import { fetchCachedServerStatus, getFreshCachedServerStatus } from '@/features/servers/queries'
+import { get_project_v3, get_version } from '@/helpers/cache.js'
+import { getInstanceIconUrl, kill, list as listInstances } from '@/helpers/instance'
 import { get_loader_versions as getLoaderManifest } from '@/helpers/metadata'
 import { get_by_instance_id } from '@/helpers/process'
-import { get_categories, get_game_versions, get_loaders } from '@/helpers/tags'
 import { getServerAddress } from '@/helpers/worlds'
 import { useServerInstallContent } from '@/platform/adapters/browse/server-install-content'
 import { injectContentInstall } from '@/providers/content-install'
 import { injectServerInstall } from '@/providers/server-install'
 import { provideBreadcrumbParent, useBreadcrumb } from '@/shared/breadcrumbs'
-
-dayjs.extend(relativeTime)
 
 const { handleError } = injectNotificationManager()
 const { install: installVersion } = injectContentInstall()
@@ -468,7 +456,8 @@ const messages = defineMessages({
 const { installingServerProjects, playServerProject, showAddServerToInstanceModal } =
 	injectServerInstall()
 const installing = ref(false)
-const data = shallowRef(null)
+const breadcrumbProject = shallowRef(null)
+const data = computed(() => projectResult.value?.project ?? null)
 
 const { translate: translateContent } = useContentTranslation()
 
@@ -520,7 +509,9 @@ const projectBreadcrumb = useBreadcrumb({
 	visual: () => {
 		const identifier = String(displayedProjectRoute.value.params.id ?? '')
 		const loadedProject =
-			data.value?.id === identifier || data.value?.slug === identifier ? data.value : undefined
+			breadcrumbProject.value?.id === identifier || breadcrumbProject.value?.slug === identifier
+				? breadcrumbProject.value
+				: undefined
 		const project = loadedProject ?? getProjectBreadcrumbSummary(identifier)
 		return {
 			type: 'image',
@@ -533,17 +524,8 @@ const projectBreadcrumb = useBreadcrumb({
 })
 provideBreadcrumbParent(projectBreadcrumb)
 
-const versions = shallowRef([])
-const members = shallowRef([])
-const categories = shallowRef([])
-const organization = shallowRef(null)
-const instance = ref(null)
-const instanceProjects = ref(null)
-
 const installed = ref(false)
 const installedVersion = ref(null)
-const isServerProject = ref(false)
-const projectV3 = shallowRef(null)
 const serverRequiredContent = shallowRef(null)
 const serverRecommendedVersion = shallowRef(null)
 const serverSupportedVersions = shallowRef([])
@@ -559,7 +541,44 @@ const serverInstallContent = useServerInstallContent({
 })
 
 serverInstallContent.watchServerContextChanges()
-await serverInstallContent.initServerContext()
+
+const {
+	result: projectResult,
+	ready: projectReady,
+	failed: projectFailed,
+	retry: retryProject,
+	captureRequest,
+} = useProjectPage({
+	request: () => ({
+		projectId: String(route.params.id ?? ''),
+		instanceId: typeof route.query.i === 'string' && route.query.i ? route.query.i : null,
+		contextKey: JSON.stringify([
+			serverInstallContent.serverIdQuery.value,
+			serverInstallContent.worldIdQuery.value,
+			serverInstallContent.browseFrom.value,
+		]),
+		active: isProjectDetailRoute(route),
+	}),
+	initializeContext: async () => {
+		await serverInstallContent.initServerContext()
+		const serverId = serverInstallContent.serverIdQuery.value
+		if (
+			serverId &&
+			(serverInstallContent.serverContextServerData.value?.server_id !== serverId ||
+				!serverInstallContent.effectiveServerWorldId.value)
+		) {
+			throw new Error('Missing server context')
+		}
+	},
+})
+const versions = computed(() => projectResult.value?.versions ?? [])
+const members = computed(() => projectResult.value?.members ?? [])
+const organization = computed(() => projectResult.value?.organization ?? null)
+const instance = computed(() => projectResult.value?.instance ?? null)
+const projectV3 = computed(() => projectResult.value?.projectV3 ?? null)
+const isServerProject = computed(() => projectV3.value?.minecraft_server != null)
+const allLoaders = computed(() => projectResult.value?.loaders ?? [])
+const allGameVersions = computed(() => projectResult.value?.gameVersions ?? [])
 
 const instanceFilters = computed(() => {
 	if (!instance.value) {
@@ -729,7 +748,7 @@ const installButtonInstalled = computed(() =>
 	serverProjectInstallContext.value ? serverProjectInstalled.value : installed.value,
 )
 const installButtonDisabled = computed(
-	() => installButtonInstalled.value || installButtonLoading.value,
+	() => !projectReady.value || installButtonInstalled.value || installButtonLoading.value,
 )
 const serverInstallLoading = computed(
 	() => !!data.value && installingServerProjects.value.includes(data.value.id),
@@ -813,24 +832,28 @@ function goToVersions() {
 	router.push(versionsHref.value)
 }
 
-const [allLoaders, allGameVersions] = await Promise.all([
-	get_loaders().catch(handleError).then(ref),
-	get_game_versions().catch(handleError).then(ref),
-])
-
 async function handleClickPlay() {
-	if (!isServerProject.value) return
-	await playServerProject(data.value.id).catch(handleError)
-	await updateServerPlayState()
+	if (!projectReady.value || !isServerProject.value || serverInstallLoading.value) return
+	const isCurrent = captureRequest()
+	try {
+		await playServerProject(data.value.id)
+		if (isCurrent()) await updateServerPlayState()
+	} catch (error) {
+		if (isCurrent()) handleError(error)
+	}
 }
 
 async function updateServerPlayState() {
-	if (!isServerProject.value || !data.value) return
+	if (!projectReady.value || !isServerProject.value || !data.value) return
+	const isCurrent = captureRequest()
+	const projectId = data.value.id
 	const packs = await listInstances()
-	const inst = packs.find((p) => p.link?.project_id === data.value.id)
+	if (!isCurrent()) return
+	const inst = packs.find((p) => p.link?.project_id === projectId)
 	if (inst) {
-		serverInstancePath.value = inst.id
 		const processes = await get_by_instance_id(inst.id).catch(() => [])
+		if (!isCurrent()) return
+		serverInstancePath.value = inst.id
 		serverPlaying.value = Array.isArray(processes) && processes.length > 0
 	} else {
 		serverInstancePath.value = null
@@ -839,9 +862,10 @@ async function updateServerPlayState() {
 }
 
 async function handleStopServer() {
-	if (!serverInstancePath.value) return
+	if (!projectReady.value || !serverInstancePath.value) return
+	const isCurrent = captureRequest()
 	await kill(serverInstancePath.value).catch(() => {})
-	serverPlaying.value = false
+	if (isCurrent()) serverPlaying.value = false
 }
 
 function handleAddServerToInstance() {
@@ -861,72 +885,51 @@ function reportProject() {
 	void openUrl(`https://modrinth.com/report?item=project&itemID=${data.value.id}`)
 }
 
-async function fetchProjectData() {
-	const requestedId = String(route.params.id ?? '')
-	projectBreadcrumbLabel.value = getProjectBreadcrumbLabel(requestedId)
-	const [project, projectV3Result] = await Promise.all([
-		get_project(requestedId, 'must_revalidate').catch(handleError),
-		get_project_v3(requestedId, 'must_revalidate').catch(handleError),
-	])
-	if (String(route.params.id ?? '') !== requestedId) {
-		return
-	}
+watch(
+	projectResult,
+	(result) => {
+		installing.value = false
+		installed.value = false
+		installedVersion.value = null
+		serverRequiredContent.value = null
+		serverRecommendedVersion.value = null
+		serverSupportedVersions.value = []
+		serverModpackLoaders.value = []
+		serverPing.value = undefined
+		serverStatusOnline.value = false
+		serverInstancePath.value = null
+		serverPlaying.value = false
+		if (!result) {
+			if (isProjectDetailRoute(route)) {
+				breadcrumbProject.value = null
+				projectBreadcrumbLabel.value = getProjectBreadcrumbLabel(route.params.id)
+			}
+			return
+		}
 
-	projectV3.value = projectV3Result
-
-	if (!project) {
-		handleError('Error loading project')
-		return
-	}
-
-	data.value = project
-	projectBreadcrumbLabel.value = project.title
-	;[versions.value, members.value, categories.value, instance.value, instanceProjects.value] =
-		await Promise.all([
-			get_version_many(project.versions, 'must_revalidate').catch(handleError),
-			get_team(project.team).catch(handleError),
-			get_categories().catch(handleError),
-			route.query.i ? getInstance(route.query.i).catch(handleError) : Promise.resolve(),
-			route.query.i ? getInstanceProjects(route.query.i).catch(handleError) : Promise.resolve(),
-		])
-	if (String(route.params.id ?? '') !== requestedId) {
-		return
-	}
-
-	for (const member of members.value ?? []) {
-		for (const identifier of [member.user.id, member.user.username]) {
-			if (identifier) {
-				queryClient.setQueryData(['users', 'summary', identifier], member.user)
+		breadcrumbProject.value = result.project
+		projectBreadcrumbLabel.value = result.project.title
+		for (const member of result.members) {
+			for (const identifier of [member.user.id, member.user.username]) {
+				if (identifier) queryClient.setQueryData(['users', 'summary', identifier], member.user)
 			}
 		}
-	}
 
-	versions.value = versions.value.sort((a, b) => dayjs(b.date_published) - dayjs(a.date_published))
-
-	const installedFile = instanceProjects.value
-		? Object.values(instanceProjects.value).find(
-				(x) => x.metadata && x.metadata.project_id === data.value.id,
-			)
-		: undefined
-	installed.value = !!installedFile
-	installedVersion.value = installedFile?.metadata.version_id ?? null
-
-	if (project.organization) {
-		organization.value = await get_organization(project.organization).catch(handleError)
-	} else {
-		organization.value = null
-	}
-	if (String(route.params.id ?? '') !== requestedId) {
-		return
-	}
-
-	isServerProject.value = projectV3.value?.minecraft_server != null
-	serverStatusOnline.value = !!projectV3.value?.minecraft_java_server?.ping?.data
-
-	fetchDeferredServerData(project)
-}
+		const installedFile = result.instanceProjects
+			? Object.values(result.instanceProjects).find(
+					(file) => file.metadata?.project_id === result.project.id,
+				)
+			: undefined
+		installed.value = !!installedFile
+		installedVersion.value = installedFile?.metadata.version_id ?? null
+		serverStatusOnline.value = !!result.projectV3.minecraft_java_server?.ping?.data
+		fetchDeferredServerData(result.project)
+	},
+	{ immediate: true, flush: 'sync' },
+)
 
 function fetchDeferredServerData(project) {
+	const isCurrent = captureRequest()
 	const serverAddress = projectV3.value?.minecraft_java_server?.address
 	if (serverAddress) {
 		const cachedStatus = getFreshCachedServerStatus(queryClient, serverAddress)
@@ -939,7 +942,7 @@ function fetchDeferredServerData(project) {
 
 		fetchCachedServerStatus(queryClient, serverAddress)
 			.then((status) => {
-				if (projectV3.value?.minecraft_java_server?.address !== serverAddress) return
+				if (!isCurrent()) return
 				serverPing.value = status.ping
 				serverStatusOnline.value = true
 			})
@@ -951,16 +954,16 @@ function fetchDeferredServerData(project) {
 	const content = projectV3.value?.minecraft_java_server?.content
 	if (content?.kind === 'modpack' && content.version_id) {
 		get_version(content.version_id, 'bypass')
-			.catch(handleError)
 			.then(async (modpackVersion) => {
-				if (!modpackVersion) return
+				if (!isCurrent() || !modpackVersion) return
 				serverRecommendedVersion.value = modpackVersion.game_versions?.[0] ?? null
 				serverModpackLoaders.value = modpackVersion.mrpack_loaders ?? []
 				if (modpackVersion.project_id) {
 					const modpackProject = await get_project_v3(
 						modpackVersion.project_id,
 						'must_revalidate',
-					).catch(handleError)
+					)
+					if (!isCurrent()) return
 					if (modpackProject) {
 						const primaryFile =
 							modpackVersion.files?.find((f) => f.primary) ?? modpackVersion.files?.[0]
@@ -983,19 +986,23 @@ function fetchDeferredServerData(project) {
 					}
 				}
 			})
+			.catch((error) => {
+				if (isCurrent()) handleError(error)
+			})
 	} else if (content?.kind === 'vanilla') {
 		serverRecommendedVersion.value = content.recommended_game_version ?? null
 		const supported = content.supported_game_versions ?? []
 		serverSupportedVersions.value = supported.filter((v) => !!v)
 	}
 
-	updateServerPlayState()
+	void updateServerPlayState().catch((error) => {
+		if (isCurrent()) handleError(error)
+	})
 }
-
-await fetchProjectData()
 
 useAppEvent('process', (e) => {
 	if (
+		projectReady.value &&
 		e.event === 'finished' &&
 		serverInstancePath.value &&
 		e.instance_id === serverInstancePath.value
@@ -1004,103 +1011,121 @@ useAppEvent('process', (e) => {
 	}
 })
 
-watch(
-	() => route.params.id,
-	async () => {
-		if (route.params.id && isProjectDetailRoute(route)) {
-			await fetchProjectData()
-		}
-	},
-)
-
 async function install(version) {
-	if (serverProjectInstallContext.value && data.value) {
+	if (!projectReady.value || !data.value || installing.value) return
+	const isCurrent = captureRequest()
+	const project = data.value
+	const projectVersions = versions.value
+	const instanceId = instance.value?.id ?? null
+	if (version && !projectVersions.some((candidate) => candidate.id === version)) return
+
+	if (serverProjectInstallContext.value) {
 		if (serverProjectSelected.value) {
-			serverInstallContent.removeQueuedServerInstall(data.value.id)
+			serverInstallContent.removeQueuedServerInstall(project.id)
 			return
 		}
 		if (installButtonDisabled.value) return
 
 		installing.value = true
 		try {
-			const contentType = data.value.project_type
+			const contentType = project.project_type
+			const setupContext = serverInstallContent.isSetupServerContext.value
+			const targetPreferences = setupContext
+				? {}
+				: getTargetInstallPreferences(
+						{
+							gameVersion: serverInstallContent.serverContextPlatform.value.gameVersion,
+							loader: serverInstallContent.serverContextPlatform.value.loader,
+						},
+						contentType,
+					)
+			const updateChannel = version
+				? undefined
+				: await serverInstallContent.getServerUpdateChannel()
+			if (!isCurrent()) return
 			await requestInstall({
-				project: {
-					...data.value,
-					project_id: data.value.id,
-					icon_url: data.value.icon_url,
-				},
+				project: { ...project, project_id: project.id },
 				contentType,
-				mode:
-					contentType === 'modpack' || serverInstallContent.isSetupServerContext.value
-						? 'immediate'
-						: 'queue',
+				mode: contentType === 'modpack' || setupContext ? 'immediate' : 'queue',
 				selectedFilters: [],
 				providedFilters: [],
 				overriddenProvidedFilterTypes: [],
-				targetPreferences: serverInstallContent.isSetupServerContext.value
-					? {}
-					: getTargetInstallPreferences(
-							{
-								gameVersion: serverInstallContent.serverContextPlatform.value.gameVersion,
-								loader: serverInstallContent.serverContextPlatform.value.loader,
-							},
-							contentType,
-						),
-				updateChannel: version ? undefined : await serverInstallContent.getServerUpdateChannel(),
+				targetPreferences,
+				updateChannel,
 				getProjectVersions: async () =>
-					version ? versions.value.filter((candidate) => candidate.id === version) : versions.value,
+					isCurrent()
+						? version
+							? projectVersions.filter((candidate) => candidate.id === version)
+							: projectVersions
+						: [],
 				queue: {
-					get: serverInstallContent.getQueuedServerInstallPlans,
-					set: serverInstallContent.setQueuedServerInstallPlans,
+					get: () =>
+						isCurrent() ? serverInstallContent.getQueuedServerInstallPlans() : new Map(),
+					set: (plans) => {
+						if (isCurrent()) serverInstallContent.setQueuedServerInstallPlans(plans)
+					},
 				},
-				install: (plan) =>
-					serverInstallContent.openServerModpackInstallFlow({
+				install: (plan) => {
+					if (!isCurrent()) return
+					return serverInstallContent.openServerModpackInstallFlow({
 						projectId: plan.projectId,
 						contentType: plan.contentType,
 						versionId: plan.versionId,
-						name: plan.project.title ?? plan.project.name ?? data.value.title,
+						name: plan.project.title ?? plan.project.name ?? project.title,
 						iconUrl: plan.project.icon_url ?? undefined,
-					}),
+					})
+				},
 			})
 		} catch (err) {
-			handleError(err)
+			if (isCurrent()) handleError(err)
 		} finally {
-			installing.value = false
+			if (isCurrent()) installing.value = false
 		}
 		return
 	}
 
 	installing.value = true
-	await installVersion(
-		data.value.id,
-		version,
-		instance.value ? instance.value.id : null,
-		'ProjectPage',
-		(version, installedProjectIds) => {
+	try {
+		await installVersion(
+			project.id,
+			version,
+			instanceId,
+			'ProjectPage',
+			(installedVersionId, installedProjectIds) => {
+				if (!isCurrent()) return
+				installing.value = false
+				const installedIds = installedProjectIds ?? [project.id]
+				if (instanceId && installedVersionId && installedIds.includes(project.id)) {
+					installed.value = true
+					installedVersion.value = installedVersionId
+				}
+			},
+			(profile) => {
+				if (isCurrent()) router.push(`/instance/${profile}`)
+			},
+		)
+	} catch (error) {
+		if (isCurrent()) {
 			installing.value = false
-
-			const installedIds = installedProjectIds ?? [data.value.id]
-			if (instance.value && version && installedIds.includes(data.value.id)) {
-				installed.value = true
-				installedVersion.value = version
-			}
-		},
-		(profile) => {
-			router.push(`/instance/${profile}`)
-		},
-	).catch(handleError)
+			handleError(error)
+		}
+	}
 }
 
 const options = ref(null)
 const handleRightClick = (event) => {
+	if (!projectReady.value || !data.value || !options.value) return
 	const project = data.value
+	const isCurrent = captureRequest()
 	options.value.open(event, [
 		{
 			id: 'install',
 			label: formatMessage(commonMessages.installButton),
 			icon: DownloadIcon,
-			action: () => install(null),
+			disabled: installButtonDisabled.value,
+			action: () => {
+				if (isCurrent()) return install(null)
+			},
 		},
 		{ type: 'divider' },
 		{

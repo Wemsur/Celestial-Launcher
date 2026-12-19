@@ -16,9 +16,9 @@ function getViewport() {
  * - Routes with `meta.manualScroll` handle their own scroll position.
  * - Every other navigation scrolls to the top.
  *
- * The route `<Suspense>` keeps showing the previous page until the next one resolves, so scrolling
- * waits for `onRouteResolved`. Navigations that reuse the current page component never suspend, so
- * those scroll on the next frame instead.
+ * The route `<Suspense>` can show a fallback while the next page resolves, so scrolling waits for
+ * `onRouteResolved`. Navigations that reuse the current page component never suspend, so those
+ * scroll on the next frame instead.
  */
 export function useViewportScrollRestore() {
 	const router = useRouter()

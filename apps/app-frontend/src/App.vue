@@ -80,6 +80,7 @@ import { canRunSelfUpdates } from '@/app/runtime/update-policy'
 import { showModrinthImportSuggestion } from '@/app/runtime/modrinth-import-suggestion'
 import { useRouteLoading } from '@/app/runtime/use-route-loading'
 import { useSharedInstanceLockSync } from '@/app/runtime/use-shared-instance-lock-sync'
+import RootRouteOutlet from '@/app/shell/root-route-outlet.vue'
 import AppSidebar from '@/app/shell/sidebar/index.vue'
 import AppTitleBar from '@/app/shell/title-bar/index.vue'
 import { trackExternalFileDownload } from '@/components/ui/download-manager/external-file-downloads'
@@ -2465,19 +2466,12 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 			</Admonition>
 			<HostingUpdateRequired v-if="hostingUpdateRequired" />
 			<RouterView v-else v-slot="{ Component }">
-				<template v-if="Component">
-					<!-- Keep the page itself at the Suspense boundary so leaving an async
-					     page replaces its pending branch instead of waiting for its setup.
-					     KeepAlive still caches only LibraryPage, including its scroll state. -->
-					<KeepAlive include="LibraryPage">
-						<Suspense :timeout="0" @pending="onSuspensePending" @resolve="onSuspenseResolve">
-							<component :is="Component" />
-							<template #fallback>
-								<div class="h-full w-full" aria-busy="true"></div>
-							</template>
-						</Suspense>
-					</KeepAlive>
-				</template>
+				<RootRouteOutlet
+					v-if="Component"
+					:component="Component"
+					@pending="onSuspensePending"
+					@resolve="onSuspenseResolve"
+				/>
 			</RouterView>
 		</div>
 		<AppSidebar

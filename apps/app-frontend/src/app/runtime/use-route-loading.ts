@@ -1,8 +1,9 @@
 import { onScopeDispose, type Ref, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { type RouteLocationNormalized, useRoute, useRouter } from 'vue-router'
 
 import { debugStartup } from '@/helpers/startup-debug'
 
+import { getRootRouteKey, type RootRouteLoad } from './root-route-key'
 import { useAppLoadingState } from './use-app-loading-state'
 import { useViewportScrollRestore } from './use-viewport-scroll-restore'
 
@@ -20,7 +21,8 @@ export function useRouteLoading({ stateInitialized, stateFailed }: RouteLoadingO
 	let initialLoadToken: symbol | null = null
 	let routerToken: symbol | null = null
 	let suspenseToken: symbol | null = null
-	let suspensePending = false
+	let suspenseLoad: RootRouteLoad | null = null
+	let navigation: RouteLocationNormalized | null = null
 	const releaseTimers = new Set<ReturnType<typeof setTimeout>>()
 	const viewportScroll = useViewportScrollRestore()
 
@@ -52,52 +54,85 @@ export function useRouteLoading({ stateInitialized, stateFailed }: RouteLoadingO
 		}
 	}
 
+	function releaseSuspenseToken() {
+		suspenseLoad = null
+		if (suspenseToken) {
+			loading.end(suspenseToken)
+			suspenseToken = null
+		}
+	}
+
+	function releaseSettledNavigation(to: RouteLocationNormalized, failed = false) {
+		if (navigation !== to) return
+		const token = routerToken
+		const timer = setTimeout(() => {
+			releaseTimers.delete(timer)
+			if (navigation !== to || routerToken !== token) return
+			debugStartup('Route loading release check', {
+				route: to.path,
+				suspensePending: !!suspenseLoad,
+				stateInitialized: stateInitialized.value,
+			})
+			if (failed && routerToken) {
+				loading.end(routerToken)
+				routerToken = null
+			}
+			if (!suspenseLoad && stateInitialized.value) {
+				releaseInitialAndNavigationTokens()
+			}
+		}, 100)
+		releaseTimers.add(timer)
+	}
+
 	updateHistoryNavigationState()
+
+	watch(
+		() => getRootRouteKey(router.currentRoute.value),
+		(key) => {
+			if (suspenseLoad && suspenseLoad.key !== key) {
+				releaseSuspenseToken()
+				viewportScroll.onRouteResolved()
+				onboardingPageReady.value = true
+			}
+		},
+		{ flush: 'sync' },
+	)
 
 	const removeBeforeEach = router.beforeEach((to, from) => {
 		debugStartup('Route navigation started', { to: to.path, from: from.path })
-		suspensePending = false
+		navigation = to
 		if (routerToken) loading.end(routerToken)
 		routerToken = loading.begin(`Route navigation: ${to.path}`)
 	})
 	const removeAfterEach = router.afterEach((to, from, failure) => {
 		debugStartup('Route navigation settled', { to: to.path, failed: !!failure })
 		updateHistoryNavigationState()
-		const timer = setTimeout(() => {
-			releaseTimers.delete(timer)
-			debugStartup('Route loading release check', {
-				route: to.path,
-				suspensePending,
-				stateInitialized: stateInitialized.value,
-			})
-			if (!suspensePending && stateInitialized.value) {
-				releaseInitialAndNavigationTokens()
-			}
-		}, 100)
-		releaseTimers.add(timer)
+		releaseSettledNavigation(to, !!failure)
+	})
+	const removeOnError = router.onError((error, to) => {
+		console.error('Route navigation failed', error)
+		releaseSettledNavigation(to, true)
 	})
 
-	function onSuspensePending() {
+	function onSuspensePending(load: RootRouteLoad) {
+		if (load.key !== getRootRouteKey(router.currentRoute.value)) return
 		onboardingPageReady.value = false
 		debugStartup('Route Suspense pending', { route: route.path })
-		suspensePending = true
+		releaseSuspenseToken()
+		suspenseLoad = load
 		viewportScroll.onRoutePending()
-		if (suspenseToken) loading.end(suspenseToken)
 		suspenseToken = loading.begin(`Route Suspense: ${route.path}`)
 	}
 
-	function onSuspenseResolve() {
-		suspensePending = false
+	function onSuspenseResolve(load: RootRouteLoad) {
+		if (load.key !== getRootRouteKey(router.currentRoute.value)) return
+		if (suspenseLoad && suspenseLoad.id !== load.id) return
+		releaseSuspenseToken()
 		onboardingPageReady.value = true
 		debugStartup('Route Suspense resolved', { route: route.path })
 		viewportScroll.onRouteResolved()
-		if (suspenseToken) {
-			loading.end(suspenseToken)
-			suspenseToken = null
-		}
-		if (routerToken) {
-			loading.end(routerToken)
-			routerToken = null
+		if (!navigation || navigation === router.currentRoute.value) {
+			releaseInitialAndNavigationTokens()
 		}
 	}
 
@@ -109,6 +144,7 @@ export function useRouteLoading({ stateInitialized, stateFailed }: RouteLoadingO
 	onScopeDispose(() => {
 		removeBeforeEach()
 		removeAfterEach()
+		removeOnError()
 		for (const timer of releaseTimers) clearTimeout(timer)
 		releaseTimers.clear()
 		releaseInitialAndNavigationTokens()

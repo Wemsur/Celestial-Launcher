@@ -12,6 +12,7 @@ import NavTabs from '#ui/components/base/NavTabs.vue'
 import Pagination from '#ui/components/base/Pagination.vue'
 import ProjectCard from '#ui/components/project/card/ProjectCard.vue'
 import ProjectCardList from '#ui/components/project/ProjectCardList.vue'
+import ProjectCardSkeleton from '#ui/components/project/ProjectCardSkeleton.vue'
 import SearchFilterControl from '#ui/components/search/SearchFilterControl.vue'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
 import { useStickyObserver } from '#ui/composables/sticky-observer'
@@ -342,9 +343,21 @@ function getProjectCardTags(result: Labrinth.Search.v3.ResultSearchProject, disp
 	/>
 
 	<div class="search mt-1 [overflow-anchor:none]">
-		<section v-if="ctx.loading.value" class="offline">
-			<component :is="ctx.loadingComponent ?? LoadingIndicator" />
-		</section>
+		<template v-if="ctx.loading.value">
+			<section v-if="ctx.variant === 'app' && !ctx.loadingComponent" aria-busy="true">
+				<span class="sr-only" role="status">{{ formatMessage(commonMessages.loadingLabel) }}</span>
+				<ProjectCardList :layout="ctx.effectiveLayout.value" aria-hidden="true">
+					<ProjectCardSkeleton
+						v-for="index in 6"
+						:key="index"
+						:layout="ctx.effectiveLayout.value"
+					/>
+				</ProjectCardList>
+			</section>
+			<section v-else class="offline">
+				<component :is="ctx.loadingComponent ?? LoadingIndicator" />
+			</section>
+		</template>
 		<section v-else-if="ctx.offline?.value && ctx.totalHits.value === 0" class="offline">
 			{{ formatMessage(messages.offline) }}
 		</section>

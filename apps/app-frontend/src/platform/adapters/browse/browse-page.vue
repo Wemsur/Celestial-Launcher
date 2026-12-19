@@ -2164,6 +2164,10 @@ type BrowseResponse = BrowseSearchResponse & {
 
 function publishPartialResults(generation: number, response: BrowseResponse) {
     if (generation !== searchGeneration) return
+    const hasDisplayableContent =
+        response.projectHits.length > 0 ||
+        response.recommendationGroups.some((group) => group.items.length > 0)
+    if (!hasDisplayableContent) return
     searchState.projectHits.value = response.projectHits
     searchState.totalHits.value = response.total_hits
     recommendationGroups.value = response.recommendationGroups
