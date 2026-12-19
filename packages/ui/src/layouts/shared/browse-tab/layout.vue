@@ -374,10 +374,17 @@ function getProjectCardTags(result: Labrinth.Search.v3.ResultSearchProject, disp
 		</section>
 
 		<ProjectCardList v-else :layout="ctx.effectiveLayout.value">
-			<template v-if="ctx.isServerType.value">
+			<TransitionGroup
+				v-if="ctx.isServerType.value"
+				tag="div"
+				class="contents"
+				name="browse-card-reveal"
+				appear
+			>
 				<ProjectCard
-					v-for="result in ctx.serverHits.value"
+					v-for="(result, index) in ctx.serverHits.value"
 					:key="`server-card-${result.project_id}`"
+					:style="{ '--browse-card-delay': `${Math.min(index, 5) * 24}ms` }"
 					:title="result.name"
 					:icon-url="result.icon_url || undefined"
 					:summary="result.summary"
@@ -435,11 +442,18 @@ function getProjectCardTags(result: Labrinth.Search.v3.ResultSearchProject, disp
 						</div>
 					</template>
 				</ProjectCard>
-			</template>
-			<template v-else>
+			</TransitionGroup>
+			<TransitionGroup
+				v-else
+				tag="div"
+				class="contents"
+				name="browse-card-reveal"
+				appear
+			>
 				<ProjectCard
-					v-for="result in ctx.projectHits.value"
+					v-for="(result, index) in ctx.projectHits.value"
 					:key="result.project_id"
+					:style="{ '--browse-card-delay': `${Math.min(index, 5) * 24}ms` }"
 					:link="ctx.getProjectLink(result)"
 					:title="result.name"
 					:icon-url="result.icon_url ?? undefined"
@@ -512,7 +526,7 @@ function getProjectCardTags(result: Labrinth.Search.v3.ResultSearchProject, disp
 						</div>
 					</template>
 				</ProjectCard>
-			</template>
+			</TransitionGroup>
 		</ProjectCardList>
 
 		<div :class="ctx.variant === 'web' ? 'pagination-after mt-3' : 'flex justify-end mt-3'">
@@ -527,3 +541,23 @@ function getProjectCardTags(result: Labrinth.Search.v3.ResultSearchProject, disp
 
 	<slot name="after" />
 </template>
+
+<style scoped>
+:deep(.browse-card-reveal-enter-active),
+:deep(.browse-card-reveal-leave-active) {
+	transition: opacity 160ms ease-out;
+	transition-delay: var(--browse-card-delay, 0ms);
+}
+
+:deep(.browse-card-reveal-enter-from),
+:deep(.browse-card-reveal-leave-to) {
+	opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:deep(.browse-card-reveal-enter-active),
+	:deep(.browse-card-reveal-leave-active) {
+		transition: none;
+	}
+}
+</style>

@@ -26,6 +26,7 @@ import {
 	defineMessages,
 	injectNotificationManager,
 	ProgressBar,
+	LoadingIndicator,
 	TabbedModal,
 	UnsavedChangesPopup,
 	useVIntl,
@@ -33,27 +34,46 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { getVersion } from '@tauri-apps/api/app'
 import { platform as getOsPlatform, version as getOsVersion } from '@tauri-apps/plugin-os'
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 
-import ContentSourceSettings from '@/features/settings/content-sources/ContentSourceSettings.vue'
-import PluginSettings from '@/features/settings/plugins/PluginSettings.vue'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
-import PrivacySettings from '@/features/settings/account/privacy-settings.vue'
-import ProfileSettings from '@/features/settings/account/profile-settings.vue'
-import SocialSettings from '@/features/settings/account/social-settings.vue'
-import AppearanceSettings from '@/features/settings/display/appearance-settings.vue'
-import BehaviorSettings from '@/features/settings/display/behavior-settings.vue'
-import FeatureFlagSettings from '@/features/settings/display/feature-flag-settings.vue'
-import FeaturesSettings from '@/features/settings/display/features-settings.vue'
-import LanguageSettings from '@/features/settings/display/language-settings.vue'
-import JavaAndMemorySettings from '@/features/settings/instance-defaults/java-and-memory-settings/index.vue'
-import LaunchHooksSettings from '@/features/settings/instance-defaults/launch-hooks-settings.vue'
-import WindowSettings from '@/features/settings/instance-defaults/window-settings.vue'
 import type { InstanceDefaultsTab } from '@/features/settings/settings-actions'
-import SyncingSettings from '@/features/settings/syncing/syncing-settings.vue'
-import ResourceManagementSettings from '@/features/settings/system/resource-management-settings/index.vue'
-import TroubleshootingSettings from '@/features/settings/system/troubleshooting-settings.vue'
 import { appSettingsKeys, appSettingsQueryOptions, set } from '@/helpers/settings.ts'
+
+const ContentSourceSettings = defineAsyncComponent(
+	() => import('@/features/settings/content-sources/ContentSourceSettings.vue'),
+)
+const PluginSettings = defineAsyncComponent(() => import('@/features/settings/plugins/PluginSettings.vue'))
+const PrivacySettings = defineAsyncComponent(() => import('@/features/settings/account/privacy-settings.vue'))
+const ProfileSettings = defineAsyncComponent(() => import('@/features/settings/account/profile-settings.vue'))
+const SocialSettings = defineAsyncComponent(() => import('@/features/settings/account/social-settings.vue'))
+const AppearanceSettings = defineAsyncComponent(
+	() => import('@/features/settings/display/appearance-settings.vue'),
+)
+const BehaviorSettings = defineAsyncComponent(
+	() => import('@/features/settings/display/behavior-settings.vue'),
+)
+const FeatureFlagSettings = defineAsyncComponent(
+	() => import('@/features/settings/display/feature-flag-settings.vue'),
+)
+const FeaturesSettings = defineAsyncComponent(() => import('@/features/settings/display/features-settings.vue'))
+const LanguageSettings = defineAsyncComponent(() => import('@/features/settings/display/language-settings.vue'))
+const JavaAndMemorySettings = defineAsyncComponent(
+	() => import('@/features/settings/instance-defaults/java-and-memory-settings/index.vue'),
+)
+const LaunchHooksSettings = defineAsyncComponent(
+	() => import('@/features/settings/instance-defaults/launch-hooks-settings.vue'),
+)
+const WindowSettings = defineAsyncComponent(
+	() => import('@/features/settings/instance-defaults/window-settings.vue'),
+)
+const SyncingSettings = defineAsyncComponent(() => import('@/features/settings/syncing/syncing-settings.vue'))
+const ResourceManagementSettings = defineAsyncComponent(
+	() => import('@/features/settings/system/resource-management-settings/index.vue'),
+)
+const TroubleshootingSettings = defineAsyncComponent(
+	() => import('@/features/settings/system/troubleshooting-settings.vue'),
+)
 import { injectAppUpdateDownloadProgress } from '@/providers/download-progress.ts'
 import { useUnsavedChangesHost } from '@/shared/unsaved-changes/use-unsaved-changes-host'
 
@@ -377,6 +397,17 @@ const messages = defineMessages({
 		:before-tab-change="canLeaveCurrentTab"
 		:floating-action-bar-shown="hasUnsavedChanges"
 	>
+		<template #content="{ tab, index }">
+			<Suspense :timeout="0">
+				<component :is="tab?.content" v-if="tab?.content" :key="index" />
+				<template #fallback>
+					<div aria-busy="true" class="flex min-h-48 items-center justify-center">
+						<span class="sr-only">{{ formatMessage(commonMessages.loadingLabel) }}</span>
+						<LoadingIndicator />
+					</div>
+				</template>
+			</Suspense>
+		</template>
 		<template #floating-action-bar>
 			<UnsavedChangesPopup
 				ref="unsavedChangesPopup"

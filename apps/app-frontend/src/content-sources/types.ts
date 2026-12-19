@@ -131,6 +131,7 @@ export interface SourceSummary {
 export interface ContentQuery {
 	query?: string
 	contentType: ContentType
+	signal?: AbortSignal
 	gameVersion?: string
 	loader?: string
 	sort: ContentSort

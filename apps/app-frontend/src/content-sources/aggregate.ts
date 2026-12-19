@@ -108,7 +108,7 @@ export interface MergedResult {
 /** A source as the aggregator sees it: a source id plus its query function. */
 export interface ActiveSourceQuery {
 	sourceId: string
-	query(request: FanOutRequest): Promise<{ items: ContentCard[]; total: number }>
+	query(request: FanOutRequest, signal?: AbortSignal): Promise<{ items: ContentCard[]; total: number }>
 }
 
 export interface SearchOptions {
@@ -124,6 +124,7 @@ export interface SearchOptions {
 	 * tell "some results, more coming" from "this is the final list".
 	 */
 	onPartial?: (partial: MergedResult & { complete: boolean }) => void
+	signal?: AbortSignal
 }
 
 /**
@@ -231,11 +232,20 @@ function sortableBy(offers: SourceOffer[], sort: ContentSort): boolean {
 	})
 }
 
+function throwIfAborted(signal?: AbortSignal): void {
+	if (signal?.aborted) throw new DOMException('Search aborted', 'AbortError')
+}
+
+function isAbortError(error: unknown): boolean {
+	return error instanceof DOMException && error.name === 'AbortError'
+}
+
 export async function searchAcrossSources(
 	sources: ActiveSourceQuery[],
 	request: FanOutRequest,
 	options: SearchOptions = {},
 ): Promise<MergedResult> {
+	throwIfAborted(options.signal)
 	if (sources.length === 0) {
 		return { items: [], total: 0, failures: [], recommendations: [] }
 	}
@@ -250,7 +260,9 @@ export async function searchAcrossSources(
 	await Promise.all(
 		sources.map(async (source) => {
 			try {
-				const result = await source.query(request)
+				throwIfAborted(options.signal)
+				const result = await source.query(request, options.signal)
+				throwIfAborted(options.signal)
 				const multiplier = sourceMultiplier(source.sourceId)
 				answers.push({
 					sourceId: source.sourceId,
@@ -263,6 +275,7 @@ export async function searchAcrossSources(
 					})),
 				})
 			} catch (error) {
+				if (isAbortError(error)) throw error
 				answers.push({
 					sourceId: source.sourceId,
 					total: -1,
@@ -271,11 +284,13 @@ export async function searchAcrossSources(
 				})
 			}
 
+			throwIfAborted(options.signal)
 			settledCount += 1
 			options.onPartial?.(mergeAnswers(answers, request, settledCount === sources.length))
 		}),
 	)
 
+	throwIfAborted(options.signal)
 	const final = mergeAnswers(answers, request, true)
 	return {
 		items: final.items,

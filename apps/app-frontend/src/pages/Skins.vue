@@ -33,6 +33,7 @@ import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vu
 
 import EarsModIcon from '@/assets/skins/ears-mod.png'
 import EditSkinModal from '@/components/ui/skin/EditSkinModal.vue'
+import SkinListSkeleton from '@/components/ui/skin/SkinListSkeleton.vue'
 import VirtualSkinSectionList from '@/components/ui/skin/VirtualSkinSectionList.vue'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
 import { handleSevereError } from '@/composables/use-error.js'
@@ -231,6 +232,7 @@ const client = injectModrinthClient()
 
 const appSettings = useAppSettings()
 const skins = ref<Skin[]>([])
+const skinsLoading = ref(true)
 const capes = ref<Cape[]>([])
 const offline = ref(!navigator.onLine)
 
@@ -1023,6 +1025,7 @@ onMounted(() => {
 	userCheckInterval = window.setInterval(checkUserChanges, 250)
 	void setupAddSkinDragDropListener()
 	deleteLegacySkinPreviewStorage()
+	void loadInitialSkinData()
 })
 
 onUnmounted(() => {
@@ -1141,8 +1144,15 @@ function downloadedSkinUrl(skin: DownloadedSkin): string {
     return convertFileSrc(skin.path)
 }
 
-await Promise.all([loadCapes(), loadCurrentUser(), loadDownloadedSkins()])
-await loadSkins()
+async function loadInitialSkinData() {
+    try {
+        await Promise.all([loadCapes(), loadCurrentUser(), loadDownloadedSkins()])
+        await loadSkins()
+    } finally {
+        skinsLoading.value = false
+    }
+}
+
 </script>
 
 <template>
@@ -1322,7 +1332,12 @@ await loadSkins()
 		</div>
 
 		<div class="pt-2">
+			<div v-if="skinsLoading" aria-busy="true">
+				<span class="sr-only" role="status">{{ formatMessage(commonMessages.loadingLabel) }}</span>
+				<SkinListSkeleton />
+			</div>
 			<VirtualSkinSectionList
+				v-else
 				ref="skinSectionList"
 				:saved-skins="savedSkins"
 				:default-skin-sections="defaultSkinSections"

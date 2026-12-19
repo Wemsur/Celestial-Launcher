@@ -139,11 +139,12 @@ export function useProjectPage(options: {
 			mounted.value &&
 			request.value.active &&
 			query.isSuccess.value &&
-			!query.isFetching.value &&
 			query.data.value?.requestKey === requestKey.value,
 	)
 	const result = computed(() => (ready.value ? query.data.value : undefined))
-	const failed = computed(() => query.isError.value && !query.isFetching.value)
+	const failed = computed(
+		() => query.isError.value && !query.isFetching.value && query.data.value === undefined,
+	)
 
 	function captureRequest() {
 		const currentRevision = revision

@@ -1748,7 +1748,7 @@ function activeSourceQueries(requestParams: string, filtersBySource: Record<stri
     ) {
         sources.push({
             sourceId: MODRINTH_SOURCE_ID,
-            query: () => searchModrinth(requestParams, type),
+            query: (_request, signal) => searchModrinth(requestParams, type, signal),
         })
     }
 
@@ -1769,7 +1769,7 @@ function activeSourceQueries(requestParams: string, filtersBySource: Record<stri
         const sourceFilters = filtersBySource[source.id]
         sources.push({
             sourceId: source.id,
-            query: (request) =>
+            query: (request, signal) =>
                 run.call(provider, {
                     query: request.query,
                     contentType: request.contentType,
@@ -1779,6 +1779,7 @@ function activeSourceQueries(requestParams: string, filtersBySource: Record<stri
                     page: request.page,
                     limit: request.limit,
                     filters: sourceFilters,
+                    signal,
                 } satisfies ContentQuery),
         })
     }
@@ -1786,7 +1787,12 @@ function activeSourceQueries(requestParams: string, filtersBySource: Record<stri
     return sources
 }
 
-async function searchModrinth(requestParams: string, contentType: string) {
+function throwIfSearchAborted(signal?: AbortSignal) {
+    if (signal?.aborted) throw new DOMException('Search aborted', 'AbortError')
+}
+
+async function searchModrinth(requestParams: string, contentType: string, signal?: AbortSignal) {
+    throwIfSearchAborted(signal)
     const rawResults = await queryClient.fetchQuery({
         queryKey: ['search', 'v3', requestParams],
         queryFn: () =>
@@ -1798,6 +1804,7 @@ async function searchModrinth(requestParams: string, contentType: string) {
         staleTime: 30_000,
     })
 
+    throwIfSearchAborted(signal)
     if (!rawResults) return { items: [], total: 0 }
 
     return {
@@ -1907,13 +1914,13 @@ function reportSourceFailures(failures: { sourceId: string; message: string }[])
  */
 let searchGeneration = 0
 
-async function search(requestParams: string) {
+async function search(requestParams: string, signal?: AbortSignal) {
     debugLog('searching v3', requestParams)
     const isServer = projectType.value === 'server'
 
     // Server browsing has no content sources; it stays exactly as it was.
     if (isServer) {
-        return searchServers(requestParams)
+        return searchServers(requestParams, signal)
     }
 
     const generation = ++searchGeneration
@@ -2014,6 +2021,7 @@ async function search(requestParams: string) {
                     filters: sourceFilters,
                 },
                 {
+                    signal,
                     // Paint each source's rows as it answers, so a slow source does
                     // not hold the others off the screen. The final answer below
                     // replaces this with the authoritative list.
@@ -2052,7 +2060,8 @@ function withInstalledFlag(
 }
 
 /** Server browsing, unchanged from the single-source path. */
-async function searchServers(requestParams: string) {
+async function searchServers(requestParams: string, signal?: AbortSignal) {
+    throwIfSearchAborted(signal)
     const rawResults = await queryClient.fetchQuery({
         queryKey: ['search', 'v3', requestParams],
         queryFn: () =>
@@ -2064,6 +2073,7 @@ async function searchServers(requestParams: string) {
         staleTime: 30_000,
     })
 
+    throwIfSearchAborted(signal)
     if (!rawResults) {
         return { projectHits: [], serverHits: [], total_hits: 0, per_page: 20 }
     }

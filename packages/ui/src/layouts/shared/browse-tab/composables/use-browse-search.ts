@@ -1,6 +1,6 @@
 import type { Labrinth } from '@modrinth/api-client'
 import type { ComputedRef, Ref, ShallowRef } from 'vue'
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { useDebugLogger } from '#ui/composables/debug-logger'
@@ -37,7 +37,7 @@ export interface UseBrowseSearchOptions {
 	/** Outside filter groups (content sources') rendered alongside the built-ins. */
 	extraFilters?: ComputedRef<FilterType[]>
 	active?: ComputedRef<boolean>
-	search: (params: string) => Promise<BrowseSearchResponse>
+	search: (params: string, signal?: AbortSignal) => Promise<BrowseSearchResponse>
 	persistentQueryParams: string[]
 	getExtraQueryParams?: () => Record<string, string | undefined>
 	maxResultsOptions?: ComputedRef<number[]>
@@ -204,6 +204,59 @@ const loading = ref(true)
 
 	let searchVersion = 0
 	let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+	let searchAbortController: AbortController | null = null
+
+	type IdleWindow = Window & {
+		requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number
+		cancelIdleCallback?: (handle: number) => void
+	}
+
+	function waitForPageSettle(signal: AbortSignal): Promise<void> {
+		if (typeof window === 'undefined') return Promise.resolve()
+		if (signal.aborted) return Promise.reject(new DOMException('Search aborted', 'AbortError'))
+
+		return new Promise((resolve, reject) => {
+			const idleWindow = window as IdleWindow
+			let frameOne = 0
+			let frameTwo = 0
+			let idleCallback: number | null = null
+			let fallbackTimer: ReturnType<typeof setTimeout> | null = null
+			let settled = false
+
+			function cleanup() {
+				window.cancelAnimationFrame(frameOne)
+				window.cancelAnimationFrame(frameTwo)
+				if (idleCallback !== null) idleWindow.cancelIdleCallback?.(idleCallback)
+				if (fallbackTimer !== null) clearTimeout(fallbackTimer)
+				signal.removeEventListener('abort', abort)
+			}
+
+			function finish() {
+				if (settled) return
+				settled = true
+				cleanup()
+				resolve()
+			}
+
+			function abort() {
+				if (settled) return
+				settled = true
+				cleanup()
+				reject(new DOMException('Search aborted', 'AbortError'))
+			}
+
+			signal.addEventListener('abort', abort, { once: true })
+			frameOne = window.requestAnimationFrame(() => {
+				frameTwo = window.requestAnimationFrame(() => {
+					if (idleWindow.requestIdleCallback) {
+						idleCallback = idleWindow.requestIdleCallback(finish, { timeout: 250 })
+					} else {
+						fallbackTimer = setTimeout(finish, 0)
+					}
+				})
+			})
+		})
+	}
 
 	function clearSearchDebounce() {
 		if (searchDebounceTimer) {
@@ -303,36 +356,42 @@ const loading = ref(true)
 		{ deep: true },
 	)
 
-	watch(effectiveRequestParams, (newVal, oldVal) => {
-		refreshing.value = true
-		debug('effectiveRequestParams changed', {
-			from: oldVal?.substring(0, 80),
-			to: newVal?.substring(0, 80),
-		})
+	watch(effectiveRequestParams, () => {
+		debug('effectiveRequestParams changed')
+		searchVersion++
+		searchAbortController?.abort()
+		searchAbortController = null
 		clearSearchDebounce()
-		if (!active.value) {
-			return
-		}
+		if (!active.value) return
+		refreshing.value = true
 		searchDebounceTimer = setTimeout(() => {
-			refreshSearch()
+			searchDebounceTimer = null
+			void refreshSearch()
 		}, 200)
 	})
 
 	watch(active, (isActive, wasActive) => {
 		clearSearchDebounce()
-		if (isActive && wasActive === false) {
+		if (!isActive) {
+			searchAbortController?.abort()
+			searchAbortController = null
+			refreshing.value = false
+			return
+		}
+		if (wasActive === false) {
 			void refreshSearch()
 		}
 	})
 
 	async function refreshSearch() {
-		if (!active.value) {
-			return
-		}
+		if (!active.value) return
 
+		searchAbortController?.abort()
+		const controller = new AbortController()
+		searchAbortController = controller
 		const version = ++searchVersion
 		refreshing.value = true
-		debug('refreshSearch start', {
+		debug('refreshSearch scheduled', {
 			version,
 			projectType: options.projectType.value,
 			params: effectiveRequestParams.value.substring(0, 100),
@@ -346,11 +405,12 @@ const loading = ref(true)
 		}
 
 		try {
-			const response = await options.search(effectiveRequestParams.value)
+			await waitForPageSettle(controller.signal)
+			if (!active.value || controller.signal.aborted || version !== searchVersion) return
 
-			if (!active.value) {
-				return
-			}
+			const response = await options.search(effectiveRequestParams.value, controller.signal)
+
+			if (!active.value || controller.signal.aborted) return
 
 			if (version !== searchVersion) {
 				debug('refreshSearch stale, discarding', { version, current: searchVersion })
@@ -375,12 +435,15 @@ const loading = ref(true)
 			refreshing.value = false
 			searchError.value = false
 		} catch (err) {
+			if (controller.signal.aborted || version !== searchVersion) return
 			debug('refreshSearch error', err)
 			console.error('Browse search error:', err)
-			if (version === searchVersion) {
-				loading.value = false
-				refreshing.value = false
-				searchError.value = true
+			loading.value = false
+			refreshing.value = false
+			searchError.value = true
+		} finally {
+			if (searchAbortController === controller) {
+				searchAbortController = null
 			}
 		}
 	}
@@ -441,6 +504,12 @@ const loading = ref(true)
 			})
 		},
 	)
+
+	onScopeDispose(() => {
+		clearSearchDebounce()
+		searchAbortController?.abort()
+		searchAbortController = null
+	})
 
 	return {
 		query,
