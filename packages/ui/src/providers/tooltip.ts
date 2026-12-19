@@ -20,6 +20,9 @@ interface TooltipSource {
 	pinned?: boolean
 	panelClass?: string
 	interactive?: boolean
+	transitionSize?: boolean
+	animateLongMoves?: boolean
+	exclusive?: boolean
 }
 
 interface TooltipState {
@@ -30,6 +33,9 @@ interface TooltipState {
 	content: TooltipContent | null
 	panelClass?: string
 	interactive?: boolean
+	transitionSize?: boolean
+	animateLongMoves?: boolean
+	exclusive?: boolean
 }
 
 declare module 'vue' {
@@ -49,6 +55,9 @@ export const activeTooltip = ref<TooltipState>({
 	content: null,
 	panelClass: undefined,
 	interactive: false,
+	transitionSize: false,
+	animateLongMoves: false,
+	exclusive: false,
 })
 
 const sources = new WeakMap<HTMLElement, TooltipSource>()
@@ -80,6 +89,9 @@ function clear() {
 		content: null,
 		panelClass: undefined,
 		interactive: false,
+		transitionSize: false,
+		animateLongMoves: false,
+		exclusive: false,
 	}
 	panelHovered = false
 }
@@ -90,6 +102,8 @@ function hasTooltipContent(el: HTMLElement) {
 }
 
 function open(el: HTMLElement) {
+	const activeReference = activeTooltip.value.reference
+	if (activeReference !== el && activeReference && sources.get(activeReference)?.exclusive) return
 	const source = sources.get(el)
 	pending = undefined
 	const text = source?.getText() ?? null
@@ -111,6 +125,9 @@ function open(el: HTMLElement) {
 		content,
 		panelClass: source?.panelClass,
 		interactive: !!source?.interactive,
+		transitionSize: !!source?.transitionSize,
+		animateLongMoves: !!source?.animateLongMoves,
+		exclusive: !!source?.exclusive,
 	}
 	lastOpen = Date.now()
 }

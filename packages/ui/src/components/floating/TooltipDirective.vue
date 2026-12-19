@@ -11,5 +11,8 @@ import Tooltip from './Tooltip.vue'
 		:theme="activeTooltip.theme"
 		:panel-class="activeTooltip.panelClass"
 		:interactive="activeTooltip.interactive"
+		:transition-size="activeTooltip.transitionSize"
+		:animate-long-moves="activeTooltip.animateLongMoves"
+		:exclusive="activeTooltip.exclusive"
 	/>
 </template>

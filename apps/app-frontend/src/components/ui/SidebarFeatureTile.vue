@@ -4,7 +4,13 @@ import { useSortable } from '@dnd-kit/vue/sortable'
 import { MinusIcon } from '@modrinth/assets'
 import { computed, ref } from 'vue'
 
-const props = defineProps<{ featureKey: string; index: number; removeLabel: string; disabled?: boolean }>()
+const props = defineProps<{
+	featureKey: string
+	index: number
+	removeLabel: string
+	disabled?: boolean
+	suppressTooltip?: boolean
+}>()
 const emit = defineEmits<{ remove: [] }>()
 const element = ref<HTMLElement | null>(null)
 const handle = ref<HTMLElement | null>(null)
@@ -24,7 +30,15 @@ const { isDragging } = useSortable({
 		<button ref="handle" class="apps-sortable-handle" :disabled="disabled" type="button">
 			<slot />
 		</button>
-		<button class="apps-remove" type="button" v-tooltip="removeLabel" :disabled="disabled" :aria-label="removeLabel" @click="emit('remove')">
+		<button
+			class="apps-remove"
+			type="button"
+			v-tooltip="suppressTooltip ? null : removeLabel"
+			:disabled="disabled"
+			:aria-label="removeLabel"
+			:title="removeLabel"
+			@click="emit('remove')"
+		>
 			<MinusIcon />
 		</button>
 	</div>

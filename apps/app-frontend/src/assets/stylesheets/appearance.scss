@@ -67,6 +67,10 @@ body.appearance-effects {
 	.modal-body, .context-menu, .combobox-options-scrollbar, .plugin-apps-panel, .notification-toast {
 		background-color: var(--appearance-popup) !important;
 	}
+	.v-popper--theme-tooltip .tooltip-arrow {
+		background-color: var(--appearance-popup-color) !important;
+		border-color: var(--appearance-raw-5) !important;
+	}
 	.v-popper--theme-tooltip .v-popper__inner { background-color: var(--appearance-tooltip); }
 }
 .appearance-settings h2,

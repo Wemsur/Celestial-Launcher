@@ -3,6 +3,7 @@ import { arrow, autoUpdate, flip, offset, shift, useFloating } from '@floating-u
 import {
 	computed,
 	defineComponent,
+	nextTick,
 	onBeforeUnmount,
 	type PropType,
 	ref,
@@ -56,6 +57,9 @@ const props = withDefaults(
 		content?: TooltipContent | null
 		panelClass?: string
 		interactive?: boolean
+		transitionSize?: boolean
+		animateLongMoves?: boolean
+		exclusive?: boolean
 	}>(),
 	{
 		disabled: false,
@@ -63,10 +67,14 @@ const props = withDefaults(
 		showArrow: true,
 		theme: 'tooltip',
 		placement: 'top',
+		transitionSize: false,
+		animateLongMoves: false,
+		exclusive: false,
 	},
 )
 
 const slots = useSlots()
+const renderPopper = () => slots.popper?.()
 const trigger = useTemplateRef<HTMLElement>('trigger')
 const floating = useTemplateRef<HTMLElement>('floating')
 const arrowEl = useTemplateRef<HTMLElement>('arrowEl')
@@ -81,7 +89,9 @@ const teleportTarget = computed(
 		(typeof document !== 'undefined' ? document.body : 'body'),
 )
 const moving = ref(false)
+const resizing = ref(false)
 const jumpKey = ref(0)
+let sizeAnimation: Animation | undefined
 let addedTabIndex = false
 
 const { floatingStyles, middlewareData, placement, update } = useFloating(referenceEl, floating, {
@@ -104,16 +114,17 @@ watch(
 )
 
 watch(
-	referenceEl,
-	(el, prev, onCleanup) => {
-		if (!el || !prev || !isOpen.value) {
-			return
-		}
-		const from = (floating.value ?? prev).getBoundingClientRect()
+	[referenceEl, () => props.content, () => props.panelClass, () => props.transitionSize],
+	([el], [prev], onCleanup) => {
+		const panel = floating.value
+		const oldSize =
+			props.transitionSize && panel && isOpen.value ? panel.getBoundingClientRect() : null
+		if (!el || !prev || !isOpen.value) return
+		const from = panel?.getBoundingClientRect() ?? prev.getBoundingClientRect()
 		const to = el.getBoundingClientRect()
 		const dx = from.left + from.width / 2 - (to.left + to.width / 2)
 		const dy = from.top + from.height / 2 - (to.top + to.height / 2)
-		if (Math.hypot(dx, dy) > 300) {
+		if (Math.hypot(dx, dy) > 300 && !props.animateLongMoves) {
 			moving.value = false
 			jumpKey.value++
 			return
@@ -123,6 +134,40 @@ watch(
 			moving.value = false
 		}, 150)
 		onCleanup(() => clearTimeout(timer))
+
+		if (!oldSize || !panel) return
+		const width = oldSize.width
+		const height = oldSize.height
+		void nextTick()
+			.then(
+				() =>
+					new Promise<void>((resolve) => {
+						requestAnimationFrame(() => resolve())
+					}),
+			)
+			.then(() => {
+				if (!panel.isConnected) return
+				const nextSize = panel.getBoundingClientRect()
+				if (Math.abs(nextSize.width - width) < 1 && Math.abs(nextSize.height - height) < 1) return
+				resizing.value = true
+				sizeAnimation?.cancel()
+				sizeAnimation = panel.animate(
+					[
+						{ width: `${width}px`, height: `${height}px` },
+						{ width: `${nextSize.width}px`, height: `${nextSize.height}px` },
+					],
+					{
+						duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180,
+						easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+					},
+				)
+				sizeAnimation.onfinish = () => {
+					resizing.value = false
+				}
+				sizeAnimation.oncancel = () => {
+					resizing.value = false
+				}
+			})
 	},
 	{ flush: 'sync' },
 )
@@ -138,6 +183,9 @@ watch(
 		() => props.text,
 		() => props.panelClass,
 		() => props.interactive,
+		() => props.transitionSize,
+		() => props.animateLongMoves,
+		() => props.exclusive,
 		() => slots.popper,
 	],
 	() => {
@@ -148,6 +196,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+	sizeAnimation?.cancel()
 	if (trigger.value) {
 		unbindTooltipSource(trigger.value)
 	}
@@ -183,10 +232,13 @@ function syncSource() {
 		placement: props.placement,
 		theme: props.theme,
 		getText: () => props.text ?? null,
-		render: slots.popper ? () => slots.popper?.() : undefined,
+		render: slots.popper ? renderPopper : undefined,
 		pinned: !!props.open,
 		panelClass: props.panelClass,
 		interactive: props.interactive,
+		transitionSize: props.transitionSize,
+		animateLongMoves: props.animateLongMoves,
+		exclusive: props.exclusive,
 	})
 }
 
@@ -272,6 +324,7 @@ function onFocusOut(event: FocusEvent) {
 				:class="[
 					`v-popper--theme-${theme}`,
 					moving && 'tooltip-moving',
+					resizing && 'tooltip-resizing',
 					!interactive && 'pointer-events-none',
 					panelClass,
 				]"
@@ -292,6 +345,17 @@ function onFocusOut(event: FocusEvent) {
 	</Teleport>
 </template>
 <style scoped>
+.tooltip-resizing {
+	clip-path: inset(0 -12px 0 -12px round 0.75rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tooltip-moving,
+	.tooltip-moving .tooltip-arrow {
+		transition: none;
+	}
+}
+
 .tooltip-moving,
 .tooltip-moving .tooltip-arrow {
 	transition:
